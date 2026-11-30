@@ -52,6 +52,12 @@ internal enum class EditField(
         "Optional HTTPS endpoint override. Leave blank to use OpenRouter's default API URL.",
         "https://openrouter.ai/api/v1",
     ),
+    TOKENS_BD_MODEL(
+        "Tokens BD model",
+        "Enter a Tokens BD model ID. Keep the default to use DeepSeek.",
+        AssistantProvider.TOKENS_BD.defaultModelId,
+        requiresNonBlank = true,
+    ),
     CUSTOM_PROVIDER_MODEL(
         "Custom provider model",
         "Enter the model ID supported by your OpenAI-compatible provider.",

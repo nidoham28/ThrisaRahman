@@ -95,6 +95,11 @@ data class AssistantToolResult(
 class AssistantApiService(context: Context) : AutoCloseable {
     private val appContext = context.applicationContext
     private val httpClient = OkHttpClient.Builder()
+        // Explicit timeouts on every phase: without connect/write bounds a dead
+        // network stalls a turn until the read timeout expires, which the voice
+        // loop feels as a frozen assistant.
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .addInterceptor { chain ->
             chain.proceed(normalizeOpenRouterAuthorization(chain.request()))
@@ -137,6 +142,10 @@ class AssistantApiService(context: Context) : AutoCloseable {
         val availableToolNames = availableTools.map(ToolDefinition::name).toSet()
         val registeredToolNames = toolDefinitions.map(ToolDefinition::name).toSet()
         val discoverCalls = java.util.concurrent.atomic.AtomicInteger()
+        // Tool schemas are immutable for the whole run, so a repeated goal is served
+        // from the first search - a duplicate discovery round trip costs a model
+        // step, which is the slowest part of a tool-using turn.
+        val discoveryCache = java.util.concurrent.ConcurrentHashMap<String, JsonObject>()
         val coreTools = coreToolDefinitions()
         val supportsTools = ModelAbility.TOOL in model.abilities
         val tools = if (supportsTools) {
@@ -144,41 +153,42 @@ class AssistantApiService(context: Context) : AutoCloseable {
                     definition.toAgentTool { call ->
                         when (call.name) {
                             "discover_tools" -> withContext(Dispatchers.Default) {
+                                val query = call.args["query"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+                                val topK = (call.args["top_k"]?.jsonPrimitive?.intOrNull ?: DEFAULT_DISCOVERY_TOP_K)
+                                    .coerceIn(1, MAX_DISCOVERY_TOP_K)
+                                val cacheKey = "$topK|${query.lowercase(Locale.ROOT)}"
+                                discoveryCache[cacheKey]?.let {
+                                    return@withContext AssistantToolResult(it)
+                                }
                                 if (discoverCalls.incrementAndGet() > MAX_DISCOVERY_CALLS) {
                                     return@withContext AssistantToolResult(buildJsonObject {
                                         put("error", "Tool discovery limit reached for this turn. Use the tools already discovered or ask the user to narrow the request.")
                                     })
                                 }
-                                val query = call.args["query"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                                val topK = call.args["top_k"]?.jsonPrimitive?.intOrNull ?: 5
-                                val matches = ToolRegistry.search(query, topK.coerceIn(1, 8))
+                                val matches = ToolRegistry.search(query, topK)
                                     .filter { it.name in registeredToolNames }
-                                AssistantToolResult(buildJsonObject {
+                                val result = buildJsonObject {
                                     put(
                                         "tools",
                                         JsonArray(matches.map { match ->
                                             match.toDiscoveryEntry(match.name in availableToolNames)
                                         }),
                                     )
-                                })
+                                }
+                                discoveryCache[cacheKey] = result
+                                AssistantToolResult(result)
                             }
                             "execute_tool" -> {
                                 val calls = call.args["calls"] as? JsonArray
                                 if (calls == null) AssistantToolResult(buildJsonObject { put("error", "calls must be an array") })
                                 else {
-                                    val results = withContext(Dispatchers.IO) {
+                                    // Independent calls in one batch run concurrently and
+                                    // each one is isolated: a single failing tool must not
+                                    // discard the results the model already earned.
+                                    val results = coroutineScope {
                                         calls.map { item ->
-                                            val obj = item as? JsonObject
-                                            val name = obj?.get("tool_name")?.jsonPrimitive?.contentOrNull
-                                            val arguments = obj?.get("arguments") as? JsonObject
-                                            when {
-                                                name == null || arguments == null ->
-                                                    buildJsonObject { put("error", "Invalid tool call; provide a registered tool_name and object arguments.") }
-                                                name !in registeredToolNames ->
-                                                    buildJsonObject { put("error", "Unknown tool; discover a registered tool and use its exact name and schema.") }
-                                                else -> executeTool(FunctionCall(name = name, args = arguments)).response
-                                            }
-                                        }
+                                            async(Dispatchers.IO) { executeBatchedTool(item, registeredToolNames, executeTool) }
+                                        }.awaitAll()
                                     }
                                     AssistantToolResult(buildJsonObject { put("results", JsonArray(results)) })
                                 }
@@ -468,7 +478,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
         val OPENROUTER_BASE_URL = requireNotNull(AssistantProvider.OPENROUTER.info.defaultBaseUrl)
         val TOKENS_BD_BASE_URL = requireNotNull(AssistantProvider.TOKENS_BD.info.defaultBaseUrl)
         const val DEFAULT_TTS_MODEL = "gemini-2.5-flash-preview-tts"
-        private const val MAX_AGENT_STEPS = 8
+        private const val MAX_AGENT_STEPS = 12
         private const val MAX_PARALLEL_TOOL_CALLS = 4
         private const val TOOL_TIMEOUT_MILLIS = 60_000L
         private const val MAX_DISCOVERY_CALLS = 3
@@ -499,6 +509,47 @@ internal fun String.withAvailableToolCatalog(toolIds: List<String>): String {
             append("- ")
             append(toolId)
             append('\n')
+        }
+    }
+}
+
+private const val DEFAULT_DISCOVERY_TOP_K = 5
+private const val MAX_DISCOVERY_TOP_K = 8
+
+/**
+ * Executes one entry of an `execute_tool` batch.
+ *
+ * Each entry is isolated: an invalid entry, an unknown tool, or a tool that
+ * throws produces a per-call error object, so one bad call in a batch never
+ * discards the results of the others. Cancellation still propagates.
+ */
+internal suspend fun executeBatchedTool(
+    item: kotlinx.serialization.json.JsonElement,
+    registeredToolNames: Set<String>,
+    executeTool: suspend (FunctionCall) -> AssistantToolResult,
+): JsonObject {
+    val obj = item as? JsonObject
+    val name = obj?.get("tool_name")?.jsonPrimitive?.contentOrNull
+    val arguments = obj?.get("arguments") as? JsonObject
+    return when {
+        name == null || arguments == null ->
+            buildJsonObject { put("error", "Invalid tool call; provide a registered tool_name and object arguments.") }
+        name !in registeredToolNames ->
+            buildJsonObject { put("error", "Unknown tool; discover a registered tool and use its exact name and schema.") }
+        else -> try {
+            executeTool(FunctionCall(name = name, args = arguments)).response
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (exception: Exception) {
+            buildJsonObject {
+                put("success", false)
+                put(
+                    "error",
+                    "Tool '$name' failed: " +
+                        (exception.message?.takeIf(String::isNotBlank)
+                            ?: exception::class.simpleName.orEmpty()),
+                )
+            }
         }
     }
 }

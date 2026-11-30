@@ -31,6 +31,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import me.rerere.tts.controller.AudioPlayer
 import me.rerere.tts.model.AudioFormat as TtsAudioFormat
 import me.rerere.tts.model.TTSResponse
@@ -77,6 +78,14 @@ class TextToSpeech(
     private var systemEngine: AndroidTextToSpeech? = null
     private var systemEngineReady: CompletableDeferred<Result<AndroidTextToSpeech>>? = null
 
+    /**
+     * Locale/voice selection is applied once per engine instead of once per
+     * sentence: `setLanguage` reloads the engine's language data and reading
+     * `engine.voices` is a binder round trip, which together cost 30-100 ms per
+     * spoken sentence. The key covers everything the selection depends on.
+     */
+    private var appliedVoiceKey: String? = null
+
     /** Generates speech off the caller, so [prefetch] works while playback runs. */
     private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -110,13 +119,20 @@ class TextToSpeech(
                         "Add a Gemini API key in Settings → Providers & API Keys → API Keys to use Gemini TTS."
                     }
                     val geminiVoice = speechSettings.getGeminiTtsVoice()
-                    val pcm = takePrefetch(text, geminiVoice)
+                    val prefetchedSpeech = takePrefetch(text, prefetchVoiceKey(SpeechEngine.ADVANCED, geminiVoice))
+                    val pcm = prefetchedSpeech?.audio
                         ?: generateGeminiSpeech(apiKey, text.trim(), geminiVoice)
                     coroutineContext.ensureActive()
                     check(!closed) { "TTS has already been closed" }
                     playPcm(pcm, onPlaybackStarted)
                 }
-                SpeechEngine.CUSTOM -> speakWithCustomProvider(text.trim(), onPlaybackStarted)
+                SpeechEngine.CUSTOM -> {
+                    val prefetchedSpeech = takePrefetch(text, prefetchVoiceKey(SpeechEngine.CUSTOM, ""))
+                    val audio = prefetchedSpeech?.audio ?: generateCustomSpeechAudio(text.trim())
+                    coroutineContext.ensureActive()
+                    check(!closed) { "TTS has already been closed" }
+                    playCustomAudio(audio, onPlaybackStarted)
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -135,6 +151,10 @@ class TextToSpeech(
      * [speak] can start playing it the moment the previous sentence ends.
      * A no-op for the system engine (it has no per-utterance setup cost) and
      * when the slot already holds the same text. Cancelled by [stop]/[close].
+     *
+     * Both remote engines are prefetched: Gemini streams PCM, while the custom
+     * provider pays a full HTTP round trip plus container decode per sentence -
+     * that latency is exactly what used to be audible between sentences.
      */
     fun prefetch(text: String) {
         if (closed) return
@@ -142,19 +162,37 @@ class TextToSpeech(
         if (trimmed.isBlank()) return
         val engine = runCatching { SpeechEngine.valueOf(speechSettings.getEngine()) }
             .getOrDefault(SpeechEngine.SYSTEM)
-        if (engine != SpeechEngine.ADVANCED) return
+        if (engine == SpeechEngine.SYSTEM) return
 
         synchronized(playbackLock) {
             if (closed) return
-            val voice = speechSettings.getGeminiTtsVoice()
-            if (prefetched?.text == trimmed && prefetched?.voice == voice) return
+            val voice = when (engine) {
+                SpeechEngine.ADVANCED -> speechSettings.getGeminiTtsVoice()
+                else -> ""
+            }
+            if (prefetched?.text == trimmed && prefetched?.voice == prefetchVoiceKey(engine, voice)) return
             prefetched?.pcm?.cancel()
-            val apiKey = API_KEYS(appContext).trim()
-            if (apiKey.isEmpty()) return
+            val pending = prefetchScope.async {
+                when (engine) {
+                    SpeechEngine.ADVANCED -> {
+                        val apiKey = API_KEYS(appContext).trim()
+                        check(apiKey.isNotEmpty()) { "Gemini TTS API key is missing." }
+                        PrefetchedSpeech(
+                            audio = generateGeminiSpeech(apiKey, trimmed, voice),
+                            format = PrefetchedSpeech.Format.PCM,
+                        )
+                    }
+                    SpeechEngine.CUSTOM -> PrefetchedSpeech(
+                        audio = generateCustomSpeechAudio(trimmed),
+                        format = PrefetchedSpeech.Format.MP3,
+                    )
+                    SpeechEngine.SYSTEM -> error("The system engine is not prefetched.")
+                }
+            }
             prefetched = Prefetch(
                 text = trimmed,
-                voice = voice,
-                pcm = prefetchScope.async { generateGeminiSpeech(apiKey, trimmed, voice) },
+                voice = prefetchVoiceKey(engine, voice),
+                pcm = pending,
             )
         }
     }
@@ -238,46 +276,68 @@ class TextToSpeech(
         }
         check(!closed) { "TTS has already been closed" }
 
-        suspendCancellableCoroutine<Unit> { continuation ->
-            val utteranceId = UUID.randomUUID().toString()
-            // Speak the assistant's configured language, not the device default -
-            // a Bangla reply read by an English voice is unintelligible. Fall back
-            // to the engine default when the voice data isn't installed.
-            when (initialised.setLanguage(Locale.forLanguageTag(language))) {
-                AndroidTextToSpeech.LANG_MISSING_DATA,
-                AndroidTextToSpeech.LANG_NOT_SUPPORTED -> initialised.language = Locale.getDefault()
-            }
-            selectLocalVoice(initialised, voice)
-            initialised.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(id: String?) {
-                    if (id == utteranceId) onPlaybackStarted()
-                }
-                override fun onDone(id: String?) {
-                    if (id == utteranceId && continuation.isActive) {
-                        continuation.resumeWith(Result.success(Unit))
+        // A half-broken OEM engine can accept speak() and never call back, which
+        // would pin the voice loop in Speaking forever, so the wait is bounded by
+        // the expected speaking time plus generous slack.
+        val timeoutMillis = estimateSpeechDurationMillis(text) + UTTERANCE_WATCHDOG_SLACK_MILLIS
+        val completed = withTimeoutOrNull(timeoutMillis) {
+            suspendCancellableCoroutine<Unit> { continuation ->
+                val utteranceId = UUID.randomUUID().toString()
+                // Speak the assistant's configured language, not the device default -
+                // a Bangla reply read by an English voice is unintelligible. Fall back
+                // to the engine default when the voice data isn't installed. The
+                // selection is skipped while the engine already speaks this voice.
+                applyLocalVoiceSelection(initialised, voice)
+                initialised.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) {
+                        if (id == utteranceId) onPlaybackStarted()
                     }
-                }
+                    override fun onDone(id: String?) {
+                        if (id == utteranceId && continuation.isActive) {
+                            continuation.resumeWith(Result.success(Unit))
+                        }
+                    }
 
-                private fun handleSpeechError(id: String?) {
-                    if (id == utteranceId && continuation.isActive) continuation.resumeWith(
-                        Result.failure(IllegalStateException("Local device speech failed."))
+                    private fun handleSpeechError(id: String?) {
+                        if (id == utteranceId && continuation.isActive) continuation.resumeWith(
+                            Result.failure(IllegalStateException("Local device speech failed."))
+                        )
+                    }
+
+                    @Deprecated("Deprecated in Android")
+                    @Suppress("DEPRECATION")
+                    override fun onError(id: String?) = handleSpeechError(id)
+
+                    override fun onError(id: String?, errorCode: Int) = handleSpeechError(id)
+
+                    override fun onStop(id: String?, interrupted: Boolean) = Unit
+                })
+                val result = initialised.speak(text, AndroidTextToSpeech.QUEUE_FLUSH, Bundle(), utteranceId)
+                if (result == AndroidTextToSpeech.ERROR && continuation.isActive) {
+                    continuation.resumeWith(
+                        Result.failure(IllegalStateException("Local device speech could not start."))
                     )
                 }
-
-                @Deprecated("Deprecated in Android")
-                @Suppress("DEPRECATION")
-                override fun onError(id: String?) = handleSpeechError(id)
-
-                override fun onError(id: String?, errorCode: Int) = handleSpeechError(id)
-
-                override fun onStop(id: String?, interrupted: Boolean) = Unit
-            })
-            val result = initialised.speak(text, AndroidTextToSpeech.QUEUE_FLUSH, Bundle(), utteranceId)
-            if (result == AndroidTextToSpeech.ERROR && continuation.isActive) {
-                continuation.resumeWith(Result.failure(IllegalStateException("Local device speech could not start.")))
+                continuation.invokeOnCancellation { initialised.stop() }
             }
-            continuation.invokeOnCancellation { initialised.stop() }
         }
+        if (completed == null) error("Local device speech timed out.")
+    }
+
+    /**
+     * Applies the requested language and voice once per engine. Re-applying them
+     * for every sentence adds a binder round trip plus a language-data load to the
+     * gap between sentences, which is audible in a spoken reply.
+     */
+    private fun applyLocalVoiceSelection(engine: AndroidTextToSpeech, voice: CharacterVoice) {
+        val key = "$language|$voice"
+        if (appliedVoiceKey == key) return
+        when (engine.setLanguage(Locale.forLanguageTag(language))) {
+            AndroidTextToSpeech.LANG_MISSING_DATA,
+            AndroidTextToSpeech.LANG_NOT_SUPPORTED -> engine.language = Locale.getDefault()
+        }
+        selectLocalVoice(engine, voice)
+        appliedVoiceKey = key
     }
 
     // ------------------------------------------------------------------ Gemini engine
@@ -304,6 +364,17 @@ class TextToSpeech(
         }
 
     private suspend fun speakWithCustomProvider(text: String, onPlaybackStarted: () -> Unit) {
+        val audio = generateCustomSpeechAudio(text)
+        coroutineContext.ensureActive()
+        check(!closed) { "TTS has already been closed" }
+        playCustomAudio(audio, onPlaybackStarted)
+    }
+
+    /**
+     * Fetches and decodes the custom provider's audio. Kept separate from
+     * playback so [prefetch] can run it while the previous sentence is speaking.
+     */
+    private suspend fun generateCustomSpeechAudio(text: String): ByteArray {
         val userId = com.naira.assistant.core.service.FirebaseAuthService().currentUser()?.uid
         val apiKey = userId?.let { ApiKeyStorage(appContext).getCustomTtsApiKey(it) }.orEmpty().trim()
         check(apiKey.isNotEmpty()) { "Add an API key in Settings → Speech & Voice → Custom TTS Provider." }
@@ -323,6 +394,10 @@ class TextToSpeech(
             output.toByteArray()
         }
         check(audio.isNotEmpty()) { "Custom TTS returned no audio." }
+        return audio
+    }
+
+    private suspend fun playCustomAudio(audio: ByteArray, onPlaybackStarted: () -> Unit) {
         withContext(Dispatchers.Main.immediate) {
             val player = customAudioPlayer ?: AudioPlayer(appContext).also { customAudioPlayer = it }
             onPlaybackStarted()
@@ -330,14 +405,28 @@ class TextToSpeech(
         }
     }
 
+    /**
+     * Cache key for a prefetched utterance. It covers the engine plus every
+     * setting the generated audio depends on, so a settings change between the
+     * prefetch and the playback can never reuse stale audio.
+     */
+    private fun prefetchVoiceKey(engine: SpeechEngine, voice: String): String = when (engine) {
+        SpeechEngine.ADVANCED ->
+            "${engine.name}|$voice|${speechSettings.getGeminiTtsModel()}"
+        SpeechEngine.CUSTOM ->
+            "${engine.name}|${speechSettings.getCustomTtsBaseUrl()}|" +
+                "${speechSettings.getCustomTtsModel()}|${speechSettings.getCustomTtsVoice()}"
+        SpeechEngine.SYSTEM -> engine.name
+    }
+
     /** Returns the prefetched audio for [text] if one matches, consuming the slot. */
-    private suspend fun takePrefetch(text: String, voice: String): ByteArray? {
+    private suspend fun takePrefetch(text: String, voiceKey: String): PrefetchedSpeech? {
         val candidate = synchronized(playbackLock) {
             val p = prefetched
             prefetched = null
             p
         }
-        if (candidate == null || candidate.text != text.trim() || candidate.voice != voice) {
+        if (candidate == null || candidate.text != text.trim() || candidate.voice != voiceKey) {
             candidate?.pcm?.cancel()
             return null
         }
@@ -353,8 +442,16 @@ class TextToSpeech(
     private class Prefetch(
         val text: String,
         val voice: String,
-        val pcm: Deferred<ByteArray>,
+        val pcm: Deferred<PrefetchedSpeech>,
     )
+
+    /** Audio generated ahead of playback, tagged with the container it is encoded in. */
+    private class PrefetchedSpeech(
+        val audio: ByteArray,
+        val format: Format,
+    ) {
+        enum class Format { PCM, MP3 }
+    }
 
     private fun selectLocalVoice(engine: AndroidTextToSpeech, selected: CharacterVoice) {
         val requestedLocale = Locale.forLanguageTag(language)
@@ -393,7 +490,17 @@ class TextToSpeech(
     private companion object {
         const val SAMPLE_RATE = 24_000
         const val WRITE_CHUNK_BYTES = 8_192
+
+        /** Conservative local-engine speaking rate used to size the watchdog. */
+        const val ESTIMATED_SPEECH_CHARS_PER_SECOND = 10L
+        const val MIN_UTTERANCE_TIMEOUT_MILLIS = 5_000L
+        const val UTTERANCE_WATCHDOG_SLACK_MILLIS = 10_000L
     }
+
+    /** Upper bound for one local utterance, so a silent engine cannot hang the loop. */
+    private fun estimateSpeechDurationMillis(text: String): Long =
+        (text.length * 1_000L / ESTIMATED_SPEECH_CHARS_PER_SECOND)
+            .coerceAtLeast(MIN_UTTERANCE_TIMEOUT_MILLIS)
 
     private suspend fun playPcm(pcm: ByteArray, onPlaybackStarted: () -> Unit) {
         val playback = PcmPlayback(pcm)

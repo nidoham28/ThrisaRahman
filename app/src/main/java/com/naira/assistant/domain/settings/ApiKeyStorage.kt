@@ -39,6 +39,7 @@ enum class AssistantProvider(
             apiType = AssistantProviderApiType.OPENAI_COMPATIBLE,
             defaultBaseUrl = "https://tokens.bd/v1",
             baseUrlPolicy = AssistantProviderBaseUrlPolicy.FIXED,
+            supportsCustomModel = true,
         ),
     ),
     CUSTOM(
@@ -183,6 +184,20 @@ class ApiKeyStorage(context: Context) {
         saveBaseUrl(openRouterBaseUrlKey(null), userId?.let { openRouterBaseUrlKey(it) }, baseUrl)
     }
 
+    fun getTokensBdModelId(userId: String? = null): String =
+        userId?.let { prefs.getString(tokensBdModelKey(it), null) }
+            ?: prefs.getString(tokensBdModelKey(null), null)
+            ?: AssistantProvider.TOKENS_BD.defaultModelId
+
+    fun saveTokensBdModelId(modelId: String, userId: String? = null) {
+        require(modelId.isNotBlank()) { "Tokens BD model ID must not be blank" }
+        val cleaned = modelId.trim()
+        prefs.edit {
+            putString(tokensBdModelKey(null), cleaned)
+            userId?.let { putString(tokensBdModelKey(it), cleaned) }
+        }
+    }
+
     fun getCustomProviderModelId(): String =
         prefs.getString(CUSTOM_PROVIDER_MODEL_KEY, null)?.trim().orEmpty()
 
@@ -237,5 +252,8 @@ class ApiKeyStorage(context: Context) {
         fun openRouterBaseUrlKey(userId: String?) =
             userId?.let { "openrouter_base_url_${it.lowercase(Locale.ROOT)}" }
                 ?: "openrouter_base_url"
+
+        fun tokensBdModelKey(userId: String?) =
+            userId?.let { "tokens_bd_model_${it.lowercase(Locale.ROOT)}" } ?: "tokens_bd_model"
     }
 }

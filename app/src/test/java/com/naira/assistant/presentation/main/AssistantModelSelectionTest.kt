@@ -40,4 +40,27 @@ class AssistantModelSelectionTest {
             resolveAssistantModelId(AssistantProvider.TOKENS_BD, null),
         )
     }
+
+    @Test
+    fun `uses the configured Tokens BD model`() {
+        assertEquals(
+            "deepseek-ai/deepseek-v4.1-chat",
+            resolveAssistantModelId(
+                provider = AssistantProvider.TOKENS_BD,
+                configuredOpenRouterModelId = null,
+                configuredTokensBdModelId = " deepseek-ai/deepseek-v4.1-chat ",
+            ),
+        )
+    }
+
+    @Test
+    fun `keeps Tokens BD model selection independent of OpenRouter`() {
+        assertEquals(
+            AssistantProvider.TOKENS_BD.defaultModelId,
+            resolveAssistantModelId(
+                provider = AssistantProvider.TOKENS_BD,
+                configuredOpenRouterModelId = "anthropic/claude-3.7-sonnet",
+            ),
+        )
+    }
 }

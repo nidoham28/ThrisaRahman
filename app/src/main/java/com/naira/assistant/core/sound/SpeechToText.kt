@@ -107,7 +107,16 @@ class SystemSpeechToText(
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {}
+
+            /**
+             * The engine has finished capturing but the transcript is still being
+             * decoded. Reporting it immediately lets the UI leave `Listening`
+             * instead of looking stuck until `onResults`/`onError` arrives.
+             */
+            override fun onEndOfSpeech() {
+                trySend(SpeechToText.Event.Processing)
+            }
+
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
 

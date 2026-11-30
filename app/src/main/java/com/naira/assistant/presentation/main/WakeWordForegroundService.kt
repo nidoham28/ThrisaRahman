@@ -714,7 +714,8 @@ class WakeWordForegroundService : Service() {
 private fun AssistantViewModel.asVoiceChatController(): VoiceChatController =
     object : VoiceChatController {
         override val replies: Flow<AssistantReply?> = messages.map { list ->
-            list.lastOrNull { !it.isUser }?.let { AssistantReply(it.text, it.isError) }
+            list.lastOrNull { !it.isUser && it.isAssistantReply }
+                ?.let { AssistantReply(it.text, it.isError) }
         }
         override val busyStatus = this@asVoiceChatController.busyStatus
         override fun send(text: String) = this@asVoiceChatController.sendMessageStream(text)

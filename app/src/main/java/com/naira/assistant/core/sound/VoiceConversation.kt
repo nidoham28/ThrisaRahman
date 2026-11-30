@@ -199,7 +199,10 @@ class VoiceConversation(
                             reportError(sttErrorMessage(e.code))
                             return
                         }
-                        delay(500)
+                        // Back off progressively: a busy or disconnecting recognizer
+                        // needs a moment to recover, and hammering it with an
+                        // immediate restart is what turns one hiccup into three.
+                        delay(RETRY_BACKOFF_STEP_MILLIS * retries)
                         continue
                     }
                     else -> {
@@ -230,7 +233,19 @@ class VoiceConversation(
                 return
             }
 
-            chat.busyStatus.first { it == null } // one request at a time
+            // One request at a time. A previous turn that never reports idle would
+            // otherwise block the microphone forever, so the wait is bounded.
+            val ready = withTimeoutOrNull(CHAT_IDLE_WAIT_TIMEOUT_MILLIS) {
+                chat.busyStatus.first { it == null }
+                true
+            } ?: false
+            if (!ready) {
+                chat.cancelCurrent()
+                withTimeoutOrNull(CHAT_IDLE_WAIT_TIMEOUT_MILLIS) {
+                    chat.busyStatus.first { it == null }
+                }
+            }
+            if (interrupted) return
             _state.value = VoiceState.Thinking
             chat.send(question)
 
@@ -241,6 +256,7 @@ class VoiceConversation(
 
     private suspend fun listenOnce(firstSpeechTimeoutMillis: Long? = null): String? = coroutineScope {
         var final: String? = null
+        var latestPartial = ""
         val recognizer = checkNotNull(stt) { "Speech recognition has not been prepared." }
         _state.value = VoiceState.Preparing
         val speechReady = CompletableDeferred<Unit>()
@@ -258,6 +274,7 @@ class VoiceConversation(
                     is SpeechToText.Event.Partial -> {
                         speechReady.complete(Unit)
                         firstSpeech.complete(Unit)
+                        latestPartial = event.text
                         _state.value = VoiceState.Listening(
                             partial = event.text,
                             requiresManualTurnEnd = recognizer.requiresManualTurnEnd,
@@ -271,7 +288,9 @@ class VoiceConversation(
                     is SpeechToText.Event.Final -> {
                         speechReady.complete(Unit)
                         firstSpeech.complete(Unit)
-                        final = event.text
+                        // Some engines report an empty final bundle after a partial
+                        // result; the partial is the only transcript in that case.
+                        final = event.text.takeIf(String::isNotBlank) ?: latestPartial
                     }
                 }
             }
@@ -310,26 +329,24 @@ class VoiceConversation(
                 done = busy == null,
             )
         }
-        var spoken = 0
+        val tracker = SpokenSpeechTracker()
         while (true) {
-            val s = snapshots.first { it.done || sentenceEnd(it.text, spoken) > spoken }
+            val s = snapshots.first { it.done || tracker.hasNew(it.text, it.done) }
             if (interrupted) return true
             if (s.isError) {
                 reportError(s.text.trim().ifBlank { "Something went wrong." })
                 return false
             }
-
-            val from = minOf(spoken, s.text.length)
-            val end = if (s.done) s.text.length else sentenceEnd(s.text, from)
-            spoken = end
-
-            val chunk = cleanForSpeech(s.text.substring(from, end))
+            val span = tracker.next(s.text, s.done) ?: return true
+            val chunk = cleanForSpeech(s.text.substring(span.from, span.to))
             if (chunk.isNotBlank()) {
                 // While this chunk plays, pre-generate the next sentence's audio
-                // so Advanced (Gemini) TTS starts the moment this one ends.
+                // so the next engine request is already in flight when it ends.
                 if (!s.done) {
-                    val nextEnd = sentenceEnd(s.text, end)
-                    if (nextEnd > end) tts.prefetch(cleanForSpeech(s.text.substring(end, nextEnd)))
+                    val next = tracker.peek(s.text, done = false)
+                    if (next != null) {
+                        tts.prefetch(cleanForSpeech(s.text.substring(next.from, next.to)))
+                    }
                 }
                 if (!speak(chunk)) return false
                 if (interrupted) return true
@@ -366,18 +383,6 @@ class VoiceConversation(
 
     // ---- helpers ----
 
-    /** Index just past the last complete sentence in [text] at or after [from]; [from] if none. */
-    private fun sentenceEnd(text: String, from: Int): Int {
-        var i = text.length - 1
-        while (i >= from) {
-            val c = text[i]
-            val terminal = c == '\n' || (c in SENTENCE_ENDS && i + 1 < text.length && text[i + 1].isWhitespace())
-            if (terminal && i + 1 - from >= MIN_CHUNK) return i + 1
-            i--
-        }
-        return from
-    }
-
     private fun cleanForSpeech(raw: String): String = raw
         .replace(CODE_FENCE, " ")
         .replace(MD_LINK, "$1")
@@ -402,6 +407,8 @@ class VoiceConversation(
     private companion object {
         const val MAX_SILENT_ROUNDS = 2
         const val MAX_RETRIES = 3
+        const val RETRY_BACKOFF_STEP_MILLIS = 400L
+        const val CHAT_IDLE_WAIT_TIMEOUT_MILLIS = 15_000L
         const val WAKE_QUESTION_START_TIMEOUT_MILLIS = 5_000L
         const val ENGLISH_WAKE_WORD_ACKNOWLEDGEMENT = "I'm listening. What would you like to ask?"
         const val BANGLA_WAKE_WORD_ACKNOWLEDGEMENT = "আমি শুনছি। কী জানতে চান?"
@@ -409,9 +416,7 @@ class VoiceConversation(
             "Going to sleep now. Say Hey Assistant, Hello Assistant, or Wakeup Assistant to wake me."
         const val BANGLA_SLEEP_COMMAND_ACKNOWLEDGEMENT =
             "আমি এখন ঘুমিয়ে থাকছি। আবার ডাকতে Hey Assistant, Hello Assistant, বা Wakeup Assistant বলুন।"
-        const val MIN_CHUNK = 24
         const val SPEAKING_STATUS_DELAY_MILLIS = 250L
-        const val SENTENCE_ENDS = ".!?।…"
         val CODE_FENCE = Regex("```[\\s\\S]*?```")
         val MD_LINK = Regex("\\[([^\\]]*)]\\([^)]*\\)")
         val MD_SYMBOLS = Regex("[*_`#>~|]+")

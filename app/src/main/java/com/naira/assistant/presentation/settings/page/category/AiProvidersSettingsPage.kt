@@ -163,33 +163,22 @@ internal object AiProvidersSettingsPage : CategoryNameUi() {
         )
     }
 
-    /** Model row: read-only for fixed providers, manual entry otherwise. */
+    /** Model row: opens the manual model-ID editor for every provider. */
     private fun SettingsPageContext.modelItem(
         provider: AssistantProvider,
         currentModelId: String,
-    ): SettingsNode.Item {
-        val field = modelEditField(provider)
-        if (field == null) {
-            return SettingsNode.Item(
-                id = "model-${provider.name.lowercase()}",
-                title = "Model Name",
-                subtitle = currentModelId.ifBlank { "Select a model." },
-                icon = Icons.Outlined.AutoAwesome,
-            )
-        }
-        return SettingsNode.Item(
-            id = "model-${provider.name.lowercase()}",
-            title = "Model Name",
-            subtitle = currentModelId.ifBlank { "Enter a model name." },
-            icon = Icons.Outlined.AutoAwesome,
-            onClick = { onEditField(field) },
-        )
-    }
+    ): SettingsNode.Item = SettingsNode.Item(
+        id = "model-${provider.name.lowercase()}",
+        title = "Model Name",
+        subtitle = currentModelId.ifBlank { "Enter a model name." },
+        icon = Icons.Outlined.AutoAwesome,
+        onClick = { onEditField(modelEditField(provider)) },
+    )
 
-    private fun modelEditField(provider: AssistantProvider): EditField? = when (provider) {
+    private fun modelEditField(provider: AssistantProvider): EditField = when (provider) {
         AssistantProvider.GEMINI -> EditField.GEMINI_MODEL
         AssistantProvider.OPENROUTER -> EditField.OPENROUTER_MODEL
+        AssistantProvider.TOKENS_BD -> EditField.TOKENS_BD_MODEL
         AssistantProvider.CUSTOM -> EditField.CUSTOM_PROVIDER_MODEL
-        AssistantProvider.TOKENS_BD -> null
     }
 }

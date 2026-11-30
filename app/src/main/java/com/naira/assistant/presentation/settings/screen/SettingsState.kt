@@ -63,6 +63,7 @@ internal class SettingsState(
     )
     var openRouterModelId by mutableStateOf(storage.getOpenRouterModelId(currentUserId()))
     var geminiModelId by mutableStateOf(storage.getGeminiModelId(currentUserId()))
+    var tokensBdModelId by mutableStateOf(storage.getTokensBdModelId(currentUserId()))
     var openRouterBaseUrl by mutableStateOf(storage.getOpenRouterBaseUrl(currentUserId()))
     var customProviderModelId by mutableStateOf(storage.getCustomProviderModelId())
     var customProviderBaseUrl by mutableStateOf(storage.getCustomProviderBaseUrl())
@@ -141,7 +142,9 @@ internal class SettingsState(
         AssistantProvider.OPENROUTER -> openRouterModelId.trim()
             .ifEmpty { provider.info.defaultModelId }
 
-        AssistantProvider.TOKENS_BD -> provider.info.defaultModelId
+        AssistantProvider.TOKENS_BD -> tokensBdModelId.trim()
+            .ifEmpty { provider.info.defaultModelId }
+
         // The custom placeholder ("custom-model") is not a real model, so an
         // unset custom provider must stay empty rather than look configured.
         AssistantProvider.CUSTOM -> customProviderModelId.trim()
@@ -152,7 +155,7 @@ internal class SettingsState(
         when (provider) {
             AssistantProvider.GEMINI -> saveGeminiModelId(value)
             AssistantProvider.OPENROUTER -> saveOpenRouterModelId(value)
-            AssistantProvider.TOKENS_BD -> Unit
+            AssistantProvider.TOKENS_BD -> saveTokensBdModelId(value)
             AssistantProvider.CUSTOM -> saveCustomProviderModelId(value)
         }
     }
@@ -195,6 +198,12 @@ internal class SettingsState(
         val cleaned = value.trim()
         storage.saveGeminiModelId(cleaned, currentUserId())
         geminiModelId = cleaned
+    }
+
+    fun saveTokensBdModelId(value: String) {
+        val cleaned = value.trim()
+        storage.saveTokensBdModelId(cleaned, currentUserId())
+        tokensBdModelId = cleaned
     }
 
     fun saveOpenRouterBaseUrl(value: String) {
@@ -330,6 +339,7 @@ internal class SettingsState(
         val userId = currentUserId()
         selectedProvider = storage.getSelectedProvider(userId)
         geminiModelId = storage.getGeminiModelId(userId)
+        tokensBdModelId = storage.getTokensBdModelId(userId)
         openRouterModelId = storage.getOpenRouterModelId(userId)
         openRouterBaseUrl = storage.getOpenRouterBaseUrl(userId)
         assistantLanguage = assistantStorage.getLanguage()

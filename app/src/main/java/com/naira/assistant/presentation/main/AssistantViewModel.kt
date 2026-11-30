@@ -64,6 +64,11 @@ data class UiMessage(
     val imageUri: String? = null,
     val imageSavedTo: String? = null,
     val toolCalls: List<UiToolCall> = emptyList(),
+    /**
+     * True only for a bubble that already holds the model's answer, so the voice
+     * loop never speaks an empty placeholder or a tool-progress walkthrough.
+     */
+    val isAssistantReply: Boolean = false,
 )
 
 /** One tool call performed during an assistant turn, for display in the chat bubble. */
@@ -145,11 +150,12 @@ internal fun resolveAssistantModelId(
     configuredOpenRouterModelId: String?,
     configuredCustomModelId: String? = null,
     configuredGeminiModelId: String? = null,
+    configuredTokensBdModelId: String? = null,
 ): String {
     val configuredModelId = when (provider) {
         AssistantProvider.GEMINI -> configuredGeminiModelId
         AssistantProvider.OPENROUTER -> configuredOpenRouterModelId
-        AssistantProvider.TOKENS_BD -> null
+        AssistantProvider.TOKENS_BD -> configuredTokensBdModelId
         AssistantProvider.CUSTOM -> configuredCustomModelId
     }
     return configuredModelId
@@ -331,6 +337,12 @@ class AssistantViewModel(
             } else {
                 null
             }
+        val configuredTokensBdModelId =
+            if (activeProvider == AssistantProvider.TOKENS_BD) {
+                apiKeyStorage.getTokensBdModelId(userId)
+            } else {
+                null
+            }
         activeProviderBaseUrl = when (activeProvider.info.baseUrlPolicy) {
             AssistantProviderBaseUrlPolicy.NONE,
             AssistantProviderBaseUrlPolicy.FIXED -> activeProvider.info.defaultBaseUrl
@@ -348,6 +360,7 @@ class AssistantViewModel(
             configuredOpenRouterModelId,
             configuredCustomModelId,
             configuredGeminiModelId,
+            configuredTokensBdModelId,
         )
         val savedKey = userId
             ?.let { apiKeyStorage.getApiKey(activeProvider.name, it) }
@@ -600,7 +613,9 @@ class AssistantViewModel(
                 }
             }
 
-            assistantMessage.getTools().forEach { tool ->
+            // Parsed once per streamed chunk instead of once per tool part.
+            val toolCalls = assistantMessage.getTools()
+            for (tool in toolCalls) {
                 val output = tool.output.filterIsInstance<AgentPart.Text>()
                     .firstOrNull()?.text.orEmpty()
                 val response = runCatching { Json.parseToJsonElement(output).jsonObject }.getOrNull()
@@ -626,10 +641,10 @@ class AssistantViewModel(
             }
 
             if (context.requestGeneration == chatGeneration) {
-                renderAgentMessage(
+                renderUiToolCalls(
                     context = context,
-                    message = assistantMessage,
-                    isFinal = event is AgentEvent.Finished,
+                    toolCalls = toolCalls.toUiToolCalls(),
+                    decoded = decoded,
                     stepLimitReached = event is AgentEvent.Finished &&
                         event.reason == AgentFinishReason.StepLimitReached,
                 )
@@ -642,13 +657,12 @@ class AssistantViewModel(
         modelHistory += compactConversationHistory(context.requestHistory + finalMessage)
     }
 
-    private fun renderAgentMessage(
+    private fun renderUiToolCalls(
         context: AgentRunContext,
-        message: AgentMessage,
-        isFinal: Boolean,
+        toolCalls: List<UiToolCall>,
+        decoded: AssistantResponse?,
         stepLimitReached: Boolean,
     ) {
-        val decoded = decodeAssistantResponse(message.toText(), isFinal)
         _messages.update { current ->
             var found = false
             val updated = current.map { item ->
@@ -660,7 +674,8 @@ class AssistantViewModel(
                         text = assistantResponseText(decoded?.response, item.text, stepLimitReached),
                         imageUri = context.generatedImageUri ?: item.imageUri,
                         imageSavedTo = context.generatedImageSavedTo ?: item.imageSavedTo,
-                        toolCalls = message.getTools().toUiToolCalls(),
+                        toolCalls = toolCalls,
+                        isAssistantReply = decoded?.response?.isNotBlank() == true,
                     )
                 }
             }
@@ -670,7 +685,8 @@ class AssistantViewModel(
                 isUser = false,
                 imageUri = context.generatedImageUri,
                 imageSavedTo = context.generatedImageSavedTo,
-                toolCalls = message.getTools().toUiToolCalls(),
+                toolCalls = toolCalls,
+                isAssistantReply = decoded?.response?.isNotBlank() == true,
             )
         }
     }
@@ -686,7 +702,7 @@ class AssistantViewModel(
             val existing = list.firstOrNull { it.id == assistantId }
             if (existing == null) {
                 // Non-streaming: turn the reserved id into an error bubble.
-                list + UiMessage(assistantId, text, isUser = false, isError = true)
+                list + UiMessage(assistantId, text, isUser = false, isError = true, isAssistantReply = true)
             } else {
                 // Streaming: keep any partial answer and append the failure.
                 list.map {
@@ -694,6 +710,9 @@ class AssistantViewModel(
                     else it.copy(
                         text = if (it.text.isBlank()) text else it.text + "\n\n" + text,
                         isError = true,
+                        // The voice loop must hear the failure text, not the
+                        // placeholder it was streaming into.
+                        isAssistantReply = true,
                     )
                 }
             }
@@ -704,7 +723,10 @@ class AssistantViewModel(
         _messages.update { list ->
             list.map {
                 if (it.id != id) it
-                else it.copy(text = if (it.text.isBlank()) "(cancelled)" else it.text + " (cancelled)")
+                else it.copy(
+                    text = if (it.text.isBlank()) "(cancelled)" else it.text + " (cancelled)",
+                    isAssistantReply = true,
+                )
             }
         }
     }

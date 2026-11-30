@@ -650,6 +650,7 @@ fun SettingsScreen(
             EditField.CUSTOM_TTS_MODEL -> state.customTtsModel
             EditField.CUSTOM_TTS_BASE_URL -> state.customTtsBaseUrl
             EditField.OPENROUTER_MODEL -> state.openRouterModelId
+            EditField.TOKENS_BD_MODEL -> state.tokensBdModelId
             EditField.OPENROUTER_BASE_URL -> state.openRouterBaseUrl
             EditField.CUSTOM_PROVIDER_MODEL -> state.customProviderModelId
             EditField.CUSTOM_PROVIDER_BASE_URL -> state.customProviderBaseUrl
@@ -684,6 +685,9 @@ fun SettingsScreen(
                     EditField.OPENROUTER_BASE_URL -> {
                         state.saveOpenRouterBaseUrl(value)
                     }
+                    EditField.TOKENS_BD_MODEL -> {
+                        state.saveTokensBdModelId(value)
+                    }
                     EditField.CUSTOM_USER_AGENT -> {
                         state.saveCustomUserAgent(value)
                     }
@@ -707,6 +711,7 @@ fun SettingsScreen(
                             EditField.CUSTOM_TTS_BASE_URL -> CloudSettingsPatch()
                             EditField.OPENROUTER_MODEL -> CloudSettingsPatch()
                             EditField.OPENROUTER_BASE_URL -> CloudSettingsPatch()
+                            EditField.TOKENS_BD_MODEL -> CloudSettingsPatch()
                             EditField.CUSTOM_PROVIDER_MODEL -> CloudSettingsPatch()
                             EditField.CUSTOM_PROVIDER_BASE_URL -> CloudSettingsPatch()
                         }
