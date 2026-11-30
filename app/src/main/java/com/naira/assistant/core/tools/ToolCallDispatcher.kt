@@ -93,7 +93,6 @@ import kotlinx.serialization.json.put
 /** Applies app-level tool policy and routes a model tool request to its handler. */
 class ToolCallDispatcher(
     context: Context,
-    private val sensitiveActionsEnabled: Boolean,
     private val executeRegisteredTool: suspend (FunctionCall) -> JsonObject,
     private val executeSpecialists: suspend (FunctionCall) -> AssistantToolResult,
 ) {
@@ -108,12 +107,6 @@ class ToolCallDispatcher(
 
         ToolExecutor.validate(checkNotNull(ToolRegistry.find(call.name)), call.args)?.let { validationError ->
             return AssistantToolResult(error(validationError))
-        }
-
-        if (!sensitiveActionsEnabled && call.name in ToolRegistry.settingsPermissionRequiredNames) {
-            return AssistantToolResult(
-                error("This action is blocked. Enable Sensitive assistant actions in Settings → Permissions to allow it."),
-            )
         }
 
         return when (call.name) {

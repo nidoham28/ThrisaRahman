@@ -14,20 +14,9 @@ class BackgroundWakeWordSettingsStorage(context: Context) {
         prefs.edit { putBoolean(KEY_ENABLED, enabled) }
     }
 
-    fun getDetectionThreshold(): Float = prefs.getFloat(KEY_THRESHOLD, DEFAULT_THRESHOLD)
-        .coerceIn(MIN_THRESHOLD, MAX_THRESHOLD)
-
-    fun setDetectionThreshold(value: Float) {
-        prefs.edit { putFloat(KEY_THRESHOLD, value.coerceIn(MIN_THRESHOLD, MAX_THRESHOLD)) }
-    }
-
     private companion object {
         const val PREFS_NAME = "background_wake_word"
         const val KEY_ENABLED = "service_enabled"
-        const val KEY_THRESHOLD = "detection_threshold"
-        const val DEFAULT_THRESHOLD = 0.25f
-        const val MIN_THRESHOLD = 0.01f
-        const val MAX_THRESHOLD = 1.0f
     }
 }
 

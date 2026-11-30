@@ -156,13 +156,4 @@ class AssistantToolMappingTest {
         assertTrue(call.isError)
         assertTrue(call.result.contains("Specialist timed out."))
     }
-
-    @Test
-    fun `disabled sensitive tools are disclosed to the assistant`() {
-        val prompt = "Base instructions".withSensitiveToolAccessNotice(enabled = false)
-
-        assertTrue(prompt.startsWith("Base instructions"))
-        assertTrue(prompt.contains("Do not claim to have performed"))
-        assertTrue(prompt.contains("Settings > Permissions"))
-    }
 }

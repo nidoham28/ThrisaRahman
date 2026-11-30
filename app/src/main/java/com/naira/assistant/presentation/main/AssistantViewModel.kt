@@ -140,15 +140,6 @@ internal fun List<AgentPart.Tool>.toUiToolCalls(): List<UiToolCall> = map { tool
     )
 }
 
-internal fun String.withSensitiveToolAccessNotice(enabled: Boolean): String =
-    if (enabled) {
-        this
-    } else {
-        "$this\n\nSome sensitive device, screen, communication, and data actions are disabled " +
-                "by the user's privacy setting. Do not claim to have performed those actions. " +
-                "Tell the user they can enable 'Sensitive assistant actions' in Settings > Permissions."
-    }
-
 internal fun resolveAssistantModelId(
     provider: AssistantProvider,
     configuredOpenRouterModelId: String?,
@@ -520,11 +511,9 @@ class AssistantViewModel(
         val completedSpecialists = AtomicInteger()
         var delegatedSpecialists = 0
         val requestHistory = context.requestHistory
-        val sensitiveActionsEnabled = assistantSettingsStorage.getSensitiveToolAccessEnabled()
 
         val toolDispatcher = ToolCallDispatcher(
             context = appContext,
-            sensitiveActionsEnabled = sensitiveActionsEnabled,
             executeRegisteredTool = toolExecutor,
             executeSpecialists = { call ->
                 val delegation = AgentOrchestrator.parseRequest(call.args)
@@ -579,9 +568,7 @@ class AssistantViewModel(
         assistantApi.streamChat(
             apiKey = context.apiKey,
             messages = requestHistory,
-            systemPrompt = buildInstructions().withSensitiveToolAccessNotice(
-                enabled = sensitiveActionsEnabled,
-            ),
+            systemPrompt = buildInstructions(),
             toolDefinitions = CommandExecution.definitions,
             executeTool = executeTool,
             streaming = context.streaming,
@@ -589,7 +576,6 @@ class AssistantViewModel(
             modelId = context.modelId,
             reasoningLevel = context.reasoningLevel,
             providerBaseUrl = context.providerBaseUrl,
-            sensitiveActionsEnabled = sensitiveActionsEnabled,
         ).collect { event ->
             val assistantMessage = when (event) {
                 is AgentEvent.MessageUpdated -> event.message

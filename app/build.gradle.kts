@@ -88,6 +88,17 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Exposes the bundled wake-word assets to WakeWordKeywordsTest; unit tests do not see
+        // merged module assets, and the keyword/token contract must fail the build before shipping.
+        unitTests.all {
+            val wakeWordAssets = rootProject.projectDir.resolve("onnx/src/main/assets/wake-word")
+            it.systemProperty("wakeWord.assetsDir", wakeWordAssets.absolutePath)
+            // Declare the assets as an input so editing keywords.txt/tokens.txt re-runs the test
+            // instead of leaving it UP-TO-DATE.
+            it.inputs.dir(wakeWordAssets)
+                .withPropertyName("wakeWordAssets")
+                .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+        }
     }
 }
 

@@ -76,7 +76,6 @@ internal class SettingsState(
     private val networkSettingsStorage = NetworkSettingsStorage(context)
     var assistantLanguage by mutableStateOf(assistantStorage.getLanguage())
     var assistantThinkingMode by mutableStateOf(assistantStorage.getThinkingMode())
-    var sensitiveToolAccessEnabled by mutableStateOf(assistantStorage.getSensitiveToolAccessEnabled())
     var username by mutableStateOf(accountStorage.getUserName())
     var email by mutableStateOf(accountStorage.getEmail())
     var phone by mutableStateOf(accountStorage.getPhoneNumber())
@@ -91,9 +90,6 @@ internal class SettingsState(
     var speechEngine by mutableStateOf(
         runCatching { SpeechEngine.valueOf(speechStorage.getEngine()) }
             .getOrDefault(SpeechEngine.SYSTEM)
-    )
-    var wakeWordDetectionThreshold by mutableStateOf(
-        backgroundWakeWordSettingsStorage.getDetectionThreshold(),
     )
     var wakeWordServiceEnabled by mutableStateOf(backgroundWakeWordSettingsStorage.isServiceEnabled())
     var geminiTtsModel by mutableStateOf(speechStorage.getGeminiTtsModel())
@@ -124,11 +120,6 @@ internal class SettingsState(
     fun saveCustomTtsVoice(value: String) {
         speechStorage.setCustomTtsVoice(value)
         customTtsVoice = speechStorage.getCustomTtsVoice()
-    }
-
-    fun saveWakeWordDetectionThreshold(value: Float) {
-        backgroundWakeWordSettingsStorage.setDetectionThreshold(value)
-        wakeWordDetectionThreshold = backgroundWakeWordSettingsStorage.getDetectionThreshold()
     }
 
     fun saveWakeWordServiceEnabled(enabled: Boolean) {
@@ -280,11 +271,6 @@ internal class SettingsState(
     fun saveAssistantThinkingMode(value: AssistantThinkingMode) {
         assistantThinkingMode = value
         assistantStorage.setThinkingMode(value)
-    }
-
-    fun saveSensitiveToolAccess(enabled: Boolean) {
-        sensitiveToolAccessEnabled = enabled
-        assistantStorage.setSensitiveToolAccessEnabled(enabled)
     }
 
     fun saveShowAssistantAvatar(enabled: Boolean) {

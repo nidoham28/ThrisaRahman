@@ -11,7 +11,6 @@ import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import androidx.annotation.RequiresPermission
 import androidx.core.content.ContextCompat
-import com.naira.assistant.domain.settings.BackgroundWakeWordSettingsStorage
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.KeywordSpotter
 import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
@@ -27,7 +26,6 @@ import kotlinx.coroutines.withContext
 internal class WakeWordDetector(context: Context) {
 
     private val appContext = context.applicationContext
-    private val wakeWordSettings = BackgroundWakeWordSettingsStorage(appContext)
 
     suspend fun awaitWakeWord(onListening: suspend () -> Unit) = withContext(Dispatchers.IO) {
         if (ContextCompat.checkSelfPermission(
@@ -120,16 +118,18 @@ internal class WakeWordDetector(context: Context) {
                 check(count >= 0) { "Microphone audio capture failed ($count)." }
                 if (count == 0) continue
 
-                val samples = FloatArray(count) { index ->
-                    pcmBuffer[index] / PCM_SCALE
+                // The streaming encoder expects a full chunk, so a short read is padded with
+                // silence instead of feeding a waveform that is shorter than one chunk.
+                val samples = FloatArray(maxOf(count, pcmBuffer.size)) { index ->
+                    if (index < count) pcmBuffer[index] / PCM_SCALE else 0f
                 }
                 activeStream.acceptWaveform(samples, SAMPLE_RATE)
                 while (keywordSpotter.isReady(activeStream)) {
                     keywordSpotter.decode(activeStream)
-                    if (keywordSpotter.getResult(activeStream).keyword.isNotBlank()) {
-                        return
-                    }
                 }
+                // Every ready chunk was consumed above, so one result query per read is enough and
+                // avoids re-resolving the same keyword through JNI on the audio loop.
+                if (keywordSpotter.getResult(activeStream).keyword.isNotBlank()) return
             }
         } finally {
             try {
@@ -160,20 +160,16 @@ internal class WakeWordDetector(context: Context) {
         }
     }
 
-    private inline fun <T : AudioEffect> createOptionalAudioEffect(create: () -> T?): T? {
-        var effect: T? = null
-        return try {
-            effect = create()
-            effect?.let { if (!it.getEnabled()) it.setEnabled(true) }
-            effect
-        } catch (_: RuntimeException) {
-            try {
-                effect?.release()
-            } catch (_: RuntimeException) {
-                // The effect is optional; capture can continue without it.
-            }
-            null
-        }
+    /**
+     * Audio effects are created enabled on the recorder's audio session and are released by the
+     * platform together with that [AudioRecord]. Enabling them again throws on some devices, and an
+     * exception here must never stop wake-word capture.
+     */
+    private inline fun <T : AudioEffect> createOptionalAudioEffect(create: () -> T?): T? = try {
+        create()
+    } catch (_: RuntimeException) {
+        // The effect is optional; capture can continue without it.
+        null
     }
 
     private class AudioRecordDisconnectedException : IllegalStateException(
@@ -200,7 +196,7 @@ internal class WakeWordDetector(context: Context) {
             ),
             keywordsFile = KEYWORDS_FILE,
             keywordsScore = KEYWORD_SCORE,
-            keywordsThreshold = wakeWordSettings.getDetectionThreshold(),
+            keywordsThreshold = KEYWORD_THRESHOLD,
             numTrailingBlanks = NUM_TRAILING_BLANKS,
         ),
     )
@@ -220,6 +216,9 @@ internal class WakeWordDetector(context: Context) {
         const val KEYWORDS_FILE = "wake-word/keywords.txt"
         // Sherpa-ONNX's keyword spotting example values for streaming wake words.
         const val KEYWORD_SCORE = 3.0f
+        // Automatic trigger threshold: sherpa-onnx's default for streaming wake words. It is not
+        // user-configurable, and keywords.txt must not override it with a per-keyword #threshold.
+        const val KEYWORD_THRESHOLD = 0.25f
         const val NUM_TRAILING_BLANKS = 2
         const val INITIAL_RESTART_DELAY_MILLIS = 250L
         const val MAX_RESTART_DELAY_MILLIS = 4_000L

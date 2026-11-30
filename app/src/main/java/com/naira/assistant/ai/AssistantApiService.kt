@@ -124,7 +124,6 @@ class AssistantApiService(context: Context) : AutoCloseable {
         modelId: String = provider.defaultModelId,
         reasoningLevel: ReasoningLevel = ReasoningLevel.AUTO,
         providerBaseUrl: String? = null,
-        sensitiveActionsEnabled: Boolean = true,
         maxSteps: Int = MAX_AGENT_STEPS,
         maxParallelToolCalls: Int = MAX_PARALLEL_TOOL_CALLS,
         toolTimeoutMillis: Long = TOOL_TIMEOUT_MILLIS,
@@ -134,7 +133,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
 
         val setting = createAssistantProviderSetting(provider, apiKey, providerBaseUrl)
         val model = createAssistantModel(modelId)
-        val availableTools = filterToolDefinitionsForPermissions(toolDefinitions, sensitiveActionsEnabled)
+        val availableTools = toolDefinitions
         val availableToolNames = availableTools.map(ToolDefinition::name).toSet()
         val registeredToolNames = toolDefinitions.map(ToolDefinition::name).toSet()
         val discoverCalls = java.util.concurrent.atomic.AtomicInteger()
@@ -177,8 +176,6 @@ class AssistantApiService(context: Context) : AutoCloseable {
                                                     buildJsonObject { put("error", "Invalid tool call; provide a registered tool_name and object arguments.") }
                                                 name !in registeredToolNames ->
                                                     buildJsonObject { put("error", "Unknown tool; discover a registered tool and use its exact name and schema.") }
-                                                !sensitiveActionsEnabled && name in ToolRegistry.settingsPermissionRequiredNames ->
-                                                    buildJsonObject { put("error", "This tool is permission-restricted. Enable Sensitive assistant actions in Settings > Permissions before using it. No action was performed.") }
                                                 else -> executeTool(FunctionCall(name = name, args = arguments)).response
                                             }
                                         }
@@ -566,15 +563,6 @@ internal fun coreToolDefinitions(): List<ToolDefinition> {
             parameters = batchSchema,
         ),
     )
-}
-
-internal fun filterToolDefinitionsForPermissions(
-    toolDefinitions: List<ToolDefinition>,
-    sensitiveActionsEnabled: Boolean,
-): List<ToolDefinition> = if (sensitiveActionsEnabled) {
-    toolDefinitions
-} else {
-    toolDefinitions.filterNot { it.name in ToolRegistry.settingsPermissionRequiredNames }
 }
 
 internal fun String.withToolCapabilityNotice(supportsTools: Boolean): String =

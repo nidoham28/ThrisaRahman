@@ -20,35 +20,17 @@ import com.naira.assistant.core.theme.Aqua
 import com.naira.assistant.presentation.settings.component.Success
 import com.naira.assistant.presentation.settings.component.TrailingBadge
 import com.naira.assistant.presentation.settings.component.TrailingChevron
-import com.naira.assistant.presentation.settings.component.TrailingSwitch
 import com.naira.assistant.presentation.settings.model.SettingsNode
 import com.naira.assistant.presentation.settings.page.CategoryNameUi
 import com.naira.assistant.presentation.settings.page.SettingsPageContext
 
 internal object PermissionsSettingsPage : CategoryNameUi() {
     override fun build(context: SettingsPageContext): SettingsNode.Category = with(context) {
-        val state = this.state
         SettingsNode.Category(
             id = "privacy", title = "Permissions", subtitle = "Manage app access permissions.",
             icon = Icons.Outlined.Lock,
             accent = Aqua,
             children = listOf(
-                SettingsNode.Item(
-                    id = "sensitive-tool-access",
-                    title = "Sensitive assistant actions",
-                    subtitle = if (state.sensitiveToolAccessEnabled)
-                        "Some sensitive device, screen, communication and data actions are allowed"
-                    else "Some sensitive device, screen, communication and data actions are blocked",
-                    icon = Icons.Outlined.Security,
-                    onClick = { state.saveSensitiveToolAccess(!state.sensitiveToolAccessEnabled) },
-                    trailing = {
-                        TrailingSwitch(
-                            label = "Sensitive assistant actions",
-                            checked = state.sensitiveToolAccessEnabled,
-                            onCheckedChange = state::saveSensitiveToolAccess,
-                        )
-                    },
-                ),
                 SettingsNode.Category(
                     id = "app-permissions",
                     title = "App permissions",

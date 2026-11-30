@@ -37,7 +37,7 @@ The assistant needs a working network connection and a valid credential for the 
 - Run background wake-word listening through a microphone foreground service, with a persistent notification.
 - Run wake-word inference on-device using the bundled sherpa-onnx GigaSpeech Zipformer model.
 
-The ONNX module's bundled `keywords.txt` currently contains **“Hey Assistant”** and **“Hello Assistant.”** Some in-app copy also mentions **“Wakeup Assistant,”** but that phrase is not in the bundled ONNX keyword file at the time of writing. The model supports English keyword spotting; Bengali replies do not mean the wake-word model recognizes Bengali phrases.
+The ONNX module's bundled `keywords.txt` contains **“Hey Assistant”**, **“Hello Assistant”**, and **“Wakeup Assistant”** (encoded as `▁WA KE ▁UP`, the model's BPE split of “wake up”). Every keyword token is validated against the bundled `tokens.txt`; sherpa-onnx aborts the process when a token is missing, so a keyword typo takes the whole app down rather than raising an exception. Keyword lines intentionally omit a per-keyword `#threshold` so the automatic global trigger threshold stays in effect. The model supports English keyword spotting; Bengali replies do not mean the wake-word model recognizes Bengali phrases.
 
 Background microphone listening requires microphone permission, notification permission where required, and starting the service while Android permits microphone access. Android may stop or restrict background work according to system policy and battery settings.
 
@@ -70,7 +70,7 @@ Android may show system confirmation, permission, or app-selection screens. App 
 
 ### Settings and account
 
-Settings include account/profile details, assistant name/voice/language/relationship, thinking mode, speech recognition and speech engine, AI provider and API keys, OpenRouter model, appearance, permissions, and sensitive assistant-action access. Account screens support sign-in and password reset. Cloud settings are synchronized for a signed-in user when Firebase is configured and reachable.
+Settings include account/profile details, assistant name/voice/language/relationship, thinking mode, speech recognition and speech engine, AI provider and API keys, OpenRouter model, appearance, and permissions. Sensitive assistant actions are always allowed; they are limited only by the Android permissions and Accessibility access you grant. Account screens support sign-in and password reset. Cloud settings are synchronized for a signed-in user when Firebase is configured and reachable.
 
 ## Getting started
 
