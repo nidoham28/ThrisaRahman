@@ -9,7 +9,8 @@ This guide describes the implementation in this repository. Provider model avail
 - [Feature overview](#feature-overview)
 - [Getting started](#getting-started)
 - [Permissions and privacy](#permissions-and-privacy)
-- [Developer setup](#developer-setup)
+- [Developer setup
+- ](#developer-setup)
 - [Project structure](#project-structure)
 - [Contributor guidelines](#contributor-guidelines)
 - [Troubleshooting](#troubleshooting)

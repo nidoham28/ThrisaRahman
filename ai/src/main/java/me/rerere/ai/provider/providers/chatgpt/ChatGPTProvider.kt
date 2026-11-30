@@ -37,22 +37,22 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import kotlin.time.Instant
 
-// 参照 openai/codex（codex-rs/model-provider-info、codex-rs/login）
+// Based on openai/codex (codex-rs/model-provider-info, codex-rs/login)
 internal const val CODEX_BASE_URL = "https://chatgpt.com/backend-api/codex"
 private const val CODEX_ORIGINATOR = "codex_cli_rs"
 
-// 订阅用量，参照 codex-rs/backend-client 的 rate_limit_status_url
+// Subscription usage, based on rate_limit_status_url in codex-rs/backend-client
 private const val CODEX_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage"
 
-// 模型列表按客户端版本过滤，太旧会拿不到新模型
+// The model list is filtered by client version; too old a version cannot see new models
 private const val CODEX_CLIENT_VERSION = "0.163.0"
 
 /**
- * Codex 后端对请求体的要求，Codex CLI 也是这样发的：
+ * The Codex backend's requirements for the request body; the Codex CLI sends it the same way:
  *
- * - system 提示以 developer 消息放在 `input` 开头，不使用 `instructions` 字段
- * - 不接受 `max_output_tokens`、`temperature`、`top_p`
- * - `store` 必须为 false，多轮推理要靠加密的推理内容接上
+ * - The system prompt goes at the start of `input` as a developer message; the `instructions` field is not used
+ * - `max_output_tokens`, `temperature`, and `top_p` are not accepted
+ * - `store` must be false; multi-turn reasoning is continued through the encrypted reasoning content
  */
 internal val CODEX_CAPABILITIES = ResponseProviderCapabilities(
     systemMessageRole = "developer",
@@ -61,11 +61,12 @@ internal val CODEX_CAPABILITIES = ResponseProviderCapabilities(
 )
 
 /**
- * ChatGPT 账号登录后走 Codex 后端。协议是 Responses API，但和 api.openai.com 有几处不同：
+ * After a ChatGPT account login, requests go to the Codex backend. The protocol is the Responses API but differs from
+ * api.openai.com in a few ways:
  *
- * - 只支持流式；[generateText] 用流式结果拼出完整消息
- * - 请求体的差异见 [CODEX_CAPABILITIES]
- * - 鉴权除了 Bearer token，还要带 `ChatGPT-Account-ID` 和 `originator`
+ * - Streaming only; [generateText] assembles a complete message from the streaming result
+ * - See [CODEX_CAPABILITIES] for request body differences
+ * - Besides the Bearer token, auth also sends `ChatGPT-Account-ID` and `originator`
  */
 class ChatGPTProvider(
     client: OkHttpClient,
@@ -140,7 +141,7 @@ class ChatGPTProvider(
     }
 }
 
-/** 解析 `GET /models` 的结果，只保留 Codex 选择器里可见的模型 */
+/** Parses the result of `GET /models`, keeping only models visible in the Codex picker */
 internal fun parseCodexModels(body: String): List<Model> {
     val models = json.parseToJsonElement(body).jsonObject["models"]?.jsonArray.orEmpty()
         .map { it.jsonObject }
@@ -168,7 +169,7 @@ internal fun parseCodexModels(body: String): List<Model> {
     }
 }
 
-/** 解析 `GET /wham/usage`，取 `rate_limit` 下的两个窗口（通常是 5 小时和一周） */
+/** Parses `GET /wham/usage`, taking the two windows under `rate_limit` (usually 5 hours and one week) */
 internal fun parseCodexUsage(body: String): ProviderQuota.UsageLimits {
     val rateLimit = json.parseToJsonElement(body).jsonObject["rate_limit"] as? JsonObject
     val windows = listOf("primary_window", "secondary_window").mapNotNull { key ->

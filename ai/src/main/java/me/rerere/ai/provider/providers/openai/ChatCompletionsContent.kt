@@ -12,10 +12,12 @@ internal data class ChatCompletionsContent(
 )
 
 /**
- * 解析响应 / delta 里的 content。
+ * Parses the content inside a response / delta.
  *
- * 一般是字符串；Mistral 开启推理时是块列表，thinking 块的 thinking 字段又是 text 块列表。
- * 流式时思考结束的那一帧会同时带收尾的 thinking 块和回答的第一个 text 块，所以要遍历所有块。
+ * It is usually a string; with Mistral's reasoning enabled it is a block list, and the thinking field of a thinking
+ * block is itself a text block list.
+ * When streaming, the frame where thinking ends carries both the closing thinking block and the answer's first text
+ * block, so every block must be iterated.
  * https://docs.mistral.ai/capabilities/reasoning
  */
 internal fun parseChatCompletionsContent(content: JsonElement?): ChatCompletionsContent {

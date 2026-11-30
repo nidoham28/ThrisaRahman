@@ -14,7 +14,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 private val TEMPLATE_VARIABLE = Regex("""\{\{\s*(\w+)\s*\}\}""")
 
-/** 替换模板里的 `{{name}}`，引用了不存在的变量时报错 */
+/** Replaces `{{name}}` in the template; throws when it references a variable that does not exist */
 fun renderQuotaTemplate(template: String, variable: (String) -> String?): String =
     TEMPLATE_VARIABLE.replace(template) { match ->
         val name = match.groupValues[1]
@@ -22,16 +22,17 @@ fun renderQuotaTemplate(template: String, variable: (String) -> String?): String
     }
 
 /**
- * 执行 API Key 类提供商的自定义额度查询，没有开启时返回 null。
+ * Runs the custom quota query for API-key style providers; returns null when it is not enabled.
  *
- * 先放提供商级的自定义请求头，再写入查询配置的请求头，同名时以查询配置为准。
+ * Provider-level custom headers are applied first, then the query config's headers; on a name clash the query
+ * config wins.
  */
 internal suspend fun OkHttpClient.runQuotaQuery(
     setting: ProviderSetting.ApiKey,
     nextApiKey: () -> String,
 ): ProviderQuota.Balance? = withContext(Dispatchers.IO) {
     val query = setting.quotaQuery.takeIf { it.enabled } ?: return@withContext null
-    // URL、请求头和请求体引用的是同一个 key
+    // URL, headers, and body all reference the same key
     val apiKey by lazy(nextApiKey)
     val render = { template: String ->
         renderQuotaTemplate(template) { name ->

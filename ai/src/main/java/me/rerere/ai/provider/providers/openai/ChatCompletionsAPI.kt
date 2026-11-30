@@ -113,7 +113,7 @@ class ChatCompletionsAPI(
         val bodyStr = response.body?.string() ?: ""
         val bodyJson = json.parseToJsonElement(bodyStr).jsonObject
 
-        // 从 JsonObject 中提取必要的信息
+        // Extract the necessary information from the JsonObject
         val id = bodyJson["id"]?.jsonPrimitive?.contentOrNull ?: ""
         val model = bodyJson["model"]?.jsonPrimitive?.contentOrNull ?: ""
         val choice = bodyJson["choices"]?.jsonArray?.get(0)?.jsonObject ?: error("choices is null")
@@ -195,7 +195,7 @@ class ChatCompletionsAPI(
                 var exception = t
 
                 t?.printStackTrace()
-                println("[onFailure] 发生错误: ${t?.javaClass?.name} ${t?.message} / $response")
+                println("[onFailure] error occurred: ${t?.javaClass?.name} ${t?.message} / $response")
 
                 val bodyRaw = response?.body?.stringSafe()
                 try {
@@ -223,10 +223,10 @@ class ChatCompletionsAPI(
         val eventSource = client.newEventSource(request, listener)
 
         awaitClose {
-            println("[awaitClose] 关闭eventSource ")
+            println("[awaitClose] closing eventSource ")
             eventSource.cancel()
         }
-        // trySend 在缓冲满时会静默丢弃 delta，导致回复中间缺字 (#1295)，因此缓冲必须无界
+        // trySend silently drops deltas when the buffer is full, leaving gaps in the reply (#1295), so the buffer must be unbounded
     }.buffer(Channel.UNLIMITED).flowOn(Dispatchers.IO)
 
     private fun buildChatCompletionRequest(
@@ -261,14 +261,14 @@ class ChatCompletionsAPI(
 
             put("stream", stream)
             if (stream) {
-                if (host != "api.mistral.ai") { // mistral 不支持 stream_options
+                if (host != "api.mistral.ai") { // mistral does not support stream_options
                     put("stream_options", buildJsonObject {
                         put("include_usage", true)
                     })
                 }
             }
 
-            // open router适配
+            // open router adaptation
             if (isOpenRouter) {
                 params.sessionId?.let { put("session_id", it) }
                 if (params.model.outputModalities.contains(Modality.IMAGE)) {
@@ -294,7 +294,7 @@ class ChatCompletionsAPI(
                     }
 
                     "dashscope.aliyuncs.com" -> {
-                        // 阿里云百炼
+                        // Alibaba Cloud Model Studio (Bailian)
                         // https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-chat-completions
                         if (level != ReasoningLevel.AUTO) {
                             put("reasoning_effort", level.effort)
@@ -302,18 +302,18 @@ class ChatCompletionsAPI(
                     }
 
                     "ark.cn-beijing.volces.com" -> {
-                        // 豆包 (火山)
+                        // Doubao (Volcengine)
                         put("thinking", buildJsonObject {
                             put("type", if (!level.isEnabled) "disabled" else "enabled")
                         })
                     }
 
                     "api.mistral.ai" -> {
-                        // Mistral 不支持
+                        // Mistral does not support this
                     }
 
                     "chat.intern-ai.org.cn" -> {
-                        // 书生
+                        // InternLM
                         // https://internlm.intern-ai.org.cn/api/document?lang=zh
                         put("thinking_mode", level.isEnabled)
                     }
@@ -364,7 +364,7 @@ class ChatCompletionsAPI(
                     }
 
                     "api.xiaomimimo.com", "token-plan-cn.xiaomimimo.com" -> {
-                        // 小米 MiMo
+                        // Xiaomi MiMo
                         // https://mimo.mi.com/docs/zh-CN/api/chat/openai-api
                         put("thinking", buildJsonObject {
                             put("type", if (!level.isEnabled) "disabled" else "enabled")
@@ -374,8 +374,8 @@ class ChatCompletionsAPI(
                     "api.moonshot.cn" -> {
                         put("thinking", buildJsonObject {
                             put("type", if (!level.isEnabled) "disabled" else "enabled")
-                            // K2.6 的 thinking.keep 默认为 null（忽略历史思考），思考开启时
-                            // 需显式传 "all" 才是保留式思考；文档推荐与 enabled 搭配（#1586）
+                            // K2.6's thinking.keep defaults to null (history thinking is ignored); when thinking is enabled
+                            // "all" must be sent explicitly for retained thinking; the docs recommend pairing it with enabled (#1586)
                             if (level.isEnabled && ModelRegistry.KIMI_K2_6.match(params.model.modelId)) {
                                 put("keep", "all")
                             }
@@ -495,7 +495,7 @@ class ChatCompletionsAPI(
         for (group in groups) {
             when (group) {
                 is PartGroup.Content -> {
-                    // 从当前 group 中提取 reasoning（保持顺序）
+                    // Extract reasoning from the current group (preserving order)
                     if (includeReasoning) {
                         group.parts.filterIsInstance<UIMessagePart.Reasoning>().firstOrNull()?.let {
                             reasoningPart = it
@@ -507,7 +507,7 @@ class ChatCompletionsAPI(
                 }
 
                 is PartGroup.Tools -> {
-                    // 输出 assistant 消息（包含累积的内容 + tool_calls）
+                    // Emit the assistant message (accumulated content + tool_calls)
                     buildAssistantMessageJson(
                         contentParts = contentBuffer,
                         tools = group.tools,
@@ -517,9 +517,9 @@ class ChatCompletionsAPI(
                         add(assistantMessage)
                     }
                     contentBuffer.clear()
-                    reasoningPart = null // 清空，下一个 group 可能有新的 reasoning
+                    reasoningPart = null // Cleared; the next group may have new reasoning
 
-                    // 紧跟 tool 结果消息
+                    // Immediately followed by the tool result message
                     group.tools.forEach { tool ->
                         add(buildJsonObject {
                             put("role", "tool")
@@ -531,7 +531,7 @@ class ChatCompletionsAPI(
             }
         }
 
-        // 输出剩余内容
+        // Emit the remaining content
         if (contentBuffer.isNotEmpty() || reasoningPart != null) {
             buildAssistantMessageJson(
                 contentParts = contentBuffer,
@@ -570,7 +570,7 @@ class ChatCompletionsAPI(
         return buildJsonObject {
             put("role", "assistant")
 
-            // Mistral 不接受 reasoning_content 字段，思考内容要作为 content 里的 thinking 块回传
+            // Mistral does not accept the reasoning_content field; thinking content must be sent back as thinking blocks in content
             // https://docs.mistral.ai/capabilities/reasoning
             val mistralThinking = if (hasReasoning &&
                 reasoningReplayFormat == ReasoningReplayFormat.MISTRAL_THINKING_CHUNK) {
@@ -645,7 +645,7 @@ class ChatCompletionsAPI(
                             put("type", "function")
                             put("function", buildJsonObject {
                                 put("name", tool.toolName)
-                                // 使用 inputAsJson() 归一化，避免流式中断导致的残缺 JSON 被发送
+                                // Use inputAsJson() to normalize, so truncated JSON from an interrupted stream is not sent
                                 put("arguments", tool.inputAsJson().toString())
                             })
                         })
@@ -696,7 +696,8 @@ class ChatCompletionsAPI(
     }
 
     private fun UIMessagePart.Tool.toToolResultContent(supportInputModalities: List<Modality>): JsonElement {
-        // 只考虑文字和图片;只有模型支持图片输入时,图片才作为多模态内容回传,否则以文本占位,避免发给不支持的模型报错
+        // Only text and images are considered; images are sent back as multimodal content only when the model supports
+        // image input, otherwise a text placeholder is used so unsupported models do not error
         val supportsImageInput = Modality.IMAGE in supportInputModalities
         val hasImageToSend = output.any { it is UIMessagePart.Image && supportsImageInput }
         return if (!hasImageToSend) {
@@ -746,7 +747,7 @@ class ChatCompletionsAPI(
         val role = MessageRole.fromValueOrNull(jsonObject["role"]?.jsonPrimitiveOrNull?.contentOrNull)
             ?: MessageRole.ASSISTANT
 
-        // 也许支持其他模态的输出content?
+        // Maybe other modalities of output content are supported?
         val parsedContent = parseChatCompletionsContent(jsonObject["content"])
         val content = parsedContent.text
         val reasoning = jsonObject["reasoning_content"]?.jsonPrimitiveOrNull?.contentOrNull
@@ -834,8 +835,8 @@ class ChatCompletionsAPI(
             promptTokens = jsonObject["prompt_tokens"]?.jsonPrimitive?.intOrNull ?: 0,
             completionTokens = jsonObject["completion_tokens"]?.jsonPrimitive?.intOrNull ?: 0,
             totalTokens = jsonObject["total_tokens"]?.jsonPrimitive?.intOrNull ?: 0,
-            // 各 provider 汇报缓存命中的字段形状不统一，按方言兜底解析（#1576）：
-            // OpenAI 嵌套 -> Moonshot 顶层 cached_tokens -> DeepSeek prompt_cache_hit_tokens
+            // Providers report cache hits with inconsistent field shapes, so parse with dialect fallbacks (#1576):
+            // OpenAI nested -> Moonshot top-level cached_tokens -> DeepSeek prompt_cache_hit_tokens
             cachedTokens =
             jsonObject["prompt_tokens_details"]?.jsonObjectOrNull?.get("cached_tokens")?.jsonPrimitive?.intOrNull
                 ?: jsonObject["cached_tokens"]?.jsonPrimitive?.intOrNull
@@ -851,14 +852,14 @@ class ChatCompletionsAPI(
     }
 }
 
-/** 历史 assistant 消息里的思考内容按什么格式回传给接口 */
+/** In what format thinking content in historical assistant messages is sent back to the API */
 internal enum class ReasoningReplayFormat {
-    /** 通用的 reasoning_content 字段 */
+    /** The generic reasoning_content field */
     REASONING_CONTENT,
 
-    /** OpenRouter 的 reasoning_details（没有时退回 reasoning_content） */
+    /** OpenRouter's reasoning_details (falling back to reasoning_content when absent) */
     OPENROUTER_DETAILS,
 
-    /** Mistral 的 content thinking 块 */
+    /** Mistral's content thinking block */
     MISTRAL_THINKING_CHUNK,
 }

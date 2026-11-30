@@ -183,20 +183,22 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
         }
     }
 
-    // 部分兼容网关的 arguments 事件不带 item_id，只带 call_id，依次回退到 call_id、output_index
+    // Some compatible gateways send arguments events without item_id, only call_id; fall back through call_id and
+    // then output_index
     private fun resolveToolCallId(payload: JsonObject, itemId: String?, outputIndex: Int?): String =
         itemId?.let { state.toolCallIdsByItemId[it] ?: it }
             ?: payload["call_id"]?.jsonPrimitive?.contentOrNull
             ?: outputIndex?.let { state.toolCallIdsByOutputIndex[it] }
             ?: error("item_id not found")
 
-    // 部分兼容网关会在服务端执行函数工具并下发 function_call_output，需挂到对应工具上，避免客户端重复执行
+    // Some compatible gateways execute function tools on the server and stream back function_call_output, which must be
+    // attached to the matching tool so the client does not execute it again
     private fun functionCallOutput(item: JsonObject): List<StreamChunk> {
         val callId = item["call_id"]?.jsonPrimitive?.contentOrNull ?: return emptyList()
         return state.endTool(callId) + StreamChunk.ToolCallOutput(callId, item.functionCallOutputText())
     }
 
-    // function_call 的 item.id 在规范中是可选的，只有 call_id 必填
+    // function_call's item.id is optional in the spec; only call_id is required
     private fun JsonObject.itemIdOrCallId(): String? =
         this["id"]?.jsonPrimitive?.contentOrNull ?: this["call_id"]?.jsonPrimitive?.contentOrNull
 
@@ -267,8 +269,9 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
         val toolIdsWithInput = mutableSetOf<String>()
         val reasoningMetadata = mutableMapOf<String, JsonObject>()
 
-        // 文本 id（item:text:index）到当前 part id。xAI 在服务端工具前后都往同一个 message item 写正文，
-        // 中间插进了其他 part 时要另起一段，part 才能按生成顺序排列
+        // Text id (item:text:index) to the current part id. xAI writes body text into the same message item both before
+        // and after a server-side tool; when another part is inserted in between, a new paragraph must be started so
+        // parts can follow generation order
         private val openTexts = linkedMapOf<String, String>()
         private val textSegmentCounts = mutableMapOf<String, Int>()
         private val interruptedTextIds = mutableSetOf<String>()
@@ -299,7 +302,7 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
             return listOfNotNull(openTexts.remove(id)?.let(StreamChunk::TextEnd))
         }
 
-        // 正文之后追加了新的 part，正文再有内容就得写到新 part 里
+        // A new part was appended after the body, so if the body has more content it must be written into the new part
         private fun interruptTexts() {
             interruptedTextIds += openTexts.keys
         }
@@ -326,7 +329,8 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
             val ids = openReasoningIds.filter { it.startsWith("$itemId:reasoning:") }
             if (ids.isNotEmpty()) return ids.flatMap { endReasoning(it, metadata) }
 
-            // encrypted_content 可以在 summary 为空时单独出现，仍需物化 metadata-only reasoning part。
+            // encrypted_content can appear on its own with an empty summary; a metadata-only reasoning part must still be
+            // materialized.
             val id = "$itemId:reasoning:metadata:0"
             return startReasoning(id, metadata, ReasoningType.REASONING_TEXT) + endReasoning(id, metadata)
         }
@@ -387,7 +391,7 @@ internal class ResponseApiStreamDecoder : StreamChunkDecoder {
             metadata: JsonObject? = null,
         ): List<StreamChunk> {
             openServerToolIds.remove(id)
-            // 没收到开始事件时 part 在这里新建
+            // The part is created here when the start event was never received
             if (knownServerToolIds.add(id)) interruptTexts()
             return listOf(StreamChunk.ServerToolEnd(id, input, output, status, metadata))
         }

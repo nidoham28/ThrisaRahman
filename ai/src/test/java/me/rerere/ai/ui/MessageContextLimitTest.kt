@@ -30,7 +30,7 @@ class MessageContextLimitTest {
     }
 
     /**
-     * limit 过小时无法构造滞回, 但至少不能崩溃, 也不能把上下文清空
+     * With a very small limit hysteresis cannot be built, but it must at least not crash and must not empty the context
      */
     @Test
     fun `limitContext with tiny limit should degrade gracefully`() {
@@ -58,7 +58,8 @@ class MessageContextLimitTest {
     }
 
     /**
-     * 核心性质: 同一级台阶内追加消息时截断起点必须保持不动, 否则请求前缀每轮都变, 提示词缓存必然失效
+     * Core property: appending messages within the same step must not move the truncation start, otherwise the request
+     * prefix would change every round and the prompt cache would certainly break
      */
     @Test
     fun `limitContext should keep the same start message while within one step`() {
@@ -173,14 +174,14 @@ class MessageContextLimitTest {
     }
 
     /**
-     * 摘要是被压缩历史的唯一来源, 条数限制不能把它截掉
+     * The summary is the only source of the compacted history, so the count limit must not truncate it away
      */
     @Test
     fun `limitContext should keep the checkpoint when the limit truncates after it`() {
         val messages = createTestMessages(20).withCheckpointsAt(4)
         val result = messages.limitContext(10)
 
-        // 检查点之后有 15 条: limit=10 -> startIndex=10, 即保留最后 5 条
+        // 15 messages after the checkpoint: limit=10 -> startIndex=10, i.e. keep the last 5
         assertEquals(listOf(messages[4]) + messages.subList(15, 20), result)
     }
 

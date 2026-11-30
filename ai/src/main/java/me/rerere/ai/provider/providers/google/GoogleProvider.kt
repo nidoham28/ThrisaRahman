@@ -110,7 +110,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
             keyRoulette.next(providerSetting.apiKey, providerSetting.id.toString())
         }
 
-    // Vertex AI 只有服务账号走 Interactions，且区域须为 global/us/eu，否则仍走 generateContent
+    // On Vertex AI, only service accounts use Interactions, and the location must be global/us/eu; otherwise generateContent is still used
     private fun ProviderSetting.Google.usesInteractionsApi() = useInteractionsApi &&
             (!vertexAI || (useServiceAccount && location in VERTEX_INTERACTIONS_LOCATIONS))
 
@@ -171,7 +171,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                 models.mapNotNull {
                     val modelObject = it.jsonObject
 
-                    // 忽略非chat/embedding模型
+                    // Ignore non-chat/embedding models
                     val supportedGenerationMethods =
                         modelObject["supportedGenerationMethods"]!!.jsonArray
                             .map { method -> method.jsonPrimitive.content }
@@ -182,7 +182,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                     val modelId = modelObject["name"]!!.jsonPrimitive.content.substringAfter("/")
                     Model(
                         modelId = modelId,
-                        // 部分兼容接口不返回 displayName，回退到 modelId
+                        // Some compatible APIs do not return displayName, so fall back to modelId
                         displayName = modelObject["displayName"]?.jsonPrimitiveOrNull?.contentOrNull
                             ?.takeIf { it.isNotBlank() } ?: modelId,
                         type = if ("generateContent" in supportedGenerationMethods) ModelType.CHAT else ModelType.EMBEDDING,
@@ -342,7 +342,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
             }
 
             override fun onClosed(eventSource: EventSource) {
-                println("[onClosed] 连接已关闭")
+                println("[onClosed] Connection closed")
                 sendChunks(decoder.onClosed())
                 close()
             }
@@ -351,10 +351,10 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
         val eventSource = client.newEventSource(request, listener)
 
         awaitClose {
-            println("[awaitClose] 关闭eventSource")
+            println("[awaitClose] closing eventSource")
             eventSource.cancel()
         }
-        // trySend 在缓冲满时会静默丢弃 delta，导致回复中间缺字 (#1295)，因此缓冲必须无界
+        // trySend silently drops deltas when the buffer is full, leaving gaps in the reply (#1295), so the buffer must be unbounded
     }.buffer(Channel.UNLIMITED).flowOn(Dispatchers.IO)
 
     private fun buildCompletionRequestBody(
@@ -398,7 +398,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                                 ModelRegistry.GEMINI_4.match(modelId = params.model.modelId)
 
                     when (params.reasoningLevel) {
-                        ReasoningLevel.AUTO -> {} // 自动模式，不设置参数
+                        ReasoningLevel.AUTO -> {} // Auto mode: no parameter is set
 
                         ReasoningLevel.OFF -> {
                             if (useThinkingLevel) {
@@ -511,7 +511,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
             MessageRole.USER -> "user"
             MessageRole.SYSTEM -> "system"
             MessageRole.ASSISTANT -> "model"
-            MessageRole.TOOL -> "user" // google api中, tool结果是用户role发送的
+            MessageRole.TOOL -> "user" // In the Google API, tool results are sent with the user role
         }
     }
 
@@ -562,7 +562,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
         parts.orEmpty().forEachIndexed { index, element ->
             val part = parseMessagePart(element.jsonObject, index) ?: return@forEachIndexed
             if (part is UIMessagePart.Text && part.text.isEmpty() && part.metadata != null) {
-                // 不带文本的签名 part：挂到前一个还没有签名的文本/思考 part 上，否则单独保留
+                // A signature part without text: attach it to the preceding text/thinking part that has no signature yet, otherwise keep it standalone
                 val previous = lastOrNull()
                 when {
                     previous is UIMessagePart.Text && previous.metadata == null ->
@@ -672,7 +672,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                 require(mime.startsWith("image/")) {
                     "Only image mime type is supported"
                 }
-                // 如果是思考过程中的草稿图，直接忽略
+                // If it is a draft image produced during thinking, ignore it
                 if (thought) {
                     return UIMessagePart.Reasoning(
                         reasoning = "[Draft Image]\n",
@@ -688,13 +688,13 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                 )
             }
 
-            // Gemini 可能单独下发只含 thoughtSignature 的 part
+            // Gemini may send a standalone part containing only thoughtSignature
             jsonObject.containsKey("thoughtSignature") -> UIMessagePart.Text(
                 text = "",
                 metadata = jsonObject.toGoogleThoughtMetadata(),
             )
 
-            // 未知 part 直接跳过，避免整次请求失败
+            // Unknown parts are skipped so the whole request does not fail
             else -> null
         }
     }
@@ -724,17 +724,17 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                 }
 
                 is PartGroup.Tools -> {
-                    // 添加 functionCall 到 parts 缓冲
+                    // Add the functionCall to the parts buffer
                     group.tools.forEach { partsBuffer.add(it.toFunctionCallPart()) }
 
-                    // 输出 model 消息
+                    // Emit the model message
                     add(buildJsonObject {
                         put("role", "model")
                         putJsonArray("parts") { partsBuffer.forEach { add(it) } }
                     })
                     partsBuffer.clear()
 
-                    // 紧跟 functionResponse
+                    // Immediately followed by the functionResponse
                     add(buildJsonObject {
                         put("role", "user")
                         putJsonArray("parts") {
@@ -745,7 +745,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
             }
         }
 
-        // 输出剩余内容
+        // Emit the remaining content
         if (partsBuffer.isNotEmpty()) {
             add(buildJsonObject {
                 put("role", "model")
@@ -841,30 +841,30 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
             put("name", toolName)
             put("id", toolCallId)
 
-            // 1. 拆分出纯文本部分
+            // 1. Split out the plain text part
             val textParts = output.filterIsInstance<UIMessagePart.Text>()
 
-            // 2. 提取所有的多模态(图片/视频/音频)，并直接转为 Google 要求的格式
-            // 过滤出最终包含 inlineData 的数据块
+            // 2. Extract all multimodal data (image/video/audio) and convert it directly to the format Google requires
+            // Filter out the data blocks that end up containing inlineData
             val mediaGoogleParts = output
                 .filter { it !is UIMessagePart.Text }
                 .mapNotNull { it.toGooglePart() }
                 .filter { it.containsKey("inlineData") }
 
-            // 3. 构建给模型看的结构化 response 节点
+            // 3. Build the structured response node shown to the model
             put("response", buildJsonObject {
-                // 处理文本结果
+                // Handle the text result
                 if (textParts.isNotEmpty()) {
                     put(
                         "result",
                         textParts.joinToString("\n") { it.text }
                     )
                 } else if (mediaGoogleParts.isEmpty()) {
-                    // 如果工具啥都没返回，给个兜底成功状态
+                    // If the tool returned nothing, give a fallback success status
                     put("result", " ")
                 }
 
-                // 处理媒体数据（图片、音频、视频），打上 $ref 标签
+                // Handle media data (image, audio, video) and tag it with $ref
                 mediaGoogleParts.forEachIndexed { index, _ ->
                     val refName = "media_ref_$index"
                     put(refName, buildJsonObject {
@@ -873,7 +873,7 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                 }
             })
 
-            // 4. 将真实的 Base64 多媒体数据挂载到 parts 中，并建立指针绑定
+            // 4. Attach the real Base64 multimedia data to the parts and bind the pointers
             if (mediaGoogleParts.isNotEmpty()) {
                 putJsonArray("parts") {
                     mediaGoogleParts.forEachIndexed { index, googlePart ->
@@ -881,15 +881,15 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
                         val inlineData = googlePart["inlineData"]!!.jsonObject
 
                         add(buildJsonObject {
-                            // 重新组装 inlineData，并在内部注入 displayName
+                            // Reassemble inlineData and inject displayName inside it
                             put("inlineData", buildJsonObject {
-                                // 复制原有的 mimeType 和 data
+                                // Copy the original mimeType and data
                                 inlineData.forEach { (k, v) -> put(k, v) }
-                                // 添加能够让 $ref 认出它的唯一名称
+                                // Add a unique name so $ref can recognize it
                                 put("displayName", refName)
                             })
 
-                            // 保留可能存在的其他字段
+                            // Preserve any other fields that may exist
                             googlePart.forEach { (k, v) ->
                                 if (k != "inlineData") put(k, v)
                             }

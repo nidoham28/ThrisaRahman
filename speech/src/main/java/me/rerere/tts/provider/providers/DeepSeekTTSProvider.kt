@@ -25,13 +25,15 @@ private const val PCM_SAMPLE_RATE = 24000
 private val JSON_MEDIA_TYPE = "application/json".toMediaType()
 
 /**
- * DeepSeek 语音合成 (REST 整段合成)。
+ * DeepSeek speech synthesis (REST whole-segment synthesis).
  *
- * [POST {baseUrl}/v1/tools/tts], body 为 `{text, voice_id, format}`。音频在响应体里流式返回,
- * 这里读完整个响应体再发出: 若服务端中途失败会直接断开连接, 读取会抛异常, 不会把半段音频当成功。
- * 请求 pcm (24kHz / 16bit / mono), 由 AudioPlayer 补 WAV 头, 避免流式 WAV 头里长度字段不确定。
+ * [POST {baseUrl}/v1/tools/tts] with a body of `{text, voice_id, format}`. The audio is streamed back in the response
+ * body; the whole body is read here before emitting, so if the server fails midway it disconnects and the read throws,
+ * never treating half an audio segment as success.
+ * PCM (24kHz / 16bit / mono) is requested and AudioPlayer adds the WAV header, avoiding an indeterminate length field in
+ * a streaming WAV header.
  *
- * 官方文档: https://api-docs.deepseek.com/zh-cn/guides/tts
+ * Official docs: https://api-docs.deepseek.com/zh-cn/guides/tts
  */
 class DeepSeekTTSProvider : TTSProvider<TTSProviderSetting.DeepSeek> {
     private val httpClient = OkHttpClient.Builder()

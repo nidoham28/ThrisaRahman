@@ -37,21 +37,21 @@ import okhttp3.Request
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-// 参照 can1357/oh-my-pi（registry/oauth/xai-oauth.ts、usage/xai-oauth.ts、catalog 的 xai-oauth.kdl）
+// Based on can1357/oh-my-pi (registry/oauth/xai-oauth.ts, usage/xai-oauth.ts, and xai-oauth.kdl in the catalog)
 private const val XAI_BASE_URL = "https://api.x.ai/v1"
 
-// Grok CLI 的代理，模型目录和订阅计费在这里
+// The Grok CLI proxy; the model catalog and subscription billing are here
 private const val GROK_CLI_BASE_URL = "https://cli-chat-proxy.grok.com/v1"
 
-// 图片、语音等不是对话模型
+// Images, speech, and the like are not chat models
 private val NON_CHAT_MODEL = Regex("imagine|tts|embed|video", RegexOption.IGNORE_CASE)
 
 private const val WEEK_MINUTES = 7 * 24 * 60
 
 /**
- * xAI 对请求体的要求：system 提示以 system 消息放在 `input` 开头；不接受 `reasoning.summary`；
- * `reasoning.effort` 的取值见 [grokEffort]。
- * 不保存会话，所有模型都请求加密推理内容来接上多轮推理。
+ * xAI's requirements for the request body: the system prompt goes at the start of `input` as a system message;
+ * `reasoning.summary` is not accepted; see [grokEffort] for `reasoning.effort` values.
+ * Sessions are not stored, and every model is asked for encrypted reasoning content to continue multi-turn reasoning.
  */
 internal val GROK_CAPABILITIES = ResponseProviderCapabilities(
     supportsReasoningSummary = false,
@@ -60,12 +60,12 @@ internal val GROK_CAPABILITIES = ResponseProviderCapabilities(
     reasoningEffort = ::grokEffort,
 )
 
-// grok-4.20 的推理和非推理模型带任何 reasoning.effort（包括 none）都会报参数错误
+// grok-4.20's reasoning and non-reasoning models error with a parameter error when given any reasoning.effort (including none)
 private val MODELS_WITHOUT_REASONING_EFFORT = Regex("""^grok-4\.20(-\d{4})?-(non-)?reasoning$""")
 
 /**
- * 与 Vercel AI SDK 的 xAI provider 一致：关闭发 `none`（grok-4.3 及更新的推理模型支持），
- * `xhigh` 只有 grok-4.6 支持，其他模型落到 `high`。
+ * Matches the Vercel AI SDK's xAI provider: off sends `none` (supported by grok-4.3 and newer reasoning models);
+ * `xhigh` is only supported by grok-4.6, and other models fall back to `high`.
  */
 private fun grokEffort(level: ReasoningLevel, modelId: String): String? {
     if (MODELS_WITHOUT_REASONING_EFFORT.matches(modelId)) return null
@@ -80,11 +80,11 @@ private fun grokEffort(level: ReasoningLevel, modelId: String): String? {
 }
 
 /**
- * SuperGrok 订阅（xAI 账号登录）。对话走 api.x.ai 的 Responses API，用 OAuth access token 作 Bearer：
+ * SuperGrok subscription (xAI account login). Chat uses api.x.ai's Responses API with an OAuth access token as Bearer:
  *
- * - 请求体的差异见 [GROK_CAPABILITIES]
- * - 模型目录合并 Grok CLI 的 models-v2 和 api.x.ai 的 /models
- * - 额度查 Grok CLI 的 billing：旧的按周额度，或统一计费的按月额度
+ * - See [GROK_CAPABILITIES] for request body differences
+ * - The model catalog merges the Grok CLI's models-v2 with api.x.ai's /models
+ * - Quota is read from the Grok CLI's billing: the older weekly quota, or the monthly quota for unified billing
  */
 class GrokProvider(
     client: OkHttpClient,
@@ -94,7 +94,7 @@ class GrokProvider(
     private val responseAPI = ResponseAPI(this.client)
 
     override suspend fun listModels(providerSetting: ProviderSetting.Grok): List<Model> = coroutineScope {
-        // 两个目录拿到一个就够用
+        // One of the two catalogs is enough
         val cliRequest = async {
             runCatching { getJson(providerSetting, "$GROK_CLI_BASE_URL/models-v2", grokCli = true) }
         }
@@ -109,7 +109,7 @@ class GrokProvider(
         val credits = getJson(providerSetting, "$GROK_CLI_BASE_URL/billing?format=credits", grokCli = true)
         val weekly = parseGrokWeeklyUsage(credits)
         if (weekly != null && !credits.isUnifiedBilling()) return weekly
-        // 统一计费账号的按月额度在不带 format 的接口上
+        // Unified-billing accounts carry the monthly quota on the endpoint without a format parameter
         val monthly = parseGrokMonthlyUsage(getJson(providerSetting, "$GROK_CLI_BASE_URL/billing", grokCli = true))
         return monthly ?: weekly ?: ProviderQuota.UsageLimits(windows = emptyList(), limitReached = false)
     }
@@ -131,7 +131,7 @@ class GrokProvider(
         capabilities = GROK_CAPABILITIES,
         configureRequest = {
             configureAuth(setting, params.customHeaders)
-            // Chat Completions 的写法，Responses 以请求体里的 prompt_cache_key 为准，这里一并带上
+            // Chat Completions spelling; Responses uses prompt_cache_key in the request body, so send it here as well
             params.sessionId?.let { header("x-grok-conv-id", it) }
         },
     )
@@ -150,23 +150,24 @@ class GrokProvider(
         customHeaders: List<CustomHeader> = emptyList(),
         grokCli: Boolean = false,
     ) = configureAccountAuth(credentials, setting, customHeaders) {
-        // Grok CLI 的代理要求带上，和官方 CLI 走同一个产品通道
+        // The Grok CLI proxy requires it, to use the same product channel as the official CLI
         if (grokCli) header("X-XAI-Token-Auth", "xai-grok-cli")
     }
 }
 
 /**
- * 合并两个模型目录，两边都有的以 Grok CLI 的为准。
+ * Merges the two model catalogs; when both have a model, the Grok CLI's entry wins.
  *
- * 目录里声明了推理档位的模型才算推理模型，只有它们会带上 `reasoning.effort`；
- * 其余模型（包括自带推理但不接受档位的）都按普通模型请求。
+ * Only models whose catalog entry declares reasoning effort levels count as reasoning models, and only they send
+ * `reasoning.effort`; all other models (including those with built-in reasoning that do not accept effort levels) are
+ * requested as ordinary models.
  */
 internal fun parseGrokModels(cliCatalog: JsonObject?, apiCatalog: JsonObject?): List<Model> {
     val models = linkedMapOf<String, Model>()
     listOfNotNull(cliCatalog, apiCatalog).forEach { catalog ->
         (catalog["data"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach { row ->
             val meta = row["_meta"] as? JsonObject
-            // Grok CLI 目录里的 id 可能和推理用的模型 id 不同
+            // The id in the Grok CLI catalog may differ from the model id used for reasoning
             val id = row.string("model") ?: row.string("modelId") ?: row.string("id")
                 ?: meta?.string("model") ?: meta?.string("modelId") ?: return@forEach
             val hidden = (row["hidden"] ?: meta?.get("hidden"))?.jsonPrimitiveOrNull?.booleanOrNull == true
@@ -196,14 +197,14 @@ internal fun parseGrokModels(cliCatalog: JsonObject?, apiCatalog: JsonObject?): 
     return models.values.toList()
 }
 
-/** `GET /billing?format=credits`：SuperGrok 的按周额度，不是这种账号时返回 null */
+/** `GET /billing?format=credits`: SuperGrok's weekly quota; returns null for accounts that are not of this kind */
 internal fun parseGrokWeeklyUsage(body: JsonObject, now: Instant = Clock.System.now()): ProviderQuota.UsageLimits? {
     val config = body["config"] as? JsonObject ?: return null
     val period = config["currentPeriod"] as? JsonObject ?: return null
     val start = period.instant("start") ?: return null
     val end = period.instant("end") ?: return null
     if (end <= start || period.string("type")?.uppercase()?.contains("WEEK") != true) return null
-    // 新一周还没有用量时不返回 creditUsagePercent
+    // When a new week has no usage yet, creditUsagePercent is not returned
     val percent = config["creditUsagePercent"]?.number() ?: if (end > now) 0.0 else return null
     return ProviderQuota.UsageLimits(
         windows = listOf(
@@ -213,7 +214,7 @@ internal fun parseGrokWeeklyUsage(body: JsonObject, now: Instant = Clock.System.
     )
 }
 
-/** `GET /billing`：统一计费账号的按月额度，没有额度时返回 null */
+/** `GET /billing`: the monthly quota of unified-billing accounts; returns null when there is no quota */
 internal fun parseGrokMonthlyUsage(body: JsonObject): ProviderQuota.UsageLimits? {
     val config = body["config"] as? JsonObject ?: return null
     val start = config.instant("billingPeriodStart") ?: return null
@@ -225,7 +226,7 @@ internal fun parseGrokMonthlyUsage(body: JsonObject): ProviderQuota.UsageLimits?
         windows = listOf(
             UsageWindow(
                 usedPercent = (used / limit * 100).coerceIn(0.0, 100.0),
-                // 自然月长短不一，按接口给的账期算
+                // Calendar months vary in length, so follow the billing period the API provides
                 windowMinutes = (end - start).inWholeMinutes.toInt(),
                 resetsAt = end,
             )
@@ -239,7 +240,7 @@ private fun JsonObject.isUnifiedBilling(): Boolean =
 
 private fun JsonObject.string(key: String): String? = stringOrNull(key)?.takeIf { it.isNotBlank() }
 
-// 数字可能以字符串给出
+// Numbers may be given as strings
 private fun JsonElement.number(): Double? = jsonPrimitiveOrNull?.contentOrNull?.toDoubleOrNull()
 
 private fun JsonObject.instant(key: String): Instant? = string(

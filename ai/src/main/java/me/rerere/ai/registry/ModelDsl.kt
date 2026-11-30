@@ -190,7 +190,7 @@ private fun parseTokenSpec(spec: String): TokenSpec {
 
 private const val EXACT_ID_BONUS = 1000
 
-// 紧跟这些单位的数字是参数量或上下文长度（如 8b、a3b、32k），不是版本号
+// Numbers followed by these units are parameter counts or context lengths (e.g. 8b, a3b, 32k), not version numbers
 private val MAGNITUDE_SUFFIXES = setOf("b", "k")
 
 private fun isMagnitude(tokens: List<String>, index: Int): Boolean =

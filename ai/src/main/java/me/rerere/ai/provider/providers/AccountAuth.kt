@@ -12,18 +12,19 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.Route
 
-/** 账号类请求在 Bearer token 之外要带的鉴权头，401 重试时用新凭据重新写一遍 */
+/** Extra auth headers account-style requests need beyond the Bearer token; rewritten with fresh credentials on a 401 retry */
 internal typealias AccountHeaders = Request.Builder.(OAuthCredential) -> Unit
 
 private class AccountRequestTag(val setting: ProviderSetting.Account, val applyHeaders: AccountHeaders)
 
-/** 账号类提供商的 client：请求被 401 拒绝时刷新一次 token 再重试 */
+/** Client for account-style providers: refresh the token once and retry when a request is rejected with 401 */
 internal fun OkHttpClient.withAccountAuthenticator(credentials: AccountCredentialProvider): OkHttpClient =
     newBuilder().authenticator(AccountTokenAuthenticator(credentials)).build()
 
 /**
- * 给账号类请求加上鉴权：先放自定义头，鉴权头后写，保证不会被覆盖；
- * 再打上 tag，让 [AccountTokenAuthenticator] 认出这是账号类请求。
+ * Adds authentication to account-style requests: custom headers go first and auth headers are written after them,
+ * so they are never overwritten; then a tag is attached so [AccountTokenAuthenticator] recognizes this as an
+ * account-style request.
  */
 internal suspend fun Request.Builder.configureAccountAuth(
     credentials: AccountCredentialProvider,
@@ -42,16 +43,16 @@ private fun Request.Builder.applyCredential(credential: OAuthCredential, applyHe
     applyHeaders(credential)
 }
 
-/** 覆盖流式、非流式、模型列表和额度查询请求 */
+/** Covers streaming, non-streaming, model list, and quota query requests */
 private class AccountTokenAuthenticator(
     private val credentials: AccountCredentialProvider,
 ) : Authenticator {
     override fun authenticate(route: Route?, response: Response): Request? {
         val tag = response.request.tag(AccountRequestTag::class.java) ?: return null
-        // 已经重试过一次还是 401，说明不是 token 过期的问题
+        // A second 401 after one retry means this is not a token expiry problem
         if (response.priorResponse != null) return null
         val rejected = response.request.header("Authorization")?.removePrefix("Bearer ")
-        // OkHttp 在自己的线程上同步调用 Authenticator
+        // OkHttp calls the Authenticator synchronously on its own thread
         val credential = runCatching {
             runBlocking { credentials.getCredential(tag.setting, rejectedAccessToken = rejected) }
         }.getOrNull() ?: return null

@@ -26,7 +26,8 @@ fun List<CustomHeader>.toHeaders(): Headers {
     }.build()
 }
 
-// 提供商级别的请求头优先级最低，会被请求级别(助手/模型)的同名请求头覆盖
+// Provider-level headers have the lowest priority and are overridden by request-level (assistant/model) headers
+// with the same name
 fun ProviderSetting.mergeCustomHeaders(headers: List<CustomHeader> = emptyList()): Headers {
     val providerHeaders = customHeaders.filter { header ->
         headers.none { it.name.equals(header.name, ignoreCase = true) }
@@ -60,7 +61,7 @@ fun Request.Builder.configureSessionHeaders(url: String, sessionId: String?): Re
     }
 }
 
-/** 执行请求并读出响应体；不是 2xx 时报错，带上路径、状态码和响应体（不带 query，里面可能有 key） */
+/** Executes the request and reads the response body; throws unless it is 2xx, including the path, status code, and body (no query, since it may contain a key) */
 internal suspend fun OkHttpClient.fetchBody(request: Request): String = withContext(Dispatchers.IO) {
     newCall(request).await().use { response ->
         val body = response.body.string()
@@ -84,15 +85,15 @@ fun JsonObject.mergeCustomBody(bodies: List<CustomBody>): JsonObject {
     val content = toMutableMap()
     bodies.forEach { body ->
         if (body.key.isNotBlank()) {
-            // 如果已存在相同键且两者都是JsonObject，则需要递归合并
+            // If the same key already exists and both values are JsonObjects, merge recursively
             val existingValue = content[body.key]
             val newValue = body.value
 
             if (existingValue is JsonObject && newValue is JsonObject) {
-                // 递归合并两个JsonObject
+                // Recursively merge the two JsonObjects
                 content[body.key] = mergeJsonObjects(existingValue, newValue)
             } else {
-                // 直接替换或添加
+                // Replace or add directly
                 content[body.key] = newValue
             }
         }
@@ -101,7 +102,7 @@ fun JsonObject.mergeCustomBody(bodies: List<CustomBody>): JsonObject {
 }
 
 /**
- * 递归合并两个JsonObject
+ * Recursively merges two JsonObjects
  */
 private fun mergeJsonObjects(base: JsonObject, overlay: JsonObject): JsonObject {
     val result = base.toMutableMap()
@@ -110,10 +111,10 @@ private fun mergeJsonObjects(base: JsonObject, overlay: JsonObject): JsonObject 
         val baseValue = result[key]
 
         result[key] = if (baseValue is JsonObject && value is JsonObject) {
-            // 如果两者都是JsonObject，递归合并
+            // If both are JsonObjects, merge recursively
             mergeJsonObjects(baseValue, value)
         } else {
-            // 否则使用新值替换旧值
+            // Otherwise replace the old value with the new one
             value
         }
     }
@@ -122,25 +123,25 @@ private fun mergeJsonObjects(base: JsonObject, overlay: JsonObject): JsonObject 
 }
 
 /**
- * 从 JsonElement 中移除或保留指定的键
- * @param keys 要操作的键列表
- * @param keepOnly 如果为 true，则只保留指定的键；如果为 false，则移除指定的键
- * @return 处理后的 JsonElement
+ * Removes or keeps the specified keys in a JsonElement
+ * @param keys The list of keys to operate on
+ * @param keepOnly If true, keep only the specified keys; if false, remove the specified keys
+ * @return The processed JsonElement
  */
 fun JsonElement.removeElements(keys: List<String>, keepOnly: Boolean = false): JsonElement {
     return when (this) {
         is JsonObject -> {
             val newContent = if (keepOnly) {
-                // 只保留指定的键（且键存在）
+                // Keep only the specified keys (that exist)
                 keys.mapNotNull { key ->
                     get(key)?.let { key to it }
                 }.toMap()
             } else {
-                // 移除指定的键
+                // Remove the specified keys
                 toMap().filterKeys { key -> key !in keys }
             }
 
-            // 递归处理嵌套的 JsonElement
+            // Recursively process nested JsonElements
             JsonObject(newContent.mapValues { (_, value) ->
                 value.removeElements(keys, keepOnly)
             })
@@ -150,6 +151,6 @@ fun JsonElement.removeElements(keys: List<String>, keepOnly: Boolean = false): J
             JsonArray(map { it.removeElements(keys, keepOnly) })
         }
 
-        else -> this // 基本类型直接返回
+        else -> this // For primitives, return as is
     }
 }

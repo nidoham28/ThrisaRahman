@@ -70,16 +70,16 @@ class GrokProviderTest {
         assertEquals("medium", effort(ReasoningLevel.MEDIUM))
         assertEquals("high", effort(ReasoningLevel.XHIGH))
         assertEquals("high", effort(ReasoningLevel.MAX))
-        // 只有 grok-4.6 接受 xhigh
+        // Only grok-4.6 accepts xhigh
         val grok46 = reasoningModel.copy(modelId = "grok-4.6")
         assertEquals("xhigh", effort(ReasoningLevel.XHIGH, grok46))
         assertEquals("xhigh", effort(ReasoningLevel.MAX, grok46))
-        // grok-4.20 带任何档位都会报错
+        // grok-4.20 errors out with any effort level
         assertNull(effort(ReasoningLevel.HIGH, reasoningModel.copy(modelId = "grok-4.20-0309-reasoning")))
         assertNull(effort(ReasoningLevel.OFF, reasoningModel.copy(modelId = "grok-4.20-non-reasoning")))
-        // 不指定档位时不带 reasoning，也不带 summary
+        // With no effort level specified, neither reasoning nor summary is sent
         assertNull(grokBody(reasoningModel, ReasoningLevel.AUTO)["reasoning"])
-        // 不接受档位的模型不带 reasoning，但仍然请求加密推理内容
+        // Models that do not accept effort levels send no reasoning but still request encrypted reasoning content
         val plain = grokBody(Model(modelId = "grok-build"), ReasoningLevel.HIGH)
         assertNull(plain["reasoning"])
         assertTrue("include" in plain)

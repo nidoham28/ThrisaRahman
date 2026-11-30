@@ -102,7 +102,7 @@ class GoogleThoughtSignaturePartTest {
 
     @Test
     fun `search trace replays every signature in the next request`() {
-        // 第一步调用 memory_read，执行后继续生成并调用内置 Google Search（#2327 的场景）
+        // Step 1 calls memory_read, then continues generating and calls the built-in Google Search (the #2327 scenario)
         var messages = replayTrace(listOf(UIMessage.user("hi")), "gemini-search-tool")
         messages = messages.dropLast(1) + messages.last().let { assistant ->
             assistant.copy(parts = assistant.parts.map { part ->

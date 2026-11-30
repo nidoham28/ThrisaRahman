@@ -77,14 +77,16 @@ import kotlin.time.Clock
 private const val TAG = "ResponseAPI"
 
 /**
- * Responses API 请求的目标：发往哪里、怎么鉴权，以及该网关对请求体的特殊要求（[capabilities]）。
+ * The target of a Responses API request: where it is sent, how it is authenticated, and the gateway's special
+ * requirements for the request body ([capabilities]).
  *
- * OpenAI 兼容提供商由 [ProviderSetting.OpenAI] 生成；地址写死的账号型提供商各自构造。
+ * OpenAI-compatible providers are created from [ProviderSetting.OpenAI]; account-style providers with hardcoded
+ * addresses construct their own.
  */
 internal class ResponsesEndpoint(
     val url: String,
     val capabilities: ResponseProviderCapabilities = ResponseProviderCapabilities(),
-    // 构建请求时调用，负责请求头和鉴权；可挂起，以便先刷新 token
+    // Called when building the request and responsible for headers and auth; may suspend so the token can be refreshed first
     val configureRequest: suspend Request.Builder.() -> Unit,
 )
 
@@ -198,7 +200,7 @@ class ResponseAPI(
                 var exception = t
 
                 t?.printStackTrace()
-                println("[onFailure] 发生错误: ${t?.javaClass?.name} ${t?.message} / $response")
+                println("[onFailure] error occurred: ${t?.javaClass?.name} ${t?.message} / $response")
 
                 val bodyRaw = response?.body?.stringSafe()
                 try {
@@ -225,10 +227,10 @@ class ResponseAPI(
         val eventSource = client.newEventSource(request, listener)
 
         awaitClose {
-            println("[awaitClose] 关闭eventSource ")
+            println("[awaitClose] closing eventSource ")
             eventSource.cancel()
         }
-        // trySend 在缓冲满时会静默丢弃 delta，导致回复中间缺字 (#1295)，因此缓冲必须无界
+        // trySend silently drops deltas when the buffer is full, leaving gaps in the reply (#1295), so the buffer must be unbounded
     }.buffer(Channel.UNLIMITED).flowOn(Dispatchers.IO)
 
     internal fun buildRequestBody(
@@ -284,12 +286,12 @@ class ResponseAPI(
                     add("reasoning.encrypted_content")
                 })
             }
-            // 会话 ID 作为 prompt_cache_key，同一会话的请求能命中提示缓存
+            // The session ID is used as prompt_cache_key, so requests from the same session hit the prompt cache
             params.sessionId?.let { put("prompt_cache_key", it) }
 
             // tools
-            // Response API 的 tools 是扁平数组, 函数工具和内置工具可以共存, 必须写在同一个 key 下,
-            // 否则后写入的会覆盖前者
+            // The Response API's tools are a flat array where function tools and built-in tools can coexist, so they
+            // must be written under the same key, otherwise the later write overwrites the earlier one
             val useFunctionTools =
                 params.model.abilities.contains(ModelAbility.TOOL) && params.tools.isNotEmpty()
             if (useFunctionTools || params.model.tools.isNotEmpty()) {
@@ -306,8 +308,9 @@ class ResponseAPI(
                                         tool.parameters()
                                     )
                                 )
-                                // Response API 不传 strict 时默认按严格模式处理, 会把 schema 里的可选字段全部变成必填,
-                                // 模型只能给本应省略的字段硬填默认值 (0 / "" / []), 导致工具参数校验失败
+                                // When strict is not passed, the Response API defaults to strict mode, turning every optional
+                                // field in the schema into a required one; the model can then only hard-fill fields that should
+                                // have been omitted with defaults (0 / "" / []), failing tool argument validation
                                 put("strict", false)
                             })
                         }
@@ -371,12 +374,12 @@ class ResponseAPI(
                                 if (reasoningId != null && !emittedReasoningIds.add(reasoningId)) {
                                     return@forEach
                                 }
-                                // 先输出累积的文本/图片内容
+                                // Emit the accumulated text/image content first
                                 if (contentBuffer.isNotEmpty()) {
                                     addContentItem(MessageRole.ASSISTANT, contentBuffer)
                                     contentBuffer.clear()
                                 }
-                                // 输出 reasoning item
+                                // Emit the reasoning item
                                 val reasoningParts = if (reasoningId == null) {
                                     listOf(part)
                                 } else {
@@ -444,19 +447,19 @@ class ResponseAPI(
                 }
 
                 is PartGroup.Tools -> {
-                    // 先输出累积的内容
+                    // Emit the accumulated content first
                     if (contentBuffer.isNotEmpty()) {
                         addContentItem(MessageRole.ASSISTANT, contentBuffer)
                         contentBuffer.clear()
                     }
 
-                    // 同一批并发工具调用需先输出全部 function_call，再输出对应结果。
+                    // For a batch of concurrent tool calls, all function_calls must be emitted first, then the matching results.
                     group.tools.forEach { tool ->
                         add(buildJsonObject {
                             put("type", "function_call")
                             put("call_id", tool.toolCallId)
                             put("name", tool.toolName)
-                            // 使用 inputAsJson() 归一化，避免流式中断导致的残缺 JSON 被发送
+                            // Use inputAsJson() to normalize, so truncated JSON from an interrupted stream is not sent
                             put("arguments", tool.inputAsJson().toString())
                         })
                     }
@@ -500,7 +503,7 @@ class ResponseAPI(
             }
         }
 
-        // 输出剩余内容
+        // Emit the remaining content
         if (contentBuffer.isNotEmpty()) {
             addContentItem(MessageRole.ASSISTANT, contentBuffer)
         }
@@ -654,7 +657,7 @@ class ResponseAPI(
                     )
                 }
 
-                // 部分兼容网关会在服务端执行函数工具，并把结果作为 function_call_output 一起返回
+                // Some compatible gateways execute function tools on the server and return the result as function_call_output
                 "function_call_output" -> {
                     val callId = output["call_id"]?.jsonPrimitive?.content ?: error("call_id not found")
                     val index = parts.indexOfLast { it is UIMessagePart.Tool && it.toolCallId == callId }
@@ -714,7 +717,7 @@ class ResponseAPI(
     }
 }
 
-// function_call_output.output 可以是字符串，也可以是 input_text 等内容数组
+// function_call_output.output may be a string, or a content array of input_text and the like
 internal fun JsonObject.functionCallOutputText(): String = when (val output = get("output")) {
     null, is JsonNull -> ""
     is JsonPrimitive -> output.content
@@ -778,13 +781,13 @@ private fun List<UIMessagePart>.isOnlyTextPart(): Boolean {
 internal data class ResponseProviderCapabilities(
     val supportsReasoningSummary: Boolean = true,
     val supportEncryptedContent: Boolean = true,
-    // 不为 null 时 system 提示以这个角色的消息放在 input 开头，不用 instructions 字段
+    // When non-null, the system prompt goes at the start of input as a message with this role instead of using the instructions field
     val systemMessageRole: String? = null,
-    // 是否接受 temperature、top_p 和 max_output_tokens
+    // Whether temperature, top_p, and max_output_tokens are accepted
     val supportsSamplingParams: Boolean = true,
-    // 非推理模型也请求加密推理内容：不保存会话时，自带推理的模型要靠它接上多轮推理
+    // Non-reasoning models also request encrypted reasoning content: without stored sessions, models with built-in reasoning need it to continue multi-turn reasoning
     val alwaysIncludeEncryptedContent: Boolean = false,
-    // 推理档位对应的 reasoning.effort（参数依次是档位、模型 id），返回 null 时不带
+    // The reasoning.effort for a reasoning level (parameters are the level and the model id in turn); not sent when it returns null
     val reasoningEffort: (
         ReasoningLevel,
         String,

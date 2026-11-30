@@ -26,7 +26,8 @@ import kotlin.time.Duration
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
-// 输出为空的工具会被当成没执行过，之后每一步都会再执行一次，所以换成占位文本
+// A tool with empty output is treated as not having run, so every following step would run it again; use
+// placeholder text instead
 private const val EMPTY_TOOL_OUTPUT = "(no output)"
 
 private class StreamChunkHandlingException(override val cause: Throwable) : RuntimeException(cause)
@@ -43,7 +44,7 @@ internal class AgentLoop(
 ) {
     private val history: List<UIMessage>
 
-    // 本轮的助手消息；新的一轮在第一次请求模型时才创建
+    // This run's assistant message; a new run creates it only at the first model request
     private var message: UIMessage?
 
     init {
@@ -71,14 +72,16 @@ internal class AgentLoop(
                 return finish(AgentFinishReason.Completed)
             }
             if (steps == request.maxSteps) return finish(AgentFinishReason.StepLimitReached)
-            // 只在刚执行完工具时问：接着一条已经执行完的消息继续时不问，否则暂停之后再运行又会立刻暂停
+            // Ask only right after tools ran: resuming from a message whose tools are already executed must not
+            // ask, otherwise running again after a pause would pause again immediately
             if (toolsExecuted && hooks.shouldPause(checkNotNull(message))) return finish(AgentFinishReason.Paused)
             generateStep()
             steps++
         }
     }
 
-    // 新的工具调用按定义判断是否需要审批，需要的标为 Pending；返回仍在等待审批的调用
+    // Decide from the tool definition whether a new call needs approval and mark those as Pending;
+    // returns the calls that are still waiting for approval
     private suspend fun requestApprovals(current: UIMessage): Set<String> {
         val updated = current.copy(
             parts = current.parts.map { part ->
@@ -101,7 +104,7 @@ internal class AgentLoop(
         val current = message
         val step = hooks.prepareStep(if (current == null) history else history + current)
         val params = step.params.copy(tools = request.tools)
-        // 只带着追加内容创建的消息还没有模型 id
+        // A message created only to hold appended parts has no model id yet
         val base = current?.let { it.copy(modelId = it.modelId ?: params.model.id) } ?: UIMessage(
             role = MessageRole.ASSISTANT,
             parts = emptyList(),
@@ -115,7 +118,8 @@ internal class AgentLoop(
         update(hooks.finishStep(generated, newPartsFrom = base.parts.size).copy(finishedAt = now()))
     }
 
-    // 续写普通回复时最后一个 part 不是执行完的工具或通知，这时追加会把续写变成新的一轮
+    // When continuing a normal reply, the last part is not an executed tool or a notice; appending in that
+    // case would turn the continuation into a new round
     private suspend fun appendPendingParts() {
         val current = message
         if (current != null && !current.parts.lastOrNull().isModelsTurn()) return
@@ -130,13 +134,15 @@ internal class AgentLoop(
         params: TextGenerationParams,
         base: UIMessage,
     ): UIMessage {
-        // 多轮工具调用共用同一条助手消息，消息上已有的 usage 和耗时来自之前的步骤。
-        // 本步从清空的统计开始（merge 只适合同一次请求内的快照），再与之前的步骤累加。
+        // Multi-step tool calling reuses the same assistant message, so usage and elapsed time already on the
+        // message come from previous steps. This step starts from cleared stats (merge only fits snapshots from
+        // a single request) and then accumulates with the previous steps.
         val stepStart = base.copy(usage = null, generationTimeMs = null)
         return try {
             withRetry(request.retry, onRetry = { events.emit(AgentEvent.Retrying(it)) }) {
-                // 每次重试都从本步开始时的消息重新合并，不会把重试的响应接在已经展示的半截回复后面；
-                // 各次尝试共用同一个消息 id，调用方直接覆盖即可。
+                // Each retry re-merges from the message as it was when this step began, so a retry response is
+                // never appended after the half-finished reply already shown; every attempt shares the same
+                // message id, so the caller can simply overwrite.
                 val handler = StreamChunkHandler(params.model)
                 var attempt = stepStart
                 var firstChunk: TimeMark? = null
@@ -148,7 +154,8 @@ internal class AgentLoop(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Throwable) {
-                        // 合并失败或下游处理失败都不是网络故障，不能重放模型请求
+                        // A merge failure or a downstream failure is not a network fault, so the model request
+                        // must not be replayed
                         throw StreamChunkHandlingException(e)
                     }
                 }
@@ -164,15 +171,16 @@ internal class AgentLoop(
         params: TextGenerationParams,
         base: UIMessage,
     ): UIMessage {
-        // 非流式拿不到首 token 时间，只能统计最后一次尝试的整个请求耗时
+        // Non-streaming gives no time-to-first-token, so only the total request time of the last attempt is measured
         var requestMark = TimeSource.Monotonic.markNow()
         val result = withRetry(request.retry, onRetry = { events.emit(AgentEvent.Retrying(it)) }) {
             requestMark = TimeSource.Monotonic.markNow()
             request.provider.generateText(request.providerSetting, messages, params)
         }
         val requestTime = requestMark.elapsedNow()
-        // 和流式一样只追加 part，不并进之前步骤的文本或推理里，否则 newPartsFrom 之后就不全是这一步的内容了。
-        // 一次请求只有一份 usage；没有返回时保持为空，累加时沿用之前步骤的统计
+        // Like streaming, only append parts and never merge into text or reasoning from previous steps; otherwise
+        // everything after newPartsFrom would no longer be exclusively this step's content.
+        // A request has only one usage; keep it null when not returned so accumulation reuses previous steps' stats
         val generated = base.copy(
             parts = base.parts + result.message.parts,
             annotations = result.message.annotations.ifEmpty { base.annotations },
@@ -296,7 +304,7 @@ internal class AgentLoop(
         )
         output.ifEmpty { listOf(UIMessagePart.Text(EMPTY_TOOL_OUTPUT)) }
     } catch (e: CancellationException) {
-        // 取消必须向上传播，否则停止生成会被误报为工具执行错误
+        // Cancellation must propagate upward, otherwise stopping generation would be misreported as a tool failure
         throw e
     } catch (e: Exception) {
         errorOutput("Tool execution failed (${e.javaClass.simpleName.ifBlank { "Exception" }}).")
@@ -309,7 +317,8 @@ internal class AgentLoop(
         events.emit(AgentEvent.MessageUpdated(updated))
     }
 
-    // 生成中途的内容只发给调用方，这一步结束前循环内部一直基于原始内容合并
+    // Mid-generation content is sent only to the caller; until this step finishes, the loop keeps merging from
+    // the original content
     private suspend fun preview(generating: UIMessage, newPartsFrom: Int) {
         events.emit(AgentEvent.MessageUpdated(hooks.previewStep(generating, newPartsFrom)))
     }
@@ -325,11 +334,12 @@ private fun UIMessagePart?.isModelsTurn() =
 private fun errorOutput(error: String): List<UIMessagePart> =
     listOf(UIMessagePart.Text(buildJsonObject { put("error", error) }.toString()))
 
-// 把本步的 usage 和生成耗时累加到之前步骤的统计上；接收者只带本步的 usage
+// Accumulate this step's usage and generation time onto previous steps' stats; the receiver carries only this step's usage
 private fun UIMessage.withStepStats(stepBase: UIMessage, stepTime: Duration): UIMessage = copy(
     usage = stepBase.usage.sum(usage),
     generationTimeMs = (stepBase.generationTimeMs ?: 0L) + stepTime.inWholeMilliseconds,
-    // 上下文占用只看最后一次请求，usage 是多步累计值；本步没返回 usage 时沿用之前步骤的
+    // Context occupancy only reflects the last request, while usage is a multi-step accumulated value; when this
+    // step returned no usage, keep the previous steps' value
     lastUsage = usage ?: stepBase.lastUsage,
     stepCount = (stepBase.stepCount ?: 0) + 1,
 )

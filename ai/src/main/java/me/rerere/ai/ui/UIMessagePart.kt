@@ -43,9 +43,10 @@ fun ToolApprovalState.canResumeToolExecution(): Boolean {
 }
 
 /**
- * 服务端工具调用的通用生命周期状态。
+ * Generic lifecycle state of a server-side tool call.
  *
- * Provider 返回的更细粒度状态应保存在 [UIMessagePart.ServerTool.metadata] 中，避免在通用层绑定具体协议。
+ * Finer-grained states returned by a Provider should be stored in [UIMessagePart.ServerTool.metadata] rather than
+ * binding the generic layer to a specific protocol.
  */
 @Serializable
 enum class ServerToolStatus {
@@ -160,10 +161,11 @@ sealed class UIMessagePart {
     ) : UIMessagePart()
 
     /**
-     * 由 Provider 在服务端执行的工具调用，例如网页搜索、文件检索或代码执行。
+     * A tool call executed by the Provider on its own servers, such as web search, file retrieval, or code execution.
      *
-     * 与 [Tool] 不同，此类型只追踪调用及结果，不参与客户端审批或执行流程。[input] 和 [output]
-     * 使用通用 JSON，以容纳不同 Provider、不同工具的协议结构；需要原样回传的 Provider 数据也应保留在其中。
+     * Unlike [Tool], this type only tracks the call and its result and does not take part in client-side approval or
+     * execution. [input] and [output] use generic JSON to accommodate the protocol shapes of different Providers and
+     * tools; Provider data that must be sent back as is should also be kept there.
      */
     @Serializable
     @SerialName("server_tool")
@@ -188,7 +190,8 @@ sealed class UIMessagePart {
         val output: List<UIMessagePart> = emptyList(),
         val approvalState: ToolApprovalState = ToolApprovalState.Auto,
         override var metadata: JsonObject? = null,
-        // 本地执行的起止时间，只统计真正运行工具的耗时；拒绝、问答和旧消息都为空
+        // Local execution start/end times, measuring only the time actually spent running the tool; empty for denied
+        // calls, answered questions, and old messages
         val startedAt: Instant? = null,
         val finishedAt: Instant? = null,
     ) : UIMessagePart() {
@@ -221,12 +224,14 @@ sealed class UIMessagePart {
     }
 
     /**
-     * 运行过程中要告诉模型的事件，例如后台命令结束。
+     * Events that must be told to the model during a run, such as a background command finishing.
      *
-     * 生成中由 agent 循环在轮到模型回复时追加到助手消息里，开始新的一轮时单独存成一条 user 消息，
-     * 和其它 part 一样保存在会话中；
-     * 请求时由 [me.rerere.ai.agent.expandNotices] 在所在位置拆成一条 user 消息，前缀固定，可以命中提示词缓存。
-     * [title] 只用于界面展示，[text] 是发给模型的内容。
+     * While generating, the agent loop appends them to the assistant message when it is the model's turn to reply;
+     * when a new round starts they are stored separately as a user message, and like any other part they are kept in
+     * the session.
+     * On request, [me.rerere.ai.agent.expandNotices] splits them into a user message at their position, so the prefix
+     * stays fixed and the prompt cache can hit.
+     * [title] is only for UI display; [text] is what is sent to the model.
      */
     @Serializable
     @SerialName("notice")

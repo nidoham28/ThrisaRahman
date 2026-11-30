@@ -7,14 +7,17 @@ import java.security.MessageDigest
 private const val TAG = "ImageEncodeCache"
 
 /**
- * 发送给模型前压缩好的图片（JPEG 字节）的磁盘缓存。
+ * Disk cache of images compressed (JPEG bytes) before being sent to the model.
  *
- * 历史图片在每轮请求、每次工具调用后都会重新构建请求体，没有缓存时每次都要全尺寸解码再 JPEG 编码。
- * key 包含原图路径、修改时间、大小和压缩参数，原图变化后自然换 key；旧条目按最近使用时间淘汰。
- * 由 [me.rerere.ai.provider.ProviderManager] 初始化缓存目录；未初始化时（例如单元测试）不缓存。
+ * Historical images are rebuilt into the request body on every round and after every tool call; without a cache,
+ * each time would require a full-size decode followed by JPEG encoding.
+ * The key includes the original image path, modification time, size, and compression parameters, so the key changes
+ * automatically when the original image changes; old entries are evicted by least recent use.
+ * The cache directory is initialized by [me.rerere.ai.provider.ProviderManager]; when it is not initialized (for
+ * example in unit tests) nothing is cached.
  */
 object ImageEncodeCache {
-    // 压缩逻辑变化时递增，让旧缓存失效
+    // Bump when the compression logic changes so old cache entries are invalidated
     private const val VERSION = 1
     private const val MAX_TOTAL_BYTES = 256L * 1024 * 1024
 
@@ -37,7 +40,7 @@ object ImageEncodeCache {
         runCatching {
             val parent = target.parentFile ?: return
             parent.mkdirs()
-            // 先写临时文件再重命名，避免并发请求读到写了一半的缓存
+            // Write to a temp file first and then rename, so concurrent requests never read a half-written cache file
             val temp = File.createTempFile("tmp_", ".part", parent)
             try {
                 temp.writeBytes(bytes)

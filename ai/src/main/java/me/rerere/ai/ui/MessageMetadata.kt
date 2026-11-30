@@ -10,21 +10,23 @@ import kotlinx.serialization.json.jsonObject
 import me.rerere.ai.util.json
 
 /**
- * [UIMessagePart.metadata] 的类型安全 schema
+ * Type-safe schema for [UIMessagePart.metadata]
  *
- * metadata 在序列化层仍然是 [JsonObject], 这里只是为读写提供编译期类型:
- * - 读: `part.metadataAs<ClaudeReasoningMetadata>()?.signature`
- * - 写: `part.metadata = ClaudeReasoningMetadata(signature = ...).toMetadata()`
+ * At the serialization layer metadata is still a [JsonObject]; this only provides compile-time types for reading
+ * and writing:
+ * - Read: `part.metadataAs<ClaudeReasoningMetadata>()?.signature`
+ * - Write: `part.metadata = ClaudeReasoningMetadata(signature = ...).toMetadata()`
  *
- * 所有字段必须可空且 key 与历史数据保持一致(必要时用 [SerialName]),
- * 否则旧会话中持久化的 metadata 将无法解析
+ * Every field must be nullable and its key must stay consistent with historical data (use [SerialName] when
+ * necessary), otherwise metadata persisted in old sessions cannot be parsed
  */
 sealed interface PartMetadata
 
 /**
- * Claude thinking block 的元数据, 回传时需要携带 signature
+ * Metadata for a Claude thinking block; the signature must be carried when sending it back
  *
- * [redactedData] 不为空时这一块是 redacted_thinking, 没有可见文本, 回传时原样带上加密数据
+ * When [redactedData] is non-null this block is a redacted_thinking block with no visible text, and the encrypted
+ * data is sent back as is
  */
 @Serializable
 data class ClaudeReasoningMetadata(
@@ -34,7 +36,8 @@ data class ClaudeReasoningMetadata(
 ) : PartMetadata
 
 /**
- * OpenAI Responses API reasoning item 的元数据, 回传时需要携带 id 和 encrypted_content
+ * Metadata for an OpenAI Responses API reasoning item; the id and encrypted_content must be carried when sending
+ * it back
  */
 @Serializable
 data class OpenAIReasoningMetadata(
@@ -45,7 +48,7 @@ data class OpenAIReasoningMetadata(
 ) : PartMetadata
 
 /**
- * 服务端工具原始块所属的 wire protocol，与实际提供商品牌无关。
+ * The wire protocol that a raw server-tool block belongs to; independent of the actual provider brand.
  */
 @Serializable
 enum class ServerToolProtocol {
@@ -63,10 +66,11 @@ enum class ServerToolProtocol {
 }
 
 /**
- * Provider 服务端工具的原始协议块。
+ * Raw protocol block of a Provider server-side tool.
  *
- * 通用字段保存在 [UIMessagePart.ServerTool] 自身；这里额外保留 Provider 原始调用/结果，供多轮请求
- * 原样回传。OpenAI Responses API 通常只使用 [call]，Claude 则分别使用 [call] 和 [result]。
+ * Common fields live on [UIMessagePart.ServerTool] itself; this keeps the Provider's original call/result so
+ * multi-turn requests can send them back as is. OpenAI Responses API usually only uses [call], while Claude uses
+ * [call] and [result] separately.
  */
 @Serializable
 data class ServerToolMetadata(
@@ -83,7 +87,8 @@ data class ServerToolMetadata(
 ) : PartMetadata
 
 /**
- * OpenRouter Chat Completions 的结构化 reasoning_details，工具调用续轮时需要原样回传。
+ * OpenRouter Chat Completions' structured reasoning_details; must be sent back as is when continuing a tool call
+ * round.
  */
 @Serializable
 data class OpenRouterReasoningMetadata(
@@ -92,7 +97,7 @@ data class OpenRouterReasoningMetadata(
 ) : PartMetadata
 
 /**
- * Google Gemini 部件的 thoughtSignature，回传时需要携带
+ * The thoughtSignature of a Google Gemini part; must be carried when sending it back
  */
 @Serializable
 data class GoogleThoughtMetadata(
@@ -100,10 +105,11 @@ data class GoogleThoughtMetadata(
 ) : PartMetadata
 
 /**
- * Google Interactions API 的 thought / function_call step 签名，无状态多轮时需要原样回传。
+ * Signature of a Google Interactions API thought / function_call step; must be sent back as is for stateless
+ * multi-turn calls.
  *
- * 与 [GoogleThoughtMetadata] 使用不同的 key，避免在 generateContent 与 Interactions 之间切换时
- * 把一种协议的签名发给另一种协议。
+ * It uses a different key from [GoogleThoughtMetadata] so that switching between generateContent and Interactions
+ * never sends a signature from one protocol to the other.
  */
 @Serializable
 data class GoogleInteractionsMetadata(
@@ -112,8 +118,8 @@ data class GoogleInteractionsMetadata(
 ) : PartMetadata
 
 /**
- * 文件编辑类工具(如 workspace_edit_file)输出部件的元数据,
- * 携带 unified diff 文本供 UI 渲染 diff view, 不会发送给 API
+ * Metadata for the output part of file-editing tools (such as workspace_edit_file);
+ * it carries unified diff text so the UI can render a diff view, and is never sent to the API
  */
 @Serializable
 data class DiffMetadata(
@@ -121,19 +127,19 @@ data class DiffMetadata(
 ) : PartMetadata
 
 /**
- * 将 metadata 解析为类型化的 [PartMetadata], 解析失败或 metadata 为 null 时返回 null
+ * Parses metadata into a typed [PartMetadata]; returns null when parsing fails or metadata is null
  *
- * 由于 json 配置了 ignoreUnknownKeys, 不同 provider 的 metadata 互不干扰
- * (例如切换 provider 后, OpenAI 写入的 reasoning 元数据不会影响 Claude 的解析)
+ * Because json is configured with ignoreUnknownKeys, metadata from different providers does not interfere
+ * (for example, after switching provider, reasoning metadata written by OpenAI does not affect Claude's parsing)
  */
 inline fun <reified T : PartMetadata> UIMessagePart.metadataAs(): T? = metadata?.let {
     runCatching { json.decodeFromJsonElement<T>(it) }.getOrNull()
 }
 
 /**
- * 将类型化的 [PartMetadata] 编码为 metadata [JsonObject]
+ * Encodes a typed [PartMetadata] into metadata [JsonObject]
  *
- * 由于 json 配置了 explicitNulls = false, 值为 null 的字段不会写入
+ * Because json is configured with explicitNulls = false, fields whose value is null are not written
  */
 inline fun <reified T : PartMetadata> T.toMetadata(): JsonObject =
     json.encodeToJsonElement(this).jsonObject

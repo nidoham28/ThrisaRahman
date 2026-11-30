@@ -119,7 +119,7 @@ class ModelsDevCatalogTest {
         assertEquals(visionInput, sonnet.inputModalities)
         assertEquals(toolReasoning, sonnet.abilities)
 
-        // 带前缀的完整 id、大小写不同、只给最后一段名称都能查到
+        // A prefixed full id, a different letter case, or just the last segment of the name all resolve
         assertEquals(164000, catalog.find("Pro/deepseek-ai/DeepSeek-V3")!!.contextLength)
         assertEquals(164000, catalog.find("deepseek-v3")!!.contextLength)
         assertEquals(setOf(ModelAbility.TOOL), catalog.find("deepseek-v3")!!.abilities)
@@ -136,14 +136,14 @@ class ModelsDevCatalogTest {
 
     @Test
     fun canonicalIdJoinsVotes() {
-        // openrouter 的记录 canonical 指向 claude-sonnet-4-5，两票的上下文长度持平时取较大值
+        // The openrouter record's canonical id points to claude-sonnet-4-5; when the two votes tie on context length, the larger value wins
         assertEquals(1_000_000, catalog.find("claude-sonnet-4-5")!!.contextLength)
         assertEquals(1_000_000, catalog.find("anthropic/claude-sonnet-4-5")!!.contextLength)
     }
 
     @Test
     fun mergeByMajority() {
-        // 三家里两家标了图片输入；null 的 tool_call 按 false 计，2:1 仍算支持
+        // Two of the three providers mark image input; a null tool_call counts as false, and 2:1 still counts as supported
         val kimi = catalog.find("kimi-k3")!!
         assertEquals(visionInput, kimi.inputModalities)
         assertEquals(toolReasoning, kimi.abilities)
@@ -175,7 +175,7 @@ class ModelsDevCatalogTest {
     fun registryPrefersCatalogAndFallsBackToTokens() {
         try {
             ModelRegistry.installCatalog(catalog)
-            // token 规则把 o3 系列都当成支持图片输入，目录数据里 o3-mini 不支持
+            // The token rules treat the whole o3 family as supporting image input, but the catalog data says o3-mini does not
             assertEquals(listOf(Modality.TEXT), ModelRegistry.MODEL_INPUT_MODALITIES.getData("o3-mini"))
             assertEquals(1_000_000, ModelRegistry.MODEL_CONTEXT_LENGTH.getData("claude-sonnet-4-5"))
             assertEquals(
@@ -183,7 +183,7 @@ class ModelsDevCatalogTest {
                 ModelRegistry.MODEL_OUTPUT_MODALITIES.getData("gemini-2.5-flash-image")
             )
             assertEquals(listOf(ModelAbility.TOOL), ModelRegistry.MODEL_ABILITIES.getData("deepseek-v3"))
-            // 目录里没有的模型走 token 规则
+            // Models absent from the catalog fall back to the token rules
             assertEquals(
                 listOf(Modality.TEXT, Modality.IMAGE),
                 ModelRegistry.MODEL_INPUT_MODALITIES.getData("muse-spark")
@@ -193,7 +193,7 @@ class ModelsDevCatalogTest {
                 ModelRegistry.MODEL_ABILITIES.getData("muse-spark")
             )
             assertEquals(1_000_000, ModelRegistry.MODEL_CONTEXT_LENGTH.getData("deepseek-v4-flash"))
-            // 目录里有但缺上下文长度时，上下文长度回落到 token 规则
+            // When a model is in the catalog but missing a context length, the context length falls back to the token rules
             assertNull(ModelRegistry.MODEL_CONTEXT_LENGTH.getData("kimi-k3"))
         } finally {
             ModelRegistry.installCatalog(null)

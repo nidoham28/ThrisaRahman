@@ -69,7 +69,7 @@ class RetryTest {
         val job = launch {
             withRetry(RetryPolicy(maxRetries = 3, initialDelay = Duration.ZERO)) {
                 calls++
-                // 停止生成时，底层连接会以 IOException("Canceled") 结束请求
+                // When generation is stopped, the underlying connection ends the request with IOException("Canceled")
                 currentCoroutineContext().cancel()
                 throw IOException("Canceled")
             }

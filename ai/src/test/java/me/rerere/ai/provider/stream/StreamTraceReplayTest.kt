@@ -328,7 +328,7 @@ class StreamTraceReplayTest {
         assertEquals("$path should preserve distinct IDs", tools.size, tools.map { it.toolCallId }.toSet().size)
         assertTrue("$path should finish every server tool", tools.all { it.status == ServerToolStatus.COMPLETED })
 
-        // 回放时原样发回 toolCall / toolResponse part，签名缺失会导致下一轮 400（#2327）
+        // On replay, toolCall / toolResponse parts are sent back as is; a missing signature causes a 400 on the next round (#2327)
         val signatures = providerSignatures(path)
         val preserved = tools.flatMap { tool ->
             val metadata = requireNotNull(tool.metadataAs<ServerToolMetadata>())
@@ -340,7 +340,7 @@ class StreamTraceReplayTest {
         }
         assertEquals("$path should preserve server tool signatures in order", signatures.dropLast(1), preserved)
 
-        // 流末尾的 {"text": "", "thoughtSignature": ...} 应挂到最终回答上（#2316）
+        // The {"text": "", "thoughtSignature": ...} at the end of the stream should be attached to the final answer (#2316)
         val answer = message.parts.last() as UIMessagePart.Text
         assertTrue("$path should end with a non-empty answer", answer.text.isNotBlank())
         assertEquals(

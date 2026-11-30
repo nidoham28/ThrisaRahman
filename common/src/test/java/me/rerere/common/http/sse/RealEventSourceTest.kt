@@ -59,7 +59,7 @@ class RealEventSourceTest {
                 override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
                     failure = t
                     failureCode = response?.code
-                    // 各 Provider 在这里读响应体解析错误详情
+                    // Each Provider reads the response body here to parse error details
                     failureBody = response?.body?.string()
                     done.countDown()
                 }

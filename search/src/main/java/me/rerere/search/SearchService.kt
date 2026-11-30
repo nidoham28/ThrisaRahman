@@ -180,7 +180,7 @@ sealed class SearchServiceOptions {
             CustomJsOptions::class to "Custom JS",
         )
 
-        /** 新建各类型的默认配置，避免依赖 kotlin-reflect 调用构造函数 */
+        /** Creates the default config for each type, avoiding a dependency on kotlin-reflect for constructor calls */
         val FACTORIES: Map<KClass<out SearchServiceOptions>, () -> SearchServiceOptions> = mapOf(
             BingLocalOptions::class to { BingLocalOptions() },
             RikkaHubOptions::class to { RikkaHubOptions() },

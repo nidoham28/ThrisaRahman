@@ -10,20 +10,20 @@ import me.rerere.ai.util.ImageEncodeCache
 import okhttp3.OkHttpClient
 
 /**
- * Provider管理器，负责注册和获取Provider实例
+ * Provider manager, responsible for registering and retrieving Provider instances
  */
 class ProviderManager(
     client: OkHttpClient,
     context: Context,
     accountCredentials: AccountCredentialProvider,
 ) {
-    // 存储已注册的Provider实例
+    // Stores the registered Provider instances
     private val providers = mutableMapOf<String, Provider<*>>()
 
     init {
         ImageEncodeCache.init(context.cacheDir)
 
-        // 注册默认Provider
+        // Register the default Providers
         registerProvider("openai", OpenAIProvider(client, context))
         registerProvider("google", GoogleProvider(client, context))
         registerProvider("claude", ClaudeProvider(client, context))
@@ -32,30 +32,30 @@ class ProviderManager(
     }
 
     /**
-     * 注册Provider实例
+     * Registers a Provider instance
      *
-     * @param name Provider名称
-     * @param provider Provider实例
+     * @param name Provider name
+     * @param provider Provider instance
      */
     fun registerProvider(name: String, provider: Provider<*>) {
         providers[name] = provider
     }
 
     /**
-     * 获取Provider实例
+     * Retrieves a Provider instance
      *
-     * @param name Provider名称
-     * @return Provider实例，如果不存在则返回null
+     * @param name Provider name
+     * @return Provider instance; throws if it does not exist
      */
     fun getProvider(name: String): Provider<*> {
         return providers[name] ?: throw IllegalArgumentException("Provider not found: $name")
     }
 
     /**
-     * 根据ProviderSetting获取对应的Provider实例
+     * Gets the Provider instance matching a ProviderSetting
      *
-     * @param setting Provider设置
-     * @return Provider实例，如果不存在则返回null
+     * @param setting Provider setting
+     * @return Provider instance matching the setting
      */
     fun <T : ProviderSetting> getProviderByType(setting: T): Provider<T> {
         @Suppress("UNCHECKED_CAST")

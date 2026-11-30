@@ -13,7 +13,7 @@ import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
-// 公共消息抽象, 具体的Provider实现会转换为API接口需要的DTO
+// Shared message abstraction; concrete Provider implementations convert it into the DTOs their APIs require
 @Serializable
 data class UIMessage(
     val id: Uuid = Uuid.random(),
@@ -24,19 +24,22 @@ data class UIMessage(
         .toLocalDateTime(TimeZone.currentSystemDefault()),
     val finishedAt: LocalDateTime? = null,
     val modelId: Uuid? = null,
-    // 模型名称的快照：modelId 指向的模型被删除后，靠它继续显示这条消息由谁生成
+    // Snapshot of the model name: after the model referenced by modelId is deleted, this still shows which model
+    // produced the message
     val modelSnapshot: ModelSnapshot? = null,
     val usage: TokenUsage? = null,
-    // 模型实际生成耗时（各步从首个 chunk 到响应结束的累计），不含首 token 延迟、工具执行和审批等待
+    // Actual model generation time (sum over steps from first chunk to response end), excluding time-to-first-token,
+    // tool execution, and approval waiting
     val generationTimeMs: Long? = null,
-    // 最后一次请求自己的 usage；usage 是多步累计值，看上下文占用和缓存命中要用这个
+    // Usage of the last request alone; usage is a multi-step accumulated value, so use this to look at context
+    // occupancy and cache hits
     val lastUsage: TokenUsage? = null,
-    // 这条消息累计请求了多少次模型（多轮工具调用共用同一条消息）
+    // How many times this message has requested the model in total (multi-step tool calling reuses one message)
     val stepCount: Int? = null,
     val translation: String? = null,
-    // 压缩检查点：此消息是它之前全部历史的摘要，组装请求时从最后一个检查点开始取
+    // Compaction checkpoint: this message is a summary of all history before it; requests start from the last checkpoint
     val isContextCheckpoint: Boolean = false,
-    // 请求期间生成的内部消息；该标记仅在内存中使用
+    // Internal message generated during a request; this flag is only used in memory
     @Transient
     val isSynthetic: Boolean = false,
 ) {
@@ -58,8 +61,9 @@ data class UIMessage(
     }
 
     /**
-     * 只有 [UIMessagePart.Notice]，没有用户或模型说的话。
-     * user 消息这样是运行时事件单独开了一轮，助手消息这样是取走通知后回复还没出来或失败了。
+     * Contains only [UIMessagePart.Notice], with nothing said by the user or the model.
+     * For a user message this means a runtime event opened its own round; for an assistant message it means the
+     * notice was consumed and no reply has appeared yet, or the reply failed.
      */
     val isNoticeOnly: Boolean
         get() = parts.isNotEmpty() && parts.all { it is UIMessagePart.Notice }
@@ -89,19 +93,21 @@ data class UIMessage(
     }
 
     /**
-     * 最后一次请求的 usage
+     * Usage of the last request
      *
-     * 没有 [lastUsage] 的旧消息退回用 [usage]：多步消息的 usage 是累计值，会比实际偏大。
+     * Older messages without [lastUsage] fall back to [usage]: for multi-step messages usage is accumulated and
+     * therefore larger than reality.
      */
     fun lastRequestUsage(): TokenUsage? = lastUsage ?: usage
 
-    /** 最后一次请求结束时的上下文占用（prompt + completion） */
+    /** Context occupancy at the end of the last request (prompt + completion) */
     fun contextTokens(): Int? = lastRequestUsage()?.let { it.promptTokens + it.completionTokens }
 
     /**
-     * 用快照还原出一个只用于展示名称和图标的 [Model]
+     * Rebuilds from the snapshot a [Model] used only to display the name and icon
      *
-     * 仅在按 [modelId] 查不到模型时使用；其余字段都是默认值，不能拿它发起请求。
+     * Only used when the model cannot be found by [modelId]; every other field is a default value and it must not
+     * be used to make requests.
      */
     fun snapshotModel(): Model? {
         val id = modelId ?: return null
@@ -128,7 +134,7 @@ data class UIMessage(
 }
 
 /**
- * 消息上保存的模型名称快照, 对应 [Model.modelId] 与 [Model.displayName]
+ * Snapshot of the model name stored on the message; corresponds to [Model.modelId] and [Model.displayName]
  */
 @Serializable
 data class ModelSnapshot(
@@ -137,9 +143,9 @@ data class ModelSnapshot(
 )
 
 /**
- * 判断这个消息是否有有任何用户**可输入内容**
+ * Determines whether these parts contain any **user-inputtable content**
  *
- * 例如: 文本，图片, 文档
+ * For example: text, images, documents
  */
 fun List<UIMessagePart>.isEmptyInputMessage(): Boolean {
     if (this.isEmpty()) return true
@@ -156,7 +162,7 @@ fun List<UIMessagePart>.isEmptyInputMessage(): Boolean {
 }
 
 /**
- * 判断这个消息在UI上是否显示任何内容
+ * Determines whether this message displays any content in the UI
  */
 fun List<UIMessagePart>.isEmptyUIMessage(): Boolean {
     if (this.isEmpty()) return true
@@ -178,19 +184,22 @@ fun List<UIMessagePart>.isEmptyUIMessage(): Boolean {
 }
 
 /**
- * 截断后保留的消息条数占上限的比例
+ * Ratio of the message count kept after truncation relative to the limit
  *
- * 越小则截断点前进的步幅越大, 连续命中缓存的轮数越多, 但一次丢弃的上下文也越多
+ * The smaller it is, the bigger the jump the truncation point makes, the more consecutive rounds hit the cache,
+ * but the more context is dropped at once
  */
 private const val CONTEXT_KEEP_RATIO = 0.5f
 
 /**
- * 截取实际发送给模型的上下文
+ * Selects the context actually sent to the model
  *
- * 先丢弃最后一个压缩检查点之前的消息(它们只保留给用户查看), 再按 [limit] 限制条数。
- * 检查点本身是被压缩历史的唯一来源, 始终保留, 条数限制只作用于它之后的消息。
+ * Messages before the last compaction checkpoint are dropped first (they are kept only for the user to view),
+ * then the count is limited by [limit].
+ * The checkpoint itself is the only source of the compacted history and is always kept; the count limit only
+ * applies to messages after it.
  *
- * @param limit 触发截断的消息条数上限, 小于等于 0 表示不限制
+ * @param limit Maximum message count that triggers truncation; 0 or less means unlimited
  */
 fun List<UIMessage>.limitContext(limit: Int): List<UIMessage> {
     val checkpointIndex = indexOfLast { it.isContextCheckpoint }
@@ -199,54 +208,59 @@ fun List<UIMessage>.limitContext(limit: Int): List<UIMessage> {
 }
 
 /**
- * 按阶梯式(滞回)策略限制上下文消息数量
+ * Limits the context message count using a stepped (hysteresis) policy
  *
- * 与每轮平移一条的滑动窗口不同, 截断点只在消息数越过 [limit] 时才前进一大步,
- * 在此之后的连续多轮里保持不动, 使请求前缀保持稳定, 从而命中提示词缓存。
- * 截断点仅由消息条数推导, 不需要额外持久化状态, 且对追加消息天然稳定。
+ * Unlike a sliding window that shifts by one message each round, the truncation point only jumps forward by a
+ * large step when the message count crosses [limit], then stays put for the following rounds, keeping the request
+ * prefix stable so the prompt cache hits.
+ * The truncation point is derived purely from the message count, needs no extra persisted state, and is naturally
+ * stable as messages are appended.
  *
- * 保留的条数始终落在 `[limit * CONTEXT_KEEP_RATIO, limit)` 区间内。
+ * The kept count always falls in the `[limit * CONTEXT_KEEP_RATIO, limit)` range.
  *
- * @param limit 触发截断的消息条数上限, 小于等于 0 表示不限制
+ * @param limit Maximum message count that triggers truncation; 0 or less means unlimited
  */
 private fun List<UIMessage>.limitMessageCount(limit: Int): List<UIMessage> {
     if (limit <= 0 || this.size <= limit) return this
 
-    // 截断后回落到的目标条数, 以及两次截断之间截断点前进的步幅
-    // limit 为 1 时无法构造滞回(步幅至少为 1), 此时退化为逐条平移的滑动窗口
+    // Target count to fall back to after truncation, and the step the truncation point advances by between truncations
+    // Hysteresis cannot be built when limit is 1 (the stride must be at least 1), so it degrades to a one-by-one sliding window
     val target = (limit * CONTEXT_KEEP_RATIO).roundToInt().coerceIn(1, limit)
     val stride = (limit - target).coerceAtLeast(1)
 
-    // 每越过一级台阶, 截断点前进 stride 条; 台阶之内截断点不动
-    // 上界兜底保证至少保留一条消息, 正常路径(limit >= 2)不会触发
+    // Each step crossed advances the truncation point by stride; within a step the truncation point does not move
+    // The upper bound guarantees at least one message is kept; the normal path (limit >= 2) never triggers it
     val startIndex = (((this.size - limit) / stride + 1) * stride).coerceAtMost(this.size - 1)
 
     return this.subList(alignContextStart(startIndex), this.size)
 }
 
 /**
- * 将截断起点回退到安全边界, 避免把 tool call 与其结果拆散, 或让上下文从半截的工具调用开始
+ * Moves the truncation start back to a safe boundary, avoiding splitting a tool call from its result or starting
+ * the context in the middle of a tool call
  *
- * 只会向前(下标减小)调整, 因此不会破坏 [limitMessageCount] 保留条数的下界。
- * 调整只依赖 `[0, startIndex]` 区间内的消息, 这部分在追加新消息时不会变化, 结果因此保持稳定。
+ * It only moves forward (to smaller indices), so it never breaks the lower bound of the count kept by
+ * [limitMessageCount].
+ * The adjustment only depends on messages in the `[0, startIndex]` range, which does not change when new messages
+ * are appended, so the result stays stable.
  */
 private fun List<UIMessage>.alignContextStart(startIndex: Int): Int {
     var adjustedStartIndex = startIndex
 
-    // 循环往前查找, 直到满足所有依赖条件
+    // Walk backwards in a loop until every dependency condition is satisfied
     var needsAdjustment = true
     val visitedIndices = mutableSetOf<Int>()
 
     while (needsAdjustment && adjustedStartIndex > 0) {
         needsAdjustment = false
 
-        // 防止无限循环
+        // Prevent an infinite loop
         if (adjustedStartIndex in visitedIndices) break
         visitedIndices.add(adjustedStartIndex)
 
         val currentMessage = this[adjustedStartIndex]
 
-        // 如果当前消息包含已执行的tool（有output），往前查找对应的tool call
+        // If the current message contains an executed tool (with output), search backwards for the matching tool call
         if (currentMessage.getTools().any { it.isExecuted }) {
             for (i in adjustedStartIndex - 1 downTo 0) {
                 if (this[i].getTools().any { !it.isExecuted }) {
@@ -257,7 +271,7 @@ private fun List<UIMessage>.alignContextStart(startIndex: Int): Int {
             }
         }
 
-        // 如果当前消息包含未执行的tool call，往前查找对应的用户消息
+        // If the current message contains an unexecuted tool call, search backwards for the matching user message
         if (currentMessage.getTools().any { !it.isExecuted }) {
             for (i in adjustedStartIndex - 1 downTo 0) {
                 if (this[i].role == MessageRole.USER) {
@@ -290,7 +304,7 @@ fun List<UIMessagePart>.toSortedMessageParts(): List<UIMessagePart> {
     // Skip sorting if multiple Reasoning or Text parts exist to preserve semantic order
     val reasoningCount = count { it is UIMessagePart.Reasoning }
     val textCount = count { it is UIMessagePart.Text }
-    // Notice 的位置决定它在请求里插在哪, 排序会把它挪到推理之后
+    // The position of a Notice decides where it is inserted in the request; sorting would move it after the reasoning
     if (reasoningCount > 1 || textCount > 1 || any { it is UIMessagePart.Notice }) {
         return this
     }

@@ -54,7 +54,7 @@ android {
     }
 
     testOptions {
-        // 上游单测会碰到 android.util.Base64 等 Android 类, 沿用上游的设置让它们返回默认值
+        // Upstream unit tests touch Android classes such as android.util.Base64; keep the upstream setting so they return default values
         unitTests.isReturnDefaultValues = true
     }
 }

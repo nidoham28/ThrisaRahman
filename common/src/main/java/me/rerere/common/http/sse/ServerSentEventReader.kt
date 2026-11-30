@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// 抄自 okhttp-sse 5.5.0 的 okhttp3.sse.internal.ServerSentEventReader，未改动逻辑
+// Copied from okhttp3.sse.internal.ServerSentEventReader in okhttp-sse 5.5.0; logic unchanged
 package me.rerere.common.http.sse
 
 import okio.Buffer

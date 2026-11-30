@@ -19,10 +19,11 @@ class ModelInfo(
 )
 
 /**
- * models.dev (https://models.dev/api.json) 的模型数据。
+ * Model data from models.dev (https://models.dev/api.json).
  *
- * 同一个模型会出现在多个提供商下，id 写法也各不相同（如 `claude-sonnet-4-5`、`anthropic/claude-sonnet-4.5`），
- * 这里把每条记录按完整 id、去掉前缀后的名称、canonical id 建索引，同一个 key 下的多条记录按多数投票合并。
+ * The same model appears under multiple providers with differing id spellings (e.g. `claude-sonnet-4-5`,
+ * `anthropic/claude-sonnet-4.5`), so every record is indexed by full id, by name with the prefix stripped, and by
+ * canonical id; multiple records under the same key are merged by majority vote.
  */
 class ModelsDevCatalog private constructor(
     private val providers: Map<String, ModelsDevProvider>
@@ -35,14 +36,14 @@ class ModelsDevCatalog private constructor(
         val id = modelId.trim().lowercase()
         if (id.isEmpty()) return null
         val name = id.substringAfterLast('/')
-        // OpenRouter 等用 `:free`、`:thinking` 之类的后缀区分同一模型的不同渠道
+        // OpenRouter and friends use suffixes such as `:free` or `:thinking` to distinguish channels of the same model
         return index[id]
             ?: index[id.substringBefore(':')]
             ?: index[name]
             ?: index[name.substringBefore(':')]
     }
 
-    /** 写出只含匹配所需字段的 JSON，格式仍是 models.dev api.json 的子集，可再用 [decode] 读回 */
+    /** Writes JSON containing only the fields matching needs; the format is still a subset of models.dev api.json and can be read back with [decode] */
     @OptIn(ExperimentalSerializationApi::class)
     fun encodeTo(output: OutputStream) {
         json.encodeToStream(providers, output)
@@ -119,7 +120,7 @@ private class Votes {
         model.limit?.context?.takeIf { it > 0 }?.let { contexts.merge(it, 1, Int::plus) }
     }
 
-    // 各家数据出错多是漏标能力，所以票数持平时算支持
+    // Vendor data errors are usually missing capability flags, so a tie counts as supported
     private fun majority(count: Int) = count * 2 >= total
 
     fun toModelInfo() = ModelInfo(

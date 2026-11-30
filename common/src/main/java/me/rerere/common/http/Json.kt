@@ -15,7 +15,7 @@ val JsonElement.jsonArrayOrNull: JsonArray?
 val JsonElement.jsonPrimitiveOrNull: JsonPrimitive?
     get() = this as? JsonPrimitive
 
-/** [key] 对应的值是基本类型时返回它的字符串内容，不存在、是 null 或是对象/数组时返回 null */
+/** When the value for [key] is a primitive, returns its string content; returns null when it is absent, null, or an object/array */
 fun JsonObject.stringOrNull(key: String): String? = this[key]?.jsonPrimitiveOrNull?.contentOrNull
 
 fun JsonObject.getByKey(key: String): String {

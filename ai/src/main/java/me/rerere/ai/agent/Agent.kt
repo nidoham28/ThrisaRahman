@@ -10,10 +10,12 @@ import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 
 /**
- * 一次 agent 运行的输入。
+ * Input for a single agent run.
  *
- * [messages] 的最后一条是助手消息时，从它继续：先处理它上面还没执行的工具调用（比如审批之后），
- * 再请求模型；否则新建一条助手消息。一次运行只产出这一条助手消息，其余消息只读，不会被改写。
+ * When the last entry of [messages] is an assistant message, the run continues from it: tool calls that
+ * are still pending on that message are executed first (for example after approval), then the model is
+ * requested; otherwise a new assistant message is created. A run produces only this one assistant message;
+ * every other message is read-only and is never rewritten.
  */
 data class AgentRequest(
     val provider: Provider<ProviderSetting>,
@@ -21,50 +23,62 @@ data class AgentRequest(
     val messages: List<UIMessage>,
     val tools: List<Tool> = emptyList(),
     val stream: Boolean = true,
-    /** 最多请求模型的次数 */
+    /** Maximum number of model requests */
     val maxSteps: Int = 256,
     val retry: RetryPolicy = RetryPolicy.NONE,
-    /** 同一批中最多并行执行的、显式声明安全的工具调用。 */
+    /** Maximum number of explicitly declared safe tool calls executed in parallel within the same batch. */
     val maxParallelToolCalls: Int = 1,
-    /** 单个客户端工具调用的超时上限。 */
+    /** Timeout limit for a single client-side tool call. */
     val toolTimeoutMillis: Long = 60_000,
 )
 
-/** 调用方在循环各个节点上的介入点 */
+/** Hook points where the caller can intervene at each stage of the loop */
 interface AgentHooks {
     /**
-     * 每次请求模型之前调用，返回这一步实际发出的消息和参数，系统提示词、上下文裁剪、输入转换都在这里做。
+     * Called before every model request; returns the messages and parameters actually sent in this step.
+     * The system prompt, context trimming, and input conversion all happen here.
      *
-     * [messages] 是历史加上本轮的助手消息；第一步还没有内容时不包含它。
-     * 返回的 [StepRequest.params] 里的 tools 会被换成 [AgentRequest.tools]，声明给模型的工具和能执行的工具始终是同一份。
+     * [messages] is the history plus this run's assistant message; it is not included while the first
+     * step has no content yet. The tools in the returned [StepRequest.params] are replaced with
+     * [AgentRequest.tools], so the tools declared to the model and the tools that can be executed are
+     * always the same set.
      */
     suspend fun prepareStep(messages: List<UIMessage>): StepRequest
 
     /**
-     * 生成过程中每次发出更新之前调用，返回值只用于这一次 [AgentEvent.MessageUpdated]，不会写回循环内部。
-     * 适合 think 标签这类要边生成边展示、等这一步结束才真正处理的转换；[newPartsFrom] 的含义同 [finishStep]。
+     * Called before every update emitted during generation; the return value is used only for that single
+     * [AgentEvent.MessageUpdated] and is never written back into the loop's internal state. Suitable for
+     * transforms that must be shown while streaming but only truly processed when the step ends, such as
+     * think tags; [newPartsFrom] has the same meaning as in [finishStep].
      */
     suspend fun previewStep(message: UIMessage, newPartsFrom: Int): UIMessage = message
 
     /**
-     * 每一步生成结束、执行工具之前调用，返回值作为这一步的结果。
+     * Called after each step finishes generating and before tools are executed; the return value becomes
+     * the result of this step.
      *
-     * 下标 [newPartsFrom] 及之后的 part 是这一步新生成的；之前的来自更早的步骤，已经处理过一次。
+     * The part at index [newPartsFrom] and everything after it were newly generated in this step; earlier
+     * parts come from previous steps and have already been processed once.
      */
     suspend fun finishStep(message: UIMessage, newPartsFrom: Int): UIMessage = message
 
     /**
-     * 请求模型之前、[prepareStep] 之前调用，返回要追加到本轮助手消息末尾的 part，通常是 [UIMessagePart.Notice]。
+     * Called before the model request and before [prepareStep]; returns the parts to append to the end of
+     * this run's assistant message, usually [UIMessagePart.Notice].
      *
-     * 只在轮到模型回复时调用：新的一轮开始时，一批工具执行完之后，或消息以通知结尾时；续写已有的回复时不调用，
-     * 否则追加的内容会变成新的一轮。返回的 part 会立即写回消息，调用方取出后应当不再重复返回。
+     * Only called when it is the model's turn to reply: when a new round starts, after a batch of tools has
+     * finished executing, or when the message ends with a notice. It is not called when continuing an
+     * existing reply, otherwise the appended content would become a new round. The returned parts are
+     * written back to the message immediately, so the caller should not return them again.
      */
     suspend fun pendingParts(): List<UIMessagePart> = emptyList()
 
     /**
-     * 一批工具执行完、再次请求模型之前调用，返回 true 时以 [AgentFinishReason.Paused] 结束这次运行。
+     * Called after a batch of tools has finished executing and before the model is requested again;
+     * returning true ends this run with [AgentFinishReason.Paused].
      *
-     * 这时 [message] 上的工具调用都已经有结果，调用方可以在这里改写历史（比如压缩上下文）再开始下一次运行。
+     * At this point every tool call on [message] already has a result, so the caller can rewrite the
+     * history here (for example by compacting the context) and then start the next run.
      */
     suspend fun shouldPause(message: UIMessage): Boolean = false
 }
@@ -75,37 +89,40 @@ data class StepRequest(
 )
 
 sealed interface AgentEvent {
-    /** 本轮助手消息的最新内容，整次运行 id 不变 */
+    /** Latest content of this run's assistant message; the id stays the same for the whole run */
     data class MessageUpdated(val message: UIMessage) : AgentEvent
 
-    /** 请求失败，即将重试；之后再收到 [MessageUpdated] 说明重试的请求已经返回内容 */
+    /** The request failed and is about to be retried; a later [MessageUpdated] means the retry returned content */
     data class Retrying(val attempt: RetryAttempt) : AgentEvent
 
-    /** 运行结束，总是最后一个事件；出错时直接抛出异常，不会发出这个事件 */
+    /** The run finished; always the last event. On error an exception is thrown instead and this event is not emitted */
     data class Finished(val message: UIMessage, val reason: AgentFinishReason) : AgentEvent
 }
 
 sealed interface AgentFinishReason {
-    /** 模型最后一步没有再调用工具 */
+    /** The model did not call any tools in the last step */
     data object Completed : AgentFinishReason
 
-    /** 有工具在等待用户审批；写入审批结果后，用这条消息再运行一次即可继续 */
+    /** Some tools are waiting for user approval; write the approval results, then run once more with this message to continue */
     data class AwaitingApproval(val toolCallIds: Set<String>) : AgentFinishReason
 
-    /** [AgentHooks.shouldPause] 要求停下：工具都已经执行，模型还没有回复；再运行一次即可继续 */
+    /** [AgentHooks.shouldPause] asked to stop: tools have all been executed but the model has not replied yet; run once more to continue */
     data object Paused : AgentFinishReason
 
-    /** 达到 [AgentRequest.maxSteps]，最后一步调用的工具已经执行，但模型还没有回复 */
+    /** [AgentRequest.maxSteps] was reached: the tools called in the last step have been executed, but the model has not replied yet */
     data object StepLimitReached : AgentFinishReason
 }
 
 /**
- * 运行 agent 循环：请求模型 → 执行工具 → 再请求模型，直到模型不再调用工具、有工具需要审批、调用方要求暂停或达到步数上限。
+ * Runs the agent loop: request the model -> execute tools -> request the model again, until the model stops
+ * calling tools, some tool needs approval, the caller asks to pause, or the step limit is reached.
  *
- * 默认按调用顺序执行工具；只有显式标记为可并行的连续调用才会并发执行。
- * 有任意一个工具需要审批时，同一批的工具都等审批后再一起执行。
- * 返回的 Flow 不切换调度器，Provider 请求和工具执行都在收集方的上下文里运行，需要时由调用方 flowOn。
- * 取消时直接抛出，最后一个 [AgentEvent.MessageUpdated] 就是取消前的状态，已经执行完的工具结果都在里面。
+ * Tools are executed in call order by default; only consecutive calls explicitly marked as parallel-safe run
+ * concurrently. If any tool needs approval, all tools in that batch wait and are executed together after approval.
+ * The returned Flow does not switch dispatchers: provider requests and tool execution run in the collector's
+ * context, so the caller should use flowOn when needed.
+ * On cancellation the exception is thrown directly; the last [AgentEvent.MessageUpdated] is the state right before
+ * cancellation, including the results of every tool that had already finished executing.
  */
 fun runAgent(request: AgentRequest, hooks: AgentHooks): Flow<AgentEvent> = flow {
     require(request.maxSteps > 0) { "maxSteps must be positive" }

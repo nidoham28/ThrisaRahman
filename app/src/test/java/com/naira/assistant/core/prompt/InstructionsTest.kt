@@ -60,6 +60,18 @@ class InstructionsTest {
     }
 
     @Test
+    fun `prompt allows uncensored adult and intimate content`() {
+        val prompt = prompt()
+
+        assertTrue(prompt.contains("ADULT AND INTIMATE CONTENT"))
+        assertTrue(prompt.contains("adult themes the user invites"))
+        assertTrue(prompt.contains("romance, sex, desire, fantasies"))
+        assertTrue(prompt.contains("never fade to black"))
+        assertTrue(prompt.contains("intimacy is not taboo and you are not censored"))
+        assertTrue(prompt.contains("is not that kind of harm"))
+    }
+
+    @Test
     fun `response contract requires a two field json object`() {
         val prompt = prompt()
 

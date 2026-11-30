@@ -43,7 +43,8 @@ import java.util.Collections
 
 private const val TAG = "DeepSeekASR"
 
-// 官方上限: 单次音频 ≤ 120 秒且文件 ≤ 8 MiB。各留一点余量, 到线就强制切段。
+// Official limit: a single request's audio must be <= 120 seconds and the file <= 8 MiB. Leave a little headroom and
+// force a split when the limit is reached.
 private const val MAX_SEGMENT_SECONDS = 110
 private const val MAX_SEGMENT_BYTES = 7 * 1024 * 1024
 
@@ -52,11 +53,13 @@ private val WAV_MEDIA_TYPE = "audio/wav".toMediaType()
 /**
  * DeepSeek ASR Controller。
  *
- * DeepSeek ASR 是非流式 HTTP 接口: multipart 上传一段完整音频, 一次返回整段文本。
- * 录音期间按 [ASRProviderSetting.DeepSeek.segmentDurationSec] 或单次上限把 PCM 切段,
- * 每段封装成 WAV 后 POST 到 {baseUrl}/v1/tools/asr, 结果依次拼接。stop() 时上传剩余部分。
+ * DeepSeek ASR is a non-streaming HTTP API: it uploads one complete audio segment as multipart and returns the
+ * whole transcript at once.
+ * While recording, PCM is split according to [ASRProviderSetting.DeepSeek.segmentDurationSec] or the per-request
+ * limit; each segment is wrapped as WAV and POSTed to {baseUrl}/v1/tools/asr, and the results are appended in order.
+ * stop() uploads whatever remains.
  *
- * 官方文档: https://api-docs.deepseek.com/zh-cn/guides/asr
+ * Official docs: https://api-docs.deepseek.com/zh-cn/guides/asr
  */
 class DeepSeekASRController(
     private val context: Context,
@@ -72,7 +75,7 @@ class DeepSeekASRController(
     private var audioRecord: AudioRecord? = null
     private var onTranscriptChange: ((String) -> Unit)? = null
 
-    // 同一时刻只跑一个上传, 保证结果按录音顺序拼接
+    // Only one upload runs at a time, so results are concatenated in recording order
     private var flushJob: Job? = null
 
     private val bufferLock = Any()
@@ -117,7 +120,7 @@ class DeepSeekASRController(
         _state.update { it.copy(status = ASRStatus.Stopping) }
 
         scope.launch(Dispatchers.IO) {
-            // 等录音循环真正退出, 确保最后一块 PCM 已写进缓冲区
+            // Wait until the recording loop has actually exited, ensuring the last PCM block is written to the buffer
             recorder?.cancelAndJoin()
             releaseRecorder()
             try {
@@ -200,14 +203,15 @@ class DeepSeekASRController(
             runCatching { flushSegment() }
                 .onFailure { e ->
                     Log.e(TAG, "Segment flush failed", e)
-                    // 录音仍在继续, 只提示错误, 不切换状态
+                    // Recording is still running, so only report the error without switching state
                     _state.update { it.copy(errorMessage = e.message ?: "DeepSeek ASR request failed") }
                 }
         }
     }
 
     /**
-     * 取出当前缓冲区的 PCM 上传识别。锁内只做拷贝与重置, 网络请求不持锁, 避免阻塞录音。
+     * Takes the PCM currently in the buffer and uploads it for recognition. Only copying and resetting happen inside
+     * the lock; the network request does not hold it, so recording is not blocked.
      */
     private suspend fun flushSegment() {
         val pcmBytes = synchronized(bufferLock) {

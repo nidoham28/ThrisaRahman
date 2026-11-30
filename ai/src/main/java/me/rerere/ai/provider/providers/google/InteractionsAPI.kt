@@ -99,12 +99,14 @@ internal fun interactionsStreamFailure(
     )
 }
 
-// Vertex 上的 Interactions API 只开放 global 和 us/eu 多区域，不支持 us-central1 这类单区域
+// The Interactions API on Vertex only offers global and the us/eu multi-regions; single regions such as us-central1
+// are not supported
 internal val VERTEX_INTERACTIONS_LOCATIONS = setOf("global", "us", "eu")
 
 /**
- * Gemini API 走 `{baseUrl}/interactions`；
- * Vertex 走 `/v1/projects/{project}/locations/{location}/interactions`，us/eu 多区域使用各自的 rep 域名。
+ * The Gemini API goes to `{baseUrl}/interactions`;
+ * Vertex goes to `/v1/projects/{project}/locations/{location}/interactions`, with the us/eu multi-regions using their
+ * own rep domains.
  */
 internal fun ProviderSetting.Google.interactionsUrl(): String {
     if (!vertexAI) return "$baseUrl/interactions"
@@ -113,12 +115,13 @@ internal fun ProviderSetting.Google.interactionsUrl(): String {
 }
 
 /**
- * Gemini Interactions API (`POST /v1beta/interactions`)，也用于 Vertex AI 服务账号。
+ * The Gemini Interactions API (`POST /v1beta/interactions`), also used for Vertex AI service accounts.
  *
- * 对话历史由客户端管理（分支、编辑、重新生成），因此始终使用无状态模式：`store=false`，
- * 每次请求在 `input` 中回传完整的 step 列表，而不是依赖 `previous_interaction_id`。
+ * Conversation history is managed by the client (branching, editing, regeneration), so stateless mode is always used:
+ * `store=false`, and every request sends the complete step list back in `input` instead of relying on
+ * `previous_interaction_id`.
  *
- * 鉴权（API key 或服务账号 access token）由 [authorize] 注入。
+ * Authentication (API key or service account access token) is injected by [authorize].
  */
 internal class InteractionsAPI(
     private val client: OkHttpClient,
@@ -211,7 +214,7 @@ internal class InteractionsAPI(
         awaitClose {
             eventSource.cancel()
         }
-        // trySend 在缓冲满时会静默丢弃 delta，导致回复中间缺字 (#1295)，因此缓冲必须无界
+        // trySend silently drops deltas when the buffer is full, leaving gaps in the reply (#1295), so the buffer must be unbounded
     }.buffer(Channel.UNLIMITED).flowOn(Dispatchers.IO)
 
     private suspend fun buildRequest(
@@ -270,7 +273,7 @@ internal class InteractionsAPI(
             }
         }
 
-        // Interactions API 的 tools 是扁平数组，函数工具和内置工具写在同一个 key 下
+        // The Interactions API's tools are a flat array; function tools and built-in tools go under the same key
         val useFunctionTools =
             params.tools.isNotEmpty() && params.model.abilities.contains(ModelAbility.TOOL)
         val builtInTools = params.model.tools.mapNotNull { builtInTool ->
@@ -301,10 +304,10 @@ internal class InteractionsAPI(
             }
         }
 
-        // safety_settings 只在 Vertex 上可用，Gemini API 的 Interactions 会直接拒绝该参数
+        // safety_settings is only available on Vertex; the Gemini API's Interactions rejects the parameter outright
     }.mergeCustomBody(params.customBody)
 
-    // Interactions API 只接受 thinking_level，没有 thinkingBudget
+    // The Interactions API only accepts thinking_level, not thinkingBudget
     private fun thinkingLevel(params: TextGenerationParams): String? = when (params.reasoningLevel) {
         ReasoningLevel.AUTO -> null
         ReasoningLevel.OFF -> {
@@ -356,7 +359,7 @@ internal class InteractionsAPI(
                 is PartGroup.Content -> group.parts.forEach { part ->
                     when (part) {
                         is UIMessagePart.Reasoning -> {
-                            // 没有 Interactions 签名的思考来自其他协议，无法作为 thought step 回传
+                            // Thinking without an Interactions signature comes from another protocol and cannot be sent back as a thought step
                             val signature = part.metadataAs<GoogleInteractionsMetadata>()?.signature
                                 ?: return@forEach
                             flushContent()
@@ -391,7 +394,7 @@ internal class InteractionsAPI(
 
                 is PartGroup.Tools -> {
                     flushContent()
-                    // 同一批并发工具调用需先输出全部 function_call，再输出对应结果
+                    // For a batch of concurrent tool calls, all function_calls must be emitted first, then the matching results
                     group.tools.forEach { tool ->
                         add(buildJsonObject {
                             put("type", "function_call")
@@ -447,7 +450,7 @@ internal class InteractionsAPI(
                     put("uri", encoded.base64)
                 } else {
                     put("mime_type", encoded.mimeType)
-                    // data URL 会原样返回，这里只取 base64 数据部分
+                    // A data URL is returned as is; only the base64 data part is taken here
                     put("data", encoded.base64.substringAfter(";base64,"))
                 }
             }
@@ -475,7 +478,7 @@ internal class InteractionsAPI(
     private fun UIMessagePart.ServerTool.toInteractionsServerToolSteps(): List<JsonObject> {
         val metadata = metadataAs<ServerToolMetadata>() ?: return emptyList()
         if (metadata.protocol != ServerToolProtocol.GOOGLE_INTERACTIONS) return emptyList()
-        // call 与 result 必须成对回传，流被中断导致缺少结果时整体丢弃
+        // call and result must be sent back in pairs; if the stream was interrupted and the result is missing, drop both
         val call = metadata.call ?: return emptyList()
         val result = metadata.result ?: return emptyList()
         return listOf(call, result)
@@ -591,7 +594,7 @@ internal class InteractionsAPI(
 internal fun interactionsSignatureMetadata(signature: String?): JsonObject? =
     signature?.takeIf { it.isNotEmpty() }?.let { GoogleInteractionsMetadata(signature = it).toMetadata() }
 
-// function_call / function_result 由客户端执行，其余 *_call / *_result 都是服务端工具
+// function_call / function_result are executed by the client; all other *_call / *_result are server-side tools
 internal fun isInteractionsServerToolCall(type: String): Boolean =
     type.endsWith("_call") && type != "function_call"
 
@@ -618,7 +621,7 @@ internal fun parseInteractionsUsage(usage: JsonObject?): TokenUsage? {
     fun count(key: String) = usage[key]?.jsonPrimitiveOrNull?.intOrNull ?: 0
     return TokenUsage(
         promptTokens = count("total_input_tokens"),
-        // total_output_tokens 不包含思考 token
+        // total_output_tokens does not include thinking tokens
         completionTokens = count("total_output_tokens") + count("total_thought_tokens"),
         totalTokens = count("total_tokens"),
         cachedTokens = count("total_cached_tokens"),

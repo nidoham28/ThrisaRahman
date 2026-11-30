@@ -63,7 +63,7 @@ class ChatGPTProviderTest {
     fun `streams without storage and drops unsupported parameters`() {
         val body = codexBody(
             messages = listOf(UIMessage.user("hello")),
-            // 非推理模型名，ResponseAPI 会带上 temperature/top_p
+            // A non-reasoning model name; ResponseAPI will send temperature/top_p
             params = TextGenerationParams(
                 model = Model(modelId = "custom-model"),
                 temperature = 0.7f,
@@ -77,7 +77,7 @@ class ChatGPTProviderTest {
         assertFalse("max_output_tokens" in body)
         assertFalse("temperature" in body)
         assertFalse("top_p" in body)
-        // 路由字段保持在最前面
+        // Routing fields stay at the front
         assertEquals(listOf("model", "stream", "store"), body.keys.take(3))
     }
 
@@ -161,7 +161,7 @@ class ChatGPTProviderTest {
         )
 
         assertEquals(listOf("a"), models.map { it.modelId })
-        // 没给 input_modalities 时按 Codex 的默认值：文本 + 图片
+        // When input_modalities is absent, use the Codex default: text + image
         assertEquals(listOf(Modality.TEXT, Modality.IMAGE), models.single().inputModalities)
     }
 

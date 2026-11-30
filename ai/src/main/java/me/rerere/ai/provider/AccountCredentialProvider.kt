@@ -1,18 +1,20 @@
 package me.rerere.ai.provider
 
 /**
- * 为 [ProviderSetting.Account] 提供可用的凭据。
+ * Provides a usable credential for [ProviderSetting.Account].
  *
- * 实现方（app 层）负责按需刷新 token 并把新凭据写回设置；Provider 只管拿来用。
+ * The implementation (app layer) is responsible for refreshing the token on demand and writing the
+ * new credential back to the settings; the Provider only consumes it.
  */
 fun interface AccountCredentialProvider {
     /**
-     * 返回 [setting] 当前可用的凭据，快过期时先刷新。
+     * Returns the currently usable credential for [setting], refreshing first if it is about to expire.
      *
-     * [rejectedAccessToken] 是刚被服务端以 401 拒绝的 token：存着的还是它就强制刷新，
-     * 已经被并发的请求刷新过了就直接返回新的，避免重复使用同一个 refresh token。
+     * [rejectedAccessToken] is the token that the server just rejected with 401: if the stored token is
+     * still this one, force a refresh; if a concurrent request has already refreshed it, just return the
+     * new one, so that the same refresh token is not used twice.
      *
-     * 未登录或刷新失败时抛出异常。
+     * Throws an exception when not signed in or when the refresh fails.
      */
     suspend fun getCredential(
         setting: ProviderSetting.Account,

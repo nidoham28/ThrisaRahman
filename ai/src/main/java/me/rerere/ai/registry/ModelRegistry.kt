@@ -458,7 +458,7 @@ object ModelRegistry {
         toolReasoningAbility()
     }
 
-    // 兼容不带 kimi 前缀的裸 id "k3"
+    // Also accepts the bare id "k3" without the kimi prefix
     val KIMI_K3_ALIAS = defineModel {
         exact("k3")
         visionInput()
@@ -726,7 +726,7 @@ object ModelRegistry {
     @Volatile
     private var catalog: ModelsDevCatalog? = null
 
-    /** 安装 models.dev 数据：查得到的模型以它为准，查不到的再走上面的 token 规则 */
+    /** Installs the models.dev data: models found there take precedence, and anything not found falls back to the token rules above */
     fun installCatalog(catalog: ModelsDevCatalog?) {
         this.catalog = catalog
     }

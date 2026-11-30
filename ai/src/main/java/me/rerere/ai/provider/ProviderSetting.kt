@@ -6,16 +6,16 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlin.uuid.Uuid
 
-/** 账号登录得到的 OAuth 凭据 */
+/** OAuth credential obtained from an account login */
 @Serializable
 data class OAuthCredential(
     val accessToken: String,
     val refreshToken: String? = null,
-    // access token 过期时间（毫秒时间戳），0 表示未知
+    // Access token expiry (millisecond timestamp); 0 means unknown
     val expiresAt: Long = 0L,
-    // 厂商侧的账号/工作区 ID，ChatGPT 请求需要带上
+    // Vendor-side account/workspace ID; ChatGPT requests must send it
     val accountId: String? = null,
-    // 以下仅用于界面展示
+    // The following are only used for UI display
     val email: String? = null,
     val plan: String? = null,
 ) {
@@ -36,9 +36,9 @@ enum class ClaudePromptCacheTtl(val apiValue: String?) {
 }
 
 /**
- * 是否支持模型内置联网搜索（[BuiltInTools.Search]）。
+ * Whether the built-in web search tool is supported ([BuiltInTools.Search]).
  *
- * OpenAI 兼容提供商只有 Responses API 有 `web_search` 工具，Chat Completions 没有。
+ * Among OpenAI-compatible providers, only the Responses API has the `web_search` tool; Chat Completions does not.
  */
 val ProviderSetting.supportsBuiltInSearch: Boolean
     get() = when (this) {
@@ -219,27 +219,29 @@ sealed class ProviderSetting {
         }
     }
 
-    /** 用 API Key 鉴权、地址可以自填的提供商 */
+    /** Provider authenticated with an API key, where the address can be set freely */
     @Serializable
     sealed class ApiKey : ProviderSetting() {
         abstract val apiKey: String
         abstract val baseUrl: String
 
-        /** 用户自定义的额度查询 */
+        /** User-defined quota query */
         abstract val quotaQuery: QuotaQuery
 
         abstract fun withQuotaQuery(query: QuotaQuery): ApiKey
     }
 
     /**
-     * 绑定官方账号的提供商。
+     * Provider bound to an official account.
      *
-     * 没有 baseUrl 和 apiKey：请求地址由具体类型写死，凭据只能通过账号登录获得，保证 token
-     * 不会被发到第三方地址。凭据由 app 层的账号管理负责登录、刷新和写回，界面编辑不应改动它。
+     * There is no baseUrl or apiKey: the request address is hardcoded per concrete type, and credentials can only
+     * be obtained through an account login, so tokens are never sent to third-party addresses. Credentials are
+     * logged in, refreshed, and written back by the app-layer account manager; editing in the UI must not change
+     * them.
      */
     @Serializable
     sealed class Account : ProviderSetting() {
-        /** 未登录时为 null */
+        /** Null when not logged in */
         abstract val credential: OAuthCredential?
 
         abstract fun withCredential(credential: OAuthCredential?): Account

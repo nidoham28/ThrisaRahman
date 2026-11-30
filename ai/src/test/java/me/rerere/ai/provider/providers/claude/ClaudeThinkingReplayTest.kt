@@ -18,7 +18,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * 思考块要原样回传：解析、合并、落盘再构造请求之后，每一块的文本、签名和顺序都不能变。
+ * Thinking blocks must be sent back as is: after parsing, merging, persisting, and rebuilding the request, the text,
+ * signature, and order of every block must be unchanged.
  */
 class ClaudeThinkingReplayTest {
     private val provider = ClaudeProvider(OkHttpClient())
@@ -49,7 +50,7 @@ class ClaudeThinkingReplayTest {
                 messages = handler.handle(messages, it)
             }
         }
-        // 模拟落盘后再读出来
+        // Simulates persisting and then reading it back
         return json.decodeFromString<UIMessage>(json.encodeToString(UIMessage.serializer(), messages.last()))
     }
 

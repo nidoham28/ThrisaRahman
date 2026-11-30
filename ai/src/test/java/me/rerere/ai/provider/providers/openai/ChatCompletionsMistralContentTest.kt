@@ -13,7 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Mistral 开启推理时 content 是块列表
+ * With reasoning enabled, Mistral's content is a block list
  * https://docs.mistral.ai/capabilities/reasoning
  */
 class ChatCompletionsMistralContentTest {
@@ -21,12 +21,12 @@ class ChatCompletionsMistralContentTest {
     fun `stream should keep first text chunk in thinking-to-answer transition frame`() {
         val decoder = ChatCompletionsStreamDecoder()
         val lines = listOf(
-            // 思考中：content 是只有 thinking 块的列表
+            // Thinking: content is a list containing only thinking blocks
             """{"id":"r1","choices":[{"index":0,"delta":{"role":"assistant","content":[{"type":"thinking","thinking":[{"type":"text","text":"17 * 23"}]}]},"finish_reason":null}]}""",
             """{"id":"r1","choices":[{"index":0,"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":" = 391"}]}]},"finish_reason":null}]}""",
-            // 过渡帧：收尾的 thinking 块 + 回答的第一个 text 块
+            // Transition frame: the closing thinking block + the first text block of the answer
             """{"id":"r1","choices":[{"index":0,"delta":{"content":[{"type":"thinking","thinking":[{"type":"text","text":"."}],"closed":true},{"type":"text","text":"The answer"}]},"finish_reason":null}]}""",
-            // 回答中：content 是普通字符串
+            // Answering: content is a plain string
             """{"id":"r1","choices":[{"index":0,"delta":{"content":" is 391."},"finish_reason":null}]}""",
             """{"id":"r1","choices":[{"index":0,"delta":{"content":""},"finish_reason":"stop"}]}""",
         )

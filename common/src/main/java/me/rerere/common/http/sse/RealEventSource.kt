@@ -14,11 +14,11 @@
  * limitations under the License.
  */
 
-// 抄自 okhttp-sse 5.5.0 的 okhttp3.sse.internal.RealEventSource / EventSources，
-// 以及 okhttp 5.5.0 的 okhttp3.internal.UnreadableResponseBody。改动：
-// - 响应没有 Content-Type 时按事件流处理（ChatGPT 的 Codex 后端不带这个头）；
-//   明确声明了其他类型（比如 200 但返回 JSON 错误体）时仍然判失败
-// - 不再依赖 OkHttp 的内部 API
+// Copied from okhttp3.sse.internal.RealEventSource / EventSources in okhttp-sse 5.5.0,
+// and from okhttp3.internal.UnreadableResponseBody in okhttp 5.5.0. Changes:
+// - Responses without a Content-Type are treated as event streams (ChatGPT's Codex backend sends no such header);
+//   responses that explicitly declare another type (e.g. 200 with a JSON error body) are still treated as failures
+// - No longer depends on OkHttp's internal APIs
 package me.rerere.common.http.sse
 
 import okhttp3.Call
@@ -36,9 +36,9 @@ import okio.buffer
 import java.io.IOException
 
 /**
- * 发起一个 SSE 请求，用法同 `EventSources.createFactory(client).newEventSource(request, listener)`。
+ * Starts an SSE request, used the same way as `EventSources.createFactory(client).newEventSource(request, listener)`.
  *
- * 请求没有 Accept 头时补上 `text/event-stream`。
+ * Adds `text/event-stream` to the request when it has no Accept header.
  */
 fun Call.Factory.newEventSource(
     request: Request,
@@ -129,7 +129,7 @@ internal class RealEventSource(
         }
     }
 
-    // 原版要求必须是 text/event-stream；这里没有 Content-Type 也接受
+    // The original requires text/event-stream; here a missing Content-Type is also accepted
     private fun ResponseBody.isEventStream(): Boolean {
         val contentType = contentType() ?: return true
         return contentType.type == "text" && contentType.subtype == "event-stream"

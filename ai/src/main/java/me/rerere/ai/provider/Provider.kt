@@ -12,12 +12,12 @@ import me.rerere.ai.ui.StreamChunk
 import me.rerere.ai.ui.UIMessage
 import kotlin.uuid.Uuid
 
-// 提供商实现
-// 采用无状态设计，使用时除了需要传入需要的参数外，还需要传入provider setting作为参数
+// Provider implementations
+// Stateless by design: callers pass the parameters they need plus the provider setting
 interface Provider<T : ProviderSetting> {
     suspend fun listModels(providerSetting: T): List<Model>
 
-    /** 查询额度，见 [ProviderQuota]。不支持或没有开启时返回 null */
+    /** Queries quota, see [ProviderQuota]. Returns null when unsupported or not enabled */
     suspend fun getQuota(providerSetting: T): ProviderQuota? = null
 
     suspend fun generateText(

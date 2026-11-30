@@ -241,7 +241,7 @@ class ResponseApiStreamDecoderTest {
 
     @Test
     fun `text continued in the same item after server tools should become a new part`() {
-        // xAI：搜索前后的正文都写在同一个 message item 里
+        // xAI: the body text before and after the search is all written into the same message item
         val decoder = ResponseApiStreamDecoder()
         fun text(delta: String) = buildJsonObject {
             put("type", "response.output_text.delta")

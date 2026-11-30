@@ -123,7 +123,7 @@ internal class ClaudeStreamDecoder : StreamChunkDecoder {
                         block.metadata,
                     ))
                     "signature_delta" -> {
-                        // 签名可能分成多个 delta 到达，要接在这一块已收到的签名后面
+                        // A signature may arrive split across multiple deltas, so append it to the signature already received for this block
                         val metadata = delta["signature"]?.jsonPrimitive?.contentOrNull?.let {
                             val received = block.metadata?.get("signature")?.jsonPrimitive?.contentOrNull.orEmpty()
                             ClaudeReasoningMetadata(signature = received + it).toMetadata()

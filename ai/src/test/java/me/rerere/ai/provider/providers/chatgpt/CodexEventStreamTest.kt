@@ -19,9 +19,9 @@ import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** Codex 后端的流式响应不带 Content-Type，回放真实响应验证能正常解析 */
+/** The Codex backend's streaming response has no Content-Type; replay a real response to verify it parses */
 class CodexEventStreamTest {
-    // 摘自真实的 /backend-api/codex/responses 响应（省略了 response 对象里的 tools）
+    // Taken from a real /backend-api/codex/responses response (the tools in the response object are omitted)
     private val codexStream = """
         event: response.created
         data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_1","object":"response","status":"in_progress","model":"gpt-6.1-sol","output":[]}}
@@ -56,7 +56,7 @@ class CodexEventStreamTest {
 
     """.trimIndent()
 
-    // 假后端：和真实响应一样，200 但没有 Content-Type
+    // Fake backend: returns 200 but no Content-Type, matching the real response
     private val codexBackend = Interceptor { chain ->
         Response.Builder()
             .request(chain.request())

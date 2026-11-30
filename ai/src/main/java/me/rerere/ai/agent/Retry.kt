@@ -9,9 +9,11 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * 请求模型失败时的重试策略：最多重试 [maxRetries] 次，等待时间从 [initialDelay] 开始每次翻倍。
+ * Retry policy for failed model requests: retry at most [maxRetries] times, with the wait starting at
+ * [initialDelay] and doubling each time.
  *
- * 默认只重试 [IOException]，也就是连不上、超时、读到一半断开这类网络故障。
+ * By default only [IOException] is retried, i.e. network faults such as being unable to connect, timeouts, and
+ * connections dropped halfway through reading.
  */
 data class RetryPolicy(
     val maxRetries: Int,
@@ -21,12 +23,12 @@ data class RetryPolicy(
     companion object {
         val NONE = RetryPolicy(maxRetries = 0)
 
-        /** 网络自动重试：最多 3 次，间隔 1s、2s、4s */
+        /** Automatic network retry: at most 3 times, with 1s, 2s, and 4s intervals */
         val NETWORK = RetryPolicy(maxRetries = 3)
     }
 }
 
-/** 第 [retry] 次重试（共 [maxRetries] 次）将在 [delay] 后开始，[cause] 是上一次失败的原因 */
+/** Retry [retry] (out of [maxRetries]) starts after [delay]; [cause] is the reason the previous attempt failed */
 data class RetryAttempt(
     val cause: Throwable,
     val retry: Int,
@@ -35,7 +37,8 @@ data class RetryAttempt(
 )
 
 /**
- * 按 [policy] 执行 [block]：失败且允许重试时先调用 [onRetry]，等待后再执行一次。
+ * Executes [block] according to [policy]: on failure, when a retry is allowed, [onRetry] is called first, then
+ * [block] runs again after the wait.
  */
 suspend fun <T> withRetry(
     policy: RetryPolicy,
@@ -47,8 +50,8 @@ suspend fun <T> withRetry(
         try {
             return block()
         } catch (error: Throwable) {
-            // 用户主动停止生成时，底层连接也可能以 IOException("canceled") 收尾；
-            // 先检查协程状态，确保取消不会被当作网络波动重新拉起。
+            // When the user stops generation, the underlying connection may also end with IOException("canceled");
+            // check the coroutine state first so cancellation is never treated as a network hiccup and restarted.
             currentCoroutineContext().ensureActive()
             if (error is CancellationException || retries >= policy.maxRetries || !policy.retryOn(error)) {
                 throw error

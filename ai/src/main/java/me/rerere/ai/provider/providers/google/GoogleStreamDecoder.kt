@@ -139,10 +139,11 @@ internal class GoogleStreamDecoder(
                 )
             }
         }
-        // Gemini 可能单独下发只含 thoughtSignature 的 part，按空文本处理，由 GoogleStreamState 挂到相邻 part 上
+        // Gemini may send a standalone part containing only thoughtSignature; treat it as empty text and let
+        // GoogleStreamState attach it to an adjacent part
         part.containsKey("thoughtSignature") -> UIMessagePart.Text("", part.toGoogleThoughtMetadata())
 
-        // 未知 part 不中断整个流，直接跳过
+        // An unknown part does not abort the whole stream; it is simply skipped
         else -> null
     }
 
@@ -278,8 +279,9 @@ internal class GoogleStreamDecoder(
         }
 
         /**
-         * 处理不带文本的签名 part（`{"thoughtSignature": ...}` 或 `{"text": "", "thoughtSignature": ...}`）：
-         * 优先挂到当前还没有签名的文本/思考块上；否则单独开一个空文本块保存签名，保证回放时能原样带回。
+         * Handles a signature part without text (`{"thoughtSignature": ...}` or `{"text": "", "thoughtSignature": ...}`):
+         * prefer attaching it to the current text/thinking block that has no signature yet; otherwise open a separate
+         * empty text block to hold the signature so it can be sent back as is on replay.
          */
         private fun appendStandaloneMetadata(metadata: JsonObject, responseId: String): List<StreamChunk> = buildList {
             val currentText = textId

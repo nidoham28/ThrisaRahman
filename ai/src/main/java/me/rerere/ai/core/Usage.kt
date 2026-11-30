@@ -11,8 +11,8 @@ data class TokenUsage(
 )
 
 /**
- * 合并同一次请求内的 usage 快照：各字段取最新的非零值。
- * 跨请求（如多轮工具调用的各个步骤）累计请用 [sum]。
+ * Merges usage snapshots within a single request: each field takes the latest non-zero value.
+ * For accumulation across requests (such as the individual steps of a multi-step tool call), use [sum].
  */
 fun TokenUsage?.merge(other: TokenUsage): TokenUsage {
     val promptTokens = if (other.promptTokens > 0) {
@@ -40,7 +40,8 @@ fun TokenUsage?.merge(other: TokenUsage): TokenUsage {
 }
 
 /**
- * 累加多次请求的 usage，每次请求都会按完整上下文计费，因此 prompt 也直接相加。
+ * Accumulates usage across multiple requests; every request is billed for the full context, so prompt tokens
+ * are simply summed as well.
  */
 fun TokenUsage?.sum(other: TokenUsage?): TokenUsage? {
     if (this == null) return other

@@ -17,13 +17,13 @@ data class Model(
     val abilities: List<ModelAbility> = emptyList(),
     val tools: Set<BuiltInTools> = emptySet(),
     val providerOverwrite: ProviderSetting? = null,
-    // 上下文窗口大小(token)
+    // Context window size (tokens)
     val contextLength: Int = 1_000_000,
 )
 
 /**
- * 按空格分隔的关键词筛选模型：忽略大小写，每个关键词都要命中模型 ID 或显示名称的一部分，
- * 关键词之间不要求顺序。没有关键词时返回原列表。
+ * Filters models by space-separated keywords: case-insensitive, and every keyword must match part of the
+ * model ID or display name. Keyword order does not matter. With no keywords, returns the original list.
  */
 fun List<Model>.filterByKeywords(query: String): List<Model> {
     val keywords = query.split(" ").filter { it.isNotBlank() }
@@ -55,7 +55,7 @@ enum class ModelAbility {
     REASONING,
 }
 
-// 模型(提供商)提供的内置工具选项
+// Built-in tool options offered by the model (provider)
 @Serializable
 sealed class BuiltInTools {
     // https://ai.google.dev/gemini-api/docs/google-search?hl=zh-cn

@@ -13,58 +13,62 @@ import me.rerere.ai.util.json
 import kotlin.time.Clock
 
 /**
- * 将 Provider 产生的通用流事件合并为一条 [UIMessage]。
+ * Merges the generic stream events produced by a Provider into a single [UIMessage].
  *
- * 文本、推理和图片可能交错到达，因此不能只更新最后一个 part。本类会在收到对应的 `Start`
- * 事件时，记录事件 id 在 [UIMessage.parts] 中的位置；后续 `Delta`、`Snapshot` 和 `End`
- * 事件再通过同一 id 定位并更新该 part。工具调用则直接使用
- * [UIMessagePart.Tool.toolCallId] 定位。
+ * Text, reasoning, and images may arrive interleaved, so updating only the last part is not enough. When this class
+ * receives the corresponding `Start` event it records the position of the event id in [UIMessage.parts]; later
+ * `Delta`, `Snapshot`, and `End` events locate and update that part by the same id. Tool calls are located directly
+ * by [UIMessagePart.Tool.toolCallId].
  *
- * [handle] 不会修改传入的消息列表，而是返回包含更新后消息的新列表。如果列表末尾不是助手
- * 消息，第一个事件会自动创建一条空的助手消息。收到 [StreamChunk.Finish] 后，会标记消息完成
- * 并清除内部状态。
+ * [handle] does not modify the passed-in message list; it returns a new list containing the updated message. If the
+ * list does not end with an assistant message, the first event creates an empty assistant message automatically.
+ * After [StreamChunk.Finish] is received, the message is marked complete and internal state is cleared.
  *
- * ## 工作过程
+ * ## How it works
  *
- * 1. 接收一个 [StreamChunk]，检查消息列表非空。
- * 2. 如果列表末尾不是助手消息，创建一条带有当前 [model] id 的空助手消息。
- * 3. 根据事件类型更新助手消息：
- *    - `TextStart/Delta/End`：创建、追加并结束文本 part。
- *    - `ReasoningStart/Delta/End`：创建、追加并标记推理 part 的完成时间。
- *    - `ToolCallStart/Delta/End`：按调用 id 创建工具 part，并逐步拼接工具名和输入参数。
- *    - `ServerToolStart/InputDelta/InputEnd/End`：追踪服务端工具的 JSON 输入、结果和状态。
- *    - `ImageStart/Delta/End`：创建图片 part，并逐步追加 Base64 数据。
- *    - `ImageSnapshot`：用最新的完整 Base64 快照替换同 id 图片的旧数据。
- *    - `Annotations`：追加并去重消息注解。
- *    - `Usage`：将本次用量合并到消息已有的 Token 用量中。
- *    - `Finish`：设置消息完成时间，结束尚未关闭的推理 part，并清空事件索引。
- * 4. 使用 [UIMessage.copy] 生成更新后的助手消息，将其替换到列表末尾并返回新列表。
+ * 1. Receive one [StreamChunk] and check that the message list is not empty.
+ * 2. If the list does not end with an assistant message, create an empty assistant message with the current [model] id.
+ * 3. Update the assistant message according to the event type:
+ *    - `TextStart/Delta/End`: create, append to, and end a text part.
+ *    - `ReasoningStart/Delta/End`: create a reasoning part, append to it, and record its completion time.
+ *    - `ToolCallStart/Delta/End`: create a tool part by call id and incrementally concatenate the tool name and input arguments.
+ *    - `ServerToolStart/InputDelta/InputEnd/End`: track the JSON input, result, and status of server-side tools.
+ *    - `ImageStart/Delta/End`: create an image part and incrementally append Base64 data.
+ *    - `ImageSnapshot`: replace the old data of the image with the same id with the latest complete Base64 snapshot.
+ *    - `Annotations`: append and deduplicate message annotations.
+ *    - `Usage`: merge this usage into the message's existing token usage.
+ *    - `Finish`: set the message completion time, end any reasoning part still open, and clear the event indexes.
+ * 4. Use [UIMessage.copy] to produce the updated assistant message, replace it at the end of the list, and return the
+ *    new list.
  *
- * 一段文本流的典型调用顺序如下：
+ * A typical call sequence for one text stream looks like this:
  *
  * ```
  * TextStart(id) -> TextDelta(id, ...) -> TextDelta(id, ...) -> TextEnd(id) -> Finish
  * ```
  *
- * [StreamChunk.Finish] 只代表响应流正常结束，并不保证一定到达。网络错误、协议解析失败或上层取消
- * Flow 时，流可能直接异常结束。此时已经合并的内容仍然保留，但消息的 `finishedAt` 可能为空，尚未
- * 收到 `ReasoningEnd` 的推理 part 也不会由本类自动结束。调用方应在 Flow 的完成或异常处理中执行
- * 必要的 UI 收尾，并丢弃当前 handler；不要将它复用于下一条响应流。
+ * [StreamChunk.Finish] only means the response stream ended normally and is not guaranteed to arrive. On network
+ * errors, protocol parse failures, or when the caller cancels the Flow, the stream may end with an exception. In that
+ * case the content merged so far is kept, but the message's `finishedAt` may be null, and reasoning parts that never
+ * received `ReasoningEnd` are not ended by this class either. The caller should perform any necessary UI cleanup in
+ * the Flow's completion or exception handler and discard the current handler; do not reuse it for the next response
+ * stream.
  *
- * 该类保存着一次响应流的合并状态，不是无状态转换器。每条并发响应流都必须使用独立实例，且
- * 事件应按 Provider 产生的顺序交给同一实例处理。
+ * This class holds the merge state of one response stream and is not a stateless transformer. Every concurrent
+ * response stream must use its own instance, and events must be handed to the same instance in the order the Provider
+ * produced them.
  */
 class StreamChunkHandler(private val model: Model? = null) {
-    // Map 的值是对应 part 在当前助手消息 parts 列表中的下标。
+    // The map value is the index of the corresponding part in the current assistant message's parts list.
     private val textPartIndexes = mutableMapOf<String, Int>()
     private val reasoningPartIndexes = mutableMapOf<String, Int>()
     private val imagePartIndexes = mutableMapOf<String, Int>()
     private val serverToolInputBuffers = mutableMapOf<String, StringBuilder>()
 
     /**
-     * 将一个 [chunk] 合并进消息列表末尾的助手消息，并返回新的消息列表。
+     * Merges one [chunk] into the assistant message at the end of the message list and returns the new message list.
      *
-     * @throws IllegalArgumentException 当 [messages] 为空时抛出
+     * @throws IllegalArgumentException when [messages] is empty
      */
     fun handle(messages: List<UIMessage>, chunk: StreamChunk): List<UIMessage> {
         require(messages.isNotEmpty()) { "messages must not be empty" }
@@ -91,7 +95,7 @@ class StreamChunkHandler(private val model: Model? = null) {
             }
             is StreamChunk.TextDelta -> {
                 val index = textPartIndexes[chunk.id]
-                // 容忍 Provider 未发送 Start：首次收到 Delta 时直接创建对应 part。
+                // Tolerate a Provider that never sends Start: on the first Delta, create the corresponding part directly.
                 if (index == null || parts.getOrNull(index) !is UIMessagePart.Text) {
                     copy(parts = parts + UIMessagePart.Text(chunk.text, chunk.metadata)).also {
                         textPartIndexes[chunk.id] = parts.size
@@ -176,7 +180,7 @@ class StreamChunkHandler(private val model: Model? = null) {
             }
 
             is StreamChunk.ToolCallDelta -> copy(parts = parts.map { part ->
-                // 工具调用可以并行生成，通过 toolCallId 而不是 part 位置识别目标。
+                // Tool calls can be generated in parallel, so the target is identified by toolCallId rather than part position.
                 if (part is UIMessagePart.Tool && part.toolCallId == chunk.id) {
                     part.copy(
                         toolName = part.toolName + chunk.toolNameDelta,
@@ -300,8 +304,8 @@ class StreamChunkHandler(private val model: Model? = null) {
                 } else {
                     copy(parts = parts.toMutableList().apply {
                         val image = get(index) as UIMessagePart.Image
-                        // Snapshot 是一张完整的可渲染图片，只替换 data URL 的数据部分；
-                        // 与 ImageDelta 不同，它不会把数据追加到上一帧之后。
+                        // A Snapshot is one complete renderable image, so only the data part of the data URL is replaced;
+                        // unlike ImageDelta, it does not append data after the previous frame.
                         val dataUrlPrefix = image.url.substringBefore(",").takeIf { it.startsWith("data:") }
                             ?: "data:image/png;base64"
                         set(index, image.copy(
@@ -318,7 +322,7 @@ class StreamChunkHandler(private val model: Model? = null) {
             is StreamChunk.Finish -> copy(
                 finishedAt = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
             ).finishReasoning().also {
-                // Finish 同时结束尚未显式结束的 reasoning，并释放本次响应流的索引状态。
+                // Finish also ends reasoning blocks that were never explicitly ended and releases this stream's index state.
                 textPartIndexes.clear()
                 reasoningPartIndexes.clear()
                 imagePartIndexes.clear()
@@ -382,13 +386,13 @@ private fun UIMessage.appendMessage(delta: UIMessage): UIMessage {
                 }
             }
 
-            // 非流式解析已经产出完整可渲染的 URL(data URI 或 http)，
-            // 这里每张图片都是独立的完整图片，不能拼接 URL 或补 data 前缀。
+            // Non-streaming parsing already produces complete renderable URLs (data URI or http), so each image here is a
+            // complete image on its own; URLs must not be concatenated and no data prefix may be added.
             is UIMessagePart.Image -> acc + deltaPart
 
             is UIMessagePart.Reasoning -> {
-                // 非流式结果里每个推理块都是完整的，签名等 metadata 只对自己那一块有效，
-                // 拼到相邻的块上回传时会校验失败。
+                // In non-streaming results every reasoning block is complete, and metadata such as the signature is only
+                // valid for its own block; carrying it over to an adjacent block fails validation when sent back.
                 if (deltaPart.reasoning.isEmpty() && deltaPart.metadata == null) acc else acc + deltaPart
             }
 
