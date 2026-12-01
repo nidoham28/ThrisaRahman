@@ -33,13 +33,14 @@ The assistant needs a working network connection and a valid credential for the 
 
 - Start a voice conversation from the in-app microphone control.
 - Choose Android speech recognition or a supported configured speech provider: OpenAI Realtime, DashScope, Volcengine, MiMo, Step, or DeepSeek.
+- Enable **Gemini Live** to run voice conversations as one real-time speech-to-speech session (audio in, audio out) instead of the STT → LLM → TTS chain. Live captures 16 kHz PCM, plays the model's 24 kHz PCM reply as it streams, and still exposes the app tool registry to the model.
 - Choose assistant reply language and voice/speech settings.
 - Run background wake-word listening through a microphone foreground service, with a persistent notification.
 - Run wake-word inference on-device using the bundled sherpa-onnx GigaSpeech Zipformer model.
 
 The ONNX module's bundled `keywords.txt` contains **“Hey Assistant”**, **“Hello Assistant”**, and **“Wakeup Assistant”** (encoded as `▁WA KE ▁UP`, the model's BPE split of “wake up”). Every keyword token is validated against the bundled `tokens.txt`; sherpa-onnx aborts the process when a token is missing, so a keyword typo takes the whole app down rather than raising an exception. Keyword lines intentionally omit a per-keyword `#threshold` so the automatic global trigger threshold stays in effect. The model supports English keyword spotting; Bengali replies do not mean the wake-word model recognizes Bengali phrases.
 
-Background microphone listening requires microphone permission, notification permission where required, and starting the service while Android permits microphone access. Android may stop or restrict background work according to system policy and battery settings.
+Background microphone listening requires microphone permission, notification permission where required, and starting the service while Android permits microphone access. Android may stop or restrict background work according to system policy and battery settings; Settings → Permissions → App permissions → **Battery optimization** shows whether Naira is exempt and opens the system list where it can be set to *Unrestricted*.
 
 ### Personal organizer
 
@@ -135,6 +136,7 @@ The app's manifest sets `minSdk = 26` and the current build target to API 37. Pl
 - **Firebase:** configure Authentication and the Realtime Database / Firestore products used by the enabled app features, then set appropriate security rules. Never use open database rules for production.
 - **AI provider:** enable the account and model access with the selected provider; enter the key through app settings.
 - **Speech recognition:** choose a provider and add its key where required. Android system recognition does not use an app API key.
+- **Gemini Live:** uses your saved Gemini provider key. Live model IDs must be Live API models (for example `gemini-3.8-live`).
 - **CricAPI:** add a CricAPI key before asking for live cricket data.
 - **Image generation/storage:** configure the corresponding provider credential before using those features.
 
@@ -178,7 +180,7 @@ The exact public APIs and module ownership are defined by each module. Integrate
 | --- | --- |
 | Assistant reports a provider/authentication error | Confirm the selected provider, saved key, model access, account quota, and network connection. |
 | Voice input does not start | Grant microphone permission, select a configured speech provider, and verify that the device has a recognition service or network access as applicable. |
-| Background wake-word listening does not start | Start it while the app is visible, grant microphone and notification permissions, keep notifications enabled, and check Android battery/background restrictions. |
+| Background wake-word listening does not start | Start it while the app is visible, grant microphone and notification permissions, keep notifications enabled, and set the app to **Unrestricted** under Settings → Permissions → Battery optimization. |
 | Wake word is not detected | Use one of the phrases present in the bundled keyword list, speak clearly, and confirm the ONNX assets are packaged for the device ABI. |
 | A device action is unavailable | Check the relevant permission, Accessibility setting, Android version, hardware support, and the target app/system policy. |
 | Calendar, reminders, or cloud records do not appear | Check runtime permission, account sign-in, Firebase configuration and database rules, network access, and notification/exact-alarm settings. |

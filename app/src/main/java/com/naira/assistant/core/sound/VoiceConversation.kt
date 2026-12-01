@@ -20,7 +20,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.naira.assistant.domain.settings.AsrProviderSettingsStorage
-import java.io.Closeable
 
 // ───────────────────────── State ─────────────────────────
 
@@ -62,14 +61,14 @@ class VoiceConversation(
     private val chat: VoiceChatController,
     private val scope: CoroutineScope,
     private val language: String = "bn-BD",
-) : Closeable {
+) : VoiceSessionController {
 
     private val appContext = context.applicationContext
     private val tts = TextToSpeech(appContext, language)
     private var stt: SpeechToText? = null
 
     private val _state = MutableStateFlow<VoiceState>(VoiceState.Idle)
-    val state: StateFlow<VoiceState> = _state.asStateFlow()
+    override val state: StateFlow<VoiceState> = _state.asStateFlow()
 
     private var loop: Job? = null
     private var generation = 0
@@ -79,7 +78,7 @@ class VoiceConversation(
 
     // ---- public API ----
 
-    fun onMicTap() {
+    override fun onMicTap() {
         when (_state.value) {
             is VoiceState.Idle, is VoiceState.Error -> start()
             is VoiceState.Listening -> {
@@ -97,7 +96,8 @@ class VoiceConversation(
         }
     }
 
-    suspend fun prepareForWakeWord() = prepareSpeechToText(prewarmSystemOnly = true)
+    /** Warms the recognizer ahead of the wake word without starting a conversation. */
+    override suspend fun prepare() = prepareSpeechToText(prewarmSystemOnly = true)
 
     private suspend fun prepareSpeechToText(prewarmSystemOnly: Boolean) {
         if (stt != null) return
@@ -122,7 +122,7 @@ class VoiceConversation(
         }
     }
 
-    fun start(afterWakeWord: Boolean = false) {
+    override fun start(afterWakeWord: Boolean) {
         if (running) return
         val gen = ++generation
         loop = scope.launch {
@@ -149,7 +149,7 @@ class VoiceConversation(
     }
 
     /** Ends the conversation entirely. */
-    fun stop() {
+    override fun stop() {
         generation++
         loop?.cancel()
         loop = null
@@ -165,7 +165,7 @@ class VoiceConversation(
         chat.cancelCurrent()
     }
 
-    fun reportError(message: String) {
+    override fun reportError(message: String) {
         _state.value = VoiceState.Error(message)
     }
 

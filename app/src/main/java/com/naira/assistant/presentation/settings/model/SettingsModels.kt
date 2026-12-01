@@ -73,6 +73,18 @@ internal enum class EditField(
     CUSTOM_TTS_MODEL("Custom TTS model", "Model ID supported by your TTS endpoint.", "gpt-4o-mini-tts", requiresNonBlank = true),
     CUSTOM_TTS_BASE_URL("Custom TTS API base URL", "OpenAI-compatible TTS endpoint base URL.", "https://api.example.com/v1", requiresNonBlank = true),
     CUSTOM_TTS_VOICE("Custom TTS voice", "Voice name supported by your TTS endpoint.", "alloy", requiresNonBlank = true),
+    GEMINI_LIVE_MODEL(
+        "Gemini Live model",
+        "Enter a Live API model ID, for example gemini-3.8-live.",
+        "gemini-3.8-live",
+        requiresNonBlank = true,
+    ),
+    GEMINI_LIVE_VOICE(
+        "Gemini Live voice",
+        "Prebuilt voice name, for example Aoede or Puck.",
+        "Aoede",
+        requiresNonBlank = true,
+    ),
 }
 
 /* ------------------------------------------------------------------ */

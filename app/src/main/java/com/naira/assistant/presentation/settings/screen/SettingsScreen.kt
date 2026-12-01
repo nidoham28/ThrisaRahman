@@ -68,11 +68,14 @@ import com.naira.assistant.presentation.settings.component.SettingsCloudSyncErro
 import com.naira.assistant.presentation.settings.component.TopBar
 import com.naira.assistant.presentation.settings.model.EditField
 import com.naira.assistant.presentation.settings.permission.PermissionActions
+import com.naira.assistant.presentation.settings.permission.PermissionRequestOutcome
 import com.naira.assistant.presentation.settings.permission.checkPermissions
 import com.naira.assistant.presentation.settings.permission.mediaReadPermissions
+import com.naira.assistant.presentation.settings.permission.permissionRequestOutcome
 import com.naira.assistant.presentation.settings.permission.openAccessibilitySettings
 import com.naira.assistant.presentation.settings.permission.openAllFilesAccessSettings
 import com.naira.assistant.presentation.settings.permission.openAppSettings
+import com.naira.assistant.presentation.settings.permission.openBatteryOptimizationSettings
 import com.naira.assistant.presentation.settings.permission.openExactAlarmSettings
 import com.naira.assistant.presentation.settings.permission.openNotificationSettings
 import com.naira.assistant.presentation.settings.permission.openModifySystemSettings
@@ -369,11 +372,28 @@ fun SettingsScreen(
             }
             return@rememberLauncherForActivityResult
         }
-        val allGranted = results.values.isNotEmpty() && results.values.all { it }
-        if (allGranted) {
-            Toast.makeText(context, "Permissions granted successfully.", Toast.LENGTH_SHORT).show()
-        } else if (results.values.any { !it }) {
-            Toast.makeText(context, "Some permissions were not granted.", Toast.LENGTH_SHORT).show()
+        // Android 14+ answers the photo permission dialog with either "Allow all"
+        // (grants READ_MEDIA_IMAGES/VIDEO and declines READ_MEDIA_VISUAL_USER_SELECTED)
+        // or "Select photos" (grants only READ_MEDIA_VISUAL_USER_SELECTED). Neither
+        // answer is a failure, so a plain "every value is true" check would wrongly
+        // report success as denied on Android 14 and 15.
+        when (permissionRequestOutcome(results)) {
+            PermissionRequestOutcome.GRANTED -> Toast.makeText(
+                context,
+                "Permissions granted successfully.",
+                Toast.LENGTH_SHORT,
+            ).show()
+            PermissionRequestOutcome.PARTIAL_MEDIA -> Toast.makeText(
+                context,
+                "Only the selected photos and videos are accessible. Choose \"Allow all\" in Settings → Permissions for full library access.",
+                Toast.LENGTH_LONG,
+            ).show()
+            PermissionRequestOutcome.DENIED -> Toast.makeText(
+                context,
+                "Some permissions were not granted.",
+                Toast.LENGTH_SHORT,
+            ).show()
+            PermissionRequestOutcome.EMPTY -> Unit
         }
     }
 
@@ -411,10 +431,12 @@ fun SettingsScreen(
                     requestMultipleLauncher.launch(missing.toTypedArray())
                 } else if (!permissionStatus.hasExactAlarm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     openExactAlarmSettings(context)
-                } else if (!permissionStatus.hasAllFiles) {
+                } else if (!permissionStatus.hasAllFiles && permissionStatus.allFilesAccessSupported) {
                     openAllFilesAccessSettings(context)
                 } else if (!permissionStatus.hasModifySystemSettings) {
                     openModifySystemSettings(context)
+                } else if (!permissionStatus.hasBatteryUnrestricted) {
+                    openBatteryOptimizationSettings(context)
                 } else if (!permissionStatus.hasAccessibility) {
                     awaitingAccessibilityGrant = true
                     openAccessibilitySettings(context)
@@ -464,13 +486,35 @@ fun SettingsScreen(
                 }
             },
             onRequestAllFiles = {
-                if (permissionStatus.hasAllFiles) Toast.makeText(context, "All-files access is already granted.", Toast.LENGTH_SHORT).show()
-                else openAllFilesAccessSettings(context)
+                when {
+                    // The installed build does not declare MANAGE_EXTERNAL_STORAGE, so the
+                    // Android 11+ "all files" screen would never offer this app.
+                    !permissionStatus.allFilesAccessSupported -> Toast.makeText(
+                        context,
+                        "All-files access isn't needed by this build. Photos, videos and audio are covered by the Media permission above.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    permissionStatus.hasAllFiles ->
+                        Toast.makeText(context, "All-files access is already granted.", Toast.LENGTH_SHORT).show()
+                    else -> openAllFilesAccessSettings(context)
+                }
             },
             onRequestModifySystemSettings = {
                 if (permissionStatus.hasModifySystemSettings) {
                     Toast.makeText(context, "Modify-system-settings access is already granted.", Toast.LENGTH_SHORT).show()
                 } else openModifySystemSettings(context)
+            },
+            onRequestBatteryUnrestricted = {
+                if (permissionStatus.hasBatteryUnrestricted) {
+                    Toast.makeText(context, "Naira is already exempt from battery optimization.", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(
+                        context,
+                        "Choose Naira in the list that opens and set it to Unrestricted.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    openBatteryOptimizationSettings(context)
+                }
             },
             onOpenAccessibility = {
                 if (permissionStatus.hasAccessibility) Toast.makeText(context, "Screen access is already granted.", Toast.LENGTH_SHORT).show()
@@ -529,6 +573,15 @@ fun SettingsScreen(
             state.saveSpeechEngine(value)
             cloudSettingsRepository.recordChange(CloudSettingsPatch(speechEngine = value))
             synchronizeCloudSettings()
+        },
+        onToggleLiveVoice = { enabled ->
+            state.saveLiveVoiceEnabled(enabled)
+            // A live session holds its own socket and microphone; the running service
+            // must be restarted so the switch takes effect immediately.
+            if (state.wakeWordServiceEnabled) {
+                WakeWordForegroundService.stop(context)
+                if (enabled) runCatching { WakeWordForegroundService.start(context) }
+            }
         },
         onSaveTheme = { value ->
             state.saveTheme(value)
@@ -654,6 +707,8 @@ fun SettingsScreen(
             EditField.OPENROUTER_BASE_URL -> state.openRouterBaseUrl
             EditField.CUSTOM_PROVIDER_MODEL -> state.customProviderModelId
             EditField.CUSTOM_PROVIDER_BASE_URL -> state.customProviderBaseUrl
+            EditField.GEMINI_LIVE_MODEL -> state.liveModel
+            EditField.GEMINI_LIVE_VOICE -> state.liveVoice
         }
         EditFieldDialog(
             field = field,
@@ -697,6 +752,12 @@ fun SettingsScreen(
                     EditField.CUSTOM_PROVIDER_BASE_URL -> {
                         state.saveCustomProviderBaseUrl(value)
                     }
+                    EditField.GEMINI_LIVE_MODEL -> {
+                        state.saveLiveModel(value)
+                    }
+                    EditField.GEMINI_LIVE_VOICE -> {
+                        state.saveLiveVoice(value)
+                    }
                     else -> {
                         state.saveProfileField(field, value)
                         val patch = when (field) {
@@ -714,6 +775,8 @@ fun SettingsScreen(
                             EditField.TOKENS_BD_MODEL -> CloudSettingsPatch()
                             EditField.CUSTOM_PROVIDER_MODEL -> CloudSettingsPatch()
                             EditField.CUSTOM_PROVIDER_BASE_URL -> CloudSettingsPatch()
+                            EditField.GEMINI_LIVE_MODEL -> CloudSettingsPatch()
+                            EditField.GEMINI_LIVE_VOICE -> CloudSettingsPatch()
                         }
                         cloudSettingsRepository.recordChange(patch)
                         synchronizeCloudSettings()

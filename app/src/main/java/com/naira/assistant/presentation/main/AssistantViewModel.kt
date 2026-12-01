@@ -53,6 +53,9 @@ import me.rerere.ai.ui.UIMessagePart as AgentPart
 import androidx.core.net.toUri
 import com.naira.assistant.ai.AssistantToolResult
 import com.naira.assistant.ai.compactConversationHistory
+import com.naira.assistant.core.sound.VoiceSessionFactory
+import com.naira.assistant.core.sound.live.GeminiLiveFunctionDeclaration
+import com.naira.assistant.domain.FunctionCall
 import java.util.concurrent.atomic.AtomicInteger
 
 /** One bubble in the chat UI. Kept separate from the AI module's message model. */
@@ -302,6 +305,109 @@ class AssistantViewModel(
     fun refreshSettings() {
         refreshAssistantIdentity()
         refreshApiKey()
+    }
+
+    // ------------------------------------------------------------ Gemini Live bridge
+
+    /**
+     * API key for the Gemini Live session.
+     *
+     * Live always runs on Gemini regardless of the selected chat provider, so this reads
+     * the Gemini credential explicitly instead of [activeApiKey]; the local cache is the
+     * fast path and the cloud copy is the fallback for a fresh install.
+     */
+    suspend fun liveApiKey(): String? {
+        authService.awaitInitialization()
+        val userId = authService.currentUser()?.uid ?: return null
+        apiKeyStorage.getApiKey(AssistantProvider.GEMINI.name, userId)
+            ?.takeIf(String::isNotBlank)
+            ?.let { return it.trim() }
+        val cloudKey = runCatching { apiKeySync.fetchAll() }
+            .getOrNull()
+            ?.get(AssistantProvider.GEMINI)
+            ?.takeIf(String::isNotBlank)
+            ?: return null
+        if (authService.currentUser()?.uid == userId) {
+            apiKeyStorage.saveApiKey(AssistantProvider.GEMINI.name, userId, cloudKey)
+        }
+        return cloudKey.trim()
+    }
+
+    /** System instruction for the live session, identical to the text pipeline's. */
+    suspend fun liveInstructions(): String {
+        activeLanguage = assistantSettingsStorage.getLanguage()
+        return buildInstructions()
+    }
+
+    /**
+     * Function declarations advertised to the live model.
+     *
+     * The text pipeline hides concrete tools behind `discover_tools`, but a live session
+     * declares them directly: the model cannot browse a discovery response mid-speech.
+     */
+    fun liveFunctionDeclarations(): List<GeminiLiveFunctionDeclaration> =
+        liveDeclarations ?: VoiceSessionFactory
+            .liveFunctionDeclarations(CommandExecution.definitions)
+            .also { liveDeclarations = it }
+
+    /**
+     * Executes one live-session tool call.
+     *
+     * Reuses [ToolCallDispatcher], so validation, screen/random-picture handling and
+     * permission policy are exactly the same as the text path.
+     */
+    suspend fun executeLiveTool(call: FunctionCall): JsonObject =
+        liveDispatcher.execute(call).response
+
+    private val liveDispatcher: ToolCallDispatcher by lazy {
+        ToolCallDispatcher(
+            context = appContext,
+            executeRegisteredTool = toolExecutor,
+            executeSpecialists = { call ->
+                AssistantToolResult(
+                    buildJsonObject {
+                        put(
+                            "error",
+                            "Specialist delegation is not available in a live voice session.",
+                        )
+                    },
+                )
+            },
+        )
+    }
+
+    @Volatile
+    private var liveDeclarations: List<GeminiLiveFunctionDeclaration>? = null
+
+    /**
+     * Shows a live-session turn in the chat transcript.
+     *
+     * A live session is its own conversation, so its turns are not part of the text
+     * model's history ([modelHistory]) — recording them here keeps the visible chat
+     * honest without teaching the text model about audio it never saw.
+     */
+    fun recordLiveTurn(userText: String, assistantText: String) {
+        val question = userText.trim()
+        val reply = assistantText.trim()
+        if (question.isEmpty() && reply.isEmpty()) return
+        _messages.update { current ->
+            buildList {
+                addAll(current)
+                if (question.isNotEmpty()) {
+                    add(UiMessage(nextMessageId(), question, isUser = true))
+                }
+                if (reply.isNotEmpty()) {
+                    add(
+                        UiMessage(
+                            id = nextMessageId(),
+                            text = reply,
+                            isUser = false,
+                            isAssistantReply = true,
+                        ),
+                    )
+                }
+            }
+        }
     }
 
     /** Reload the saved key after returning from provider settings. */

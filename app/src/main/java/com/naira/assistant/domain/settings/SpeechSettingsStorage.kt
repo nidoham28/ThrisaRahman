@@ -78,6 +78,33 @@ class SpeechSettingsStorage(context: Context) {
         preferences.edit().putString(KEY_CUSTOM_TTS_BASE_URL, value.trim().trimEnd('/')).apply()
     }
 
+    // ---- Gemini Live (speech-to-speech) ----
+
+    /** True when voice conversations run on Gemini Live instead of STT → LLM → TTS. */
+    fun isLiveVoiceEnabled(): Boolean = preferences.getBoolean(KEY_LIVE_ENABLED, false)
+
+    fun setLiveVoiceEnabled(enabled: Boolean) {
+        preferences.edit().putBoolean(KEY_LIVE_ENABLED, enabled).apply()
+    }
+
+    /** Live model id; falls back to the default so a blank value never reaches the wire. */
+    fun getLiveModel(): String = preferences.getString(KEY_LIVE_MODEL, DEFAULT_LIVE_MODEL)
+        ?.trim()?.takeIf(String::isNotEmpty) ?: DEFAULT_LIVE_MODEL
+
+    fun setLiveModel(value: String) {
+        val cleaned = value.trim().takeIf(String::isNotEmpty) ?: DEFAULT_LIVE_MODEL
+        preferences.edit().putString(KEY_LIVE_MODEL, cleaned).apply()
+    }
+
+    /** Live voice name; blank means "let the API use its default voice". */
+    fun getLiveVoice(): String = preferences.getString(KEY_LIVE_VOICE, DEFAULT_LIVE_VOICE)
+        ?.trim()?.takeIf(String::isNotEmpty) ?: DEFAULT_LIVE_VOICE
+
+    fun setLiveVoice(value: String) {
+        val cleaned = value.trim().takeIf(String::isNotEmpty) ?: DEFAULT_LIVE_VOICE
+        preferences.edit().putString(KEY_LIVE_VOICE, cleaned).apply()
+    }
+
     private companion object {
         const val KEY_GEMINI_TTS_MODEL = "gemini_tts_model"
         const val KEY_GEMINI_TTS_VOICE = "gemini_tts_voice"
@@ -85,10 +112,15 @@ class SpeechSettingsStorage(context: Context) {
         const val KEY_CUSTOM_TTS_MODEL = "custom_tts_model"
         const val KEY_CUSTOM_TTS_BASE_URL = "custom_tts_base_url"
         const val KEY_ENGINE = "speech_engine"
+        const val KEY_LIVE_ENABLED = "gemini_live_enabled"
+        const val KEY_LIVE_MODEL = "gemini_live_model"
+        const val KEY_LIVE_VOICE = "gemini_live_voice"
         const val DEFAULT_GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts"
         const val DEFAULT_GEMINI_TTS_VOICE = "Leda"
         const val DEFAULT_CUSTOM_TTS_VOICE = "alloy"
         const val DEFAULT_CUSTOM_TTS_MODEL = "gpt-4o-mini-tts"
+        const val DEFAULT_LIVE_MODEL = "gemini-3.8-live"
+        const val DEFAULT_LIVE_VOICE = "Aoede"
         const val SYSTEM_ENGINE = "SYSTEM"
 
         @Volatile

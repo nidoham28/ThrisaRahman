@@ -30,6 +30,7 @@ internal data class SettingsPageContext(
     val onSaveLanguage: (AssistantLanguage) -> Unit,
     val onSaveAssistantThinkingMode: (AssistantThinkingMode) -> Unit,
     val onSaveSpeechEngine: (SpeechEngine) -> Unit,
+    val onToggleLiveVoice: (Boolean) -> Unit,
     val onSaveTheme: (String) -> Unit,
     val onToggleWakeWordService: (Boolean) -> Unit,
     val onLogout: () -> Unit,

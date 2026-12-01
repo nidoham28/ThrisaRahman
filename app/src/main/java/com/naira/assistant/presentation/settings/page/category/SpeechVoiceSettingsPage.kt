@@ -132,6 +132,42 @@ internal object SpeechVoiceSettingsPage : CategoryNameUi() {
                         ),
                     ),
                 ),
+                SettingsNode.Category(
+                    id = "gemini-live", title = "Gemini Live",
+                    subtitle = "Real-time speech-to-speech, replacing STT, LLM, and TTS.",
+                    icon = Icons.Outlined.AutoAwesome,
+                    trailing = {
+                        TrailingSwitch(
+                            label = "Gemini Live voice",
+                            checked = state.liveVoiceEnabled,
+                            onCheckedChange = context.onToggleLiveVoice,
+                        )
+                    },
+                    children = listOf(
+                        SettingsNode.Item(
+                            id = "gemini-live-key", title = "API key",
+                            subtitle = if (state.keyFor(AssistantProvider.GEMINI).isBlank()) {
+                                "Not configured"
+                            } else {
+                                "Uses your Gemini provider key"
+                            },
+                            icon = Icons.Outlined.Key,
+                            onClick = { onEditKey(AssistantProvider.GEMINI) },
+                        ),
+                        SettingsNode.Item(
+                            id = "gemini-live-model", title = "Model name",
+                            subtitle = state.liveModel,
+                            icon = Icons.Outlined.AutoAwesome,
+                            onClick = { onEditField(EditField.GEMINI_LIVE_MODEL) },
+                        ),
+                        SettingsNode.Item(
+                            id = "gemini-live-voice", title = "Voice",
+                            subtitle = state.liveVoice,
+                            icon = Icons.Outlined.GraphicEq,
+                            onClick = { onEditField(EditField.GEMINI_LIVE_VOICE) },
+                        ),
+                    ),
+                ),
             )
         )
     }

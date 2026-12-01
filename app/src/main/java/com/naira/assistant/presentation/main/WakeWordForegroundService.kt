@@ -28,7 +28,8 @@ import com.naira.assistant.MainActivity
 import com.naira.assistant.NairaApp
 import com.naira.assistant.core.sound.AssistantReply
 import com.naira.assistant.core.sound.VoiceChatController
-import com.naira.assistant.core.sound.VoiceConversation
+import com.naira.assistant.core.sound.VoiceSessionController
+import com.naira.assistant.core.sound.VoiceSessionFactory
 import com.naira.assistant.core.sound.VoiceState
 import com.naira.assistant.core.sound.WakeWordDetector
 import com.naira.assistant.core.sound.isActive
@@ -70,7 +71,7 @@ class WakeWordForegroundService : Service() {
     val isMonitoring: StateFlow<Boolean> = _isMonitoring.asStateFlow()
 
     private var assistant: AssistantViewModel? = null
-    private var conversation: VoiceConversation? = null
+    private var conversation: VoiceSessionController? = null
     private var wakeWordDetector: WakeWordDetector? = null
     private var monitorJob: Job? = null
     private var voiceStateJob: Job? = null
@@ -81,6 +82,9 @@ class WakeWordForegroundService : Service() {
     private var conversationActive = false
     private var foreground = false
     private var alertActive = false
+
+    /** Latest live-session utterance, paired with the model's reply for the chat transcript. */
+    private var liveHeardTranscript: String = ""
 
     override fun onBind(intent: Intent?): IBinder = binder
 
@@ -378,11 +382,20 @@ class WakeWordForegroundService : Service() {
         if (monitorJob?.isActive == true) return
 
         val assistantViewModel = (application as NairaApp).assistantViewModel()
-        val voiceConversation = VoiceConversation(
+        val voiceConversation = VoiceSessionFactory.create(
             context = this,
             chat = assistantViewModel.asVoiceChatController(),
             scope = serviceScope,
             language = AssistantSettingsStorage(this).getLanguage().sttLanguageTag(),
+            apiKeyProvider = { assistantViewModel.liveApiKey() },
+            instructionsProvider = { assistantViewModel.liveInstructions() },
+            functionDeclarations = { assistantViewModel.liveFunctionDeclarations() },
+            executeTool = { call -> assistantViewModel.executeLiveTool(call) },
+            onUserTranscript = { heard -> liveHeardTranscript = heard },
+            onAssistantTranscript = { spoken ->
+                assistantViewModel.recordLiveTurn(liveHeardTranscript, spoken)
+                liveHeardTranscript = ""
+            },
         )
         assistant = assistantViewModel
         conversation = voiceConversation
@@ -400,7 +413,7 @@ class WakeWordForegroundService : Service() {
         monitorJob = serviceScope.launch {
             try {
                 try {
-                    voiceConversation.prepareForWakeWord()
+                    voiceConversation.prepare()
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (_: Exception) {
@@ -541,7 +554,7 @@ class WakeWordForegroundService : Service() {
             state is VoiceState.WakeWordListening ->
                 "Listening for Hey Assistant, Hello Assistant, or Wakeup Assistant. Wake-word detection runs on-device."
             state is VoiceState.Listening -> "Listening for your voice command."
-            state is VoiceState.Transcribing -> "Transcribing your voice command."
+            state is VoiceState.Transcribing -> "Finishing your request."
             state is VoiceState.Thinking -> "Naira is working on your request."
             state is VoiceState.Speaking -> "Naira is speaking."
             else -> "Preparing on-device wake-word listening."

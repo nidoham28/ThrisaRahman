@@ -96,6 +96,9 @@ internal class SettingsState(
     var geminiTtsModel by mutableStateOf(speechStorage.getGeminiTtsModel())
     var geminiTtsVoice by mutableStateOf(speechStorage.getGeminiTtsVoice(assistantStorage.getCharacter()))
     var customTtsVoice by mutableStateOf(speechStorage.getCustomTtsVoice())
+    var liveVoiceEnabled by mutableStateOf(speechStorage.isLiveVoiceEnabled())
+    var liveModel by mutableStateOf(speechStorage.getLiveModel())
+    var liveVoice by mutableStateOf(speechStorage.getLiveVoice())
 
     init {
         refreshGeminiTtsVoice()
@@ -126,6 +129,21 @@ internal class SettingsState(
     fun saveWakeWordServiceEnabled(enabled: Boolean) {
         backgroundWakeWordSettingsStorage.setServiceEnabled(enabled)
         wakeWordServiceEnabled = backgroundWakeWordSettingsStorage.isServiceEnabled()
+    }
+
+    fun saveLiveVoiceEnabled(enabled: Boolean) {
+        speechStorage.setLiveVoiceEnabled(enabled)
+        liveVoiceEnabled = speechStorage.isLiveVoiceEnabled()
+    }
+
+    fun saveLiveModel(value: String) {
+        speechStorage.setLiveModel(value)
+        liveModel = speechStorage.getLiveModel()
+    }
+
+    fun saveLiveVoice(value: String) {
+        speechStorage.setLiveVoice(value)
+        liveVoice = speechStorage.getLiveVoice()
     }
     fun keyFor(provider: AssistantProvider): String = when (provider) {
         AssistantProvider.GEMINI -> geminiKey

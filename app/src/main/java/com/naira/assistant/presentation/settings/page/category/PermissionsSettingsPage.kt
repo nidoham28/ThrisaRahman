@@ -5,6 +5,7 @@ package com.naira.assistant.presentation.settings.page.category
 import android.os.Build
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -129,17 +130,26 @@ internal object PermissionsSettingsPage : CategoryNameUi() {
                         ),
                         SettingsNode.Item(
                             id = "permission-all-files", title = "All files access",
-                            subtitle = "Manage shared files and folders on this device",
+                            subtitle = if (!permissionStatus.allFilesAccessSupported) {
+                                "Not required: photos, videos and audio are covered by the Media permission"
+                            } else {
+                                "Manage shared files and folders on this device"
+                            },
                             icon = Icons.Outlined.FolderOpen,
                             onClick = permissionActions.onRequestAllFiles,
                             trailing = {
                                 TrailingBadge(
                                     when {
                                         Build.VERSION.SDK_INT < Build.VERSION_CODES.R -> "NOT NEEDED"
+                                        !permissionStatus.allFilesAccessSupported -> "NOT REQUIRED"
                                         permissionStatus.hasAllFiles -> "ALLOWED"
                                         else -> "GRANT"
                                     },
-                                    if (permissionStatus.hasAllFiles) Success else Aqua
+                                    if (permissionStatus.hasAllFiles && permissionStatus.allFilesAccessSupported) {
+                                        Success
+                                    } else {
+                                        Aqua
+                                    }
                                 )
                             }
                         ),
@@ -166,6 +176,20 @@ internal object PermissionsSettingsPage : CategoryNameUi() {
                                 TrailingBadge(
                                     if (permissionStatus.hasAccessibility) "ALLOWED" else "GRANT",
                                     if (permissionStatus.hasAccessibility) Success else Aqua
+                                )
+                            }
+                        ),
+                        SettingsNode.Item(
+                            id = "permission-battery", title = "Battery optimization",
+                            subtitle = if (permissionStatus.hasBatteryUnrestricted)
+                                "Unrestricted: background listening can keep running"
+                            else "Restricted: Android may stop background wake-word listening",
+                            icon = Icons.Outlined.BatterySaver,
+                            onClick = permissionActions.onRequestBatteryUnrestricted,
+                            trailing = {
+                                TrailingBadge(
+                                    if (permissionStatus.hasBatteryUnrestricted) "UNRESTRICTED" else "GRANT",
+                                    if (permissionStatus.hasBatteryUnrestricted) Success else Aqua
                                 )
                             }
                         ),
