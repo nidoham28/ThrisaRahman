@@ -41,8 +41,8 @@ android {
         applicationId = "com.naira.assistant"
         minSdk = 26
         targetSdk = 37
-        versionCode = 107
-        versionName = "0.0.8-surjo"
+        versionCode = 109
+        versionName = "0.0.9-akash"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
