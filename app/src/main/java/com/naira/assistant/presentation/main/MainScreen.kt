@@ -51,6 +51,7 @@ import com.naira.assistant.presentation.main.component.AssistantNavigation
 import com.naira.assistant.presentation.main.component.DrawerAction
 import com.naira.assistant.presentation.main.component.Header
 import com.naira.assistant.presentation.main.component.ImageViewerDialog
+import com.naira.assistant.presentation.main.component.MusicPlayerDialog
 import com.naira.assistant.presentation.main.component.ReminderInboxDialog
 import com.naira.assistant.presentation.main.component.VideoPlayerDialog
 import com.naira.assistant.presentation.main.pages.ChatPage
@@ -88,6 +89,7 @@ fun MainScreen(
     // --- UI state -----------------------------------------------------------
     var selectedTab by rememberSaveable { mutableIntStateOf(Tab.HOME) }
     var showReminderInbox by rememberSaveable { mutableStateOf(false) }
+    var showMusicPlayer by rememberSaveable { mutableStateOf(false) }
     var viewedImage by remember { mutableStateOf<String?>(null) }
 
     // --- Stable singletons --------------------------------------------------
@@ -276,6 +278,7 @@ fun MainScreen(
                             weather = weather,
                             weatherStatus = weatherStatus,
                             mood = currentSessionMood,
+                            onMusicClick = { showMusicPlayer = true },
                         )
                     }
                 }
@@ -297,6 +300,12 @@ fun MainScreen(
             ImageViewerDialog(
                 imageUrl = imageUri,
                 onDismiss = { viewedImage = null },
+            )
+        }
+
+        if (showMusicPlayer) {
+            MusicPlayerDialog(
+                onDismiss = { showMusicPlayer = false },
             )
         }
 

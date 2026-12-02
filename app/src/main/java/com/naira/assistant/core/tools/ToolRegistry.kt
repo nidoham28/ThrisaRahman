@@ -66,9 +66,11 @@ import com.naira.assistant.core.tools.definition.getWeatherReportTool
 import com.naira.assistant.core.tools.definition.randomBooleanTool
 import com.naira.assistant.core.tools.definition.randomNumberTool
 import com.naira.assistant.core.tools.definition.randomPictureTool
+import com.naira.assistant.core.tools.definition.readWikipediaArticleTool
 import com.naira.assistant.core.tools.definition.showNotificationTool
 import com.naira.assistant.core.tools.definition.showToastTool
 import com.naira.assistant.core.tools.definition.searchYouTubeTool
+import com.naira.assistant.core.tools.definition.searchWikipediaTool
 import com.naira.assistant.core.tools.definition.getYouTubeVideoInfoTool
 import com.naira.assistant.core.tools.definition.playYouTubeAudioTool
 import com.naira.assistant.core.tools.definition.playYouTubeVideoTool
@@ -279,6 +281,8 @@ object ToolRegistry {
          * YouTube declarations (NewPipeExtractor)
          */
         searchYouTubeTool(),
+        searchWikipediaTool(),
+        readWikipediaArticleTool(),
         getYouTubeVideoInfoTool(),
         playYouTubeAudioTool(),
         playYouTubeVideoTool(),

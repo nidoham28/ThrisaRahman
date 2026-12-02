@@ -159,6 +159,35 @@ class ToolRegistrySchemaTest {
     }
 
     @Test
+    fun `wikipedia tools are registered with bounded search and article inputs`() {
+        val search = ToolRegistry.find("search_wikipedia")
+            ?: error("Wikipedia search must be registered.")
+        val read = ToolRegistry.find("read_wikipedia_article")
+            ?: error("Wikipedia article reading must be registered.")
+        val searchProperties = search.parameters.getValue("properties").jsonObject
+        val readProperties = read.parameters.getValue("properties").jsonObject
+
+        assertTrue(search.parameters.getValue("required").jsonArray.any {
+            it.jsonPrimitive.content == "query"
+        })
+        assertTrue(read.parameters.getValue("required").jsonArray.any {
+            it.jsonPrimitive.content == "title"
+        })
+        assertEquals(
+            10,
+            searchProperties.getValue("limit").jsonObject
+                .getValue("maximum").jsonPrimitive.intOrNull,
+        )
+        assertEquals(
+            1_200,
+            readProperties.getValue("max_chars").jsonObject
+                .getValue("maximum").jsonPrimitive.intOrNull,
+        )
+        assertTrue(search.description.contains("read_wikipedia_article"))
+        assertTrue(read.description.contains("search_wikipedia"))
+    }
+
+    @Test
     fun `audio and video playback are distinct tools with distinct guidance`() {
         val audio = ToolRegistry.find("play_youtube_audio")!!
         val video = ToolRegistry.find("play_youtube_video")!!

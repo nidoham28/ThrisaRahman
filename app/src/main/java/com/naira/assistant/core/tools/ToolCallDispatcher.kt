@@ -41,6 +41,7 @@ import com.naira.assistant.core.tools.executor.executeTerminalCalculation
 import com.naira.assistant.core.tools.executor.RandomPictureResult
 import com.naira.assistant.core.tools.executor.RandomToolExecutor
 import com.naira.assistant.core.tools.executor.NewPipeToolExecutor
+import com.naira.assistant.core.tools.executor.WikipediaToolExecutor
 import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeGetMediaStatus
 import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeMediaPlaybackControl
 import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeMediaVolumeControl
@@ -303,6 +304,14 @@ object CommandExecution {
 
                     "get_cricket_scorecard" ->
                         cricketToolExecutor.getScorecard(call)
+
+                    // ── Wikipedia ──────────────────────────────────
+
+                    "search_wikipedia" ->
+                        WikipediaToolExecutor.search(call)
+
+                    "read_wikipedia_article" ->
+                        WikipediaToolExecutor.readArticle(call)
 
                     // ── Applications ──────────────────────────────
 
