@@ -10,11 +10,14 @@ class VoiceSessionFactoryTest {
     @Test
     fun `every registered tool is advertised to the live model`() {
         // A tool silently dropped here would be a device action the live model can never
-        // call, with no visible error, so the whole registry must fit the budget.
+        // call, with no visible error, so nothing may be truncated: not one tool, ever.
         val declarations = VoiceSessionFactory.liveFunctionDeclarations(ToolRegistry.definitions)
 
         assertEquals(ToolRegistry.definitions.size, declarations.size)
-        assertTrue(ToolRegistry.definitions.size <= VoiceSessionFactory.MAX_LIVE_FUNCTIONS)
+        assertEquals(
+            ToolRegistry.definitions.map { it.name }.toSet(),
+            declarations.map { it.name }.toSet(),
+        )
     }
 
     @Test

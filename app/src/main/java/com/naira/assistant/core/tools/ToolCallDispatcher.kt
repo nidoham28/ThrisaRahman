@@ -55,6 +55,8 @@ import com.naira.assistant.core.tools.executor.NoteToolExecutor.executeDeleteNot
 import com.naira.assistant.core.tools.executor.NoteToolExecutor.executeListNotes
 import com.naira.assistant.core.tools.executor.NoteToolExecutor.executeSearchNotes
 import com.naira.assistant.core.tools.executor.NoteToolExecutor.executeUpdateNote
+import com.naira.assistant.core.tools.executor.NotificationToolExecutor.executeShowNotification
+import com.naira.assistant.core.tools.executor.NotificationToolExecutor.executeShowToast
 import com.naira.assistant.core.tools.executor.ReminderToolExecutor.executeCreateReminder
 import com.naira.assistant.core.tools.executor.ReminderToolExecutor.executeDeleteReminder
 import com.naira.assistant.core.tools.executor.ReminderToolExecutor.executeListReminders
@@ -265,6 +267,14 @@ object CommandExecution {
 
                     "random_boolean" ->
                         RandomToolExecutor.executeRandomBoolean(call)
+
+                    // ── User-facing messages ──────────────────────
+
+                    "show_toast" ->
+                        executeShowToast(call, appContext)
+
+                    "show_notification" ->
+                        executeShowNotification(call, appContext)
 
                     // ── Terminal ──────────────────────────────────
 

@@ -1,7 +1,6 @@
 package com.naira.assistant.core.sound
 
 import android.content.Context
-import android.util.Log
 import com.naira.assistant.core.sound.live.GeminiLiveFunctionDeclaration
 import com.naira.assistant.core.sound.live.GeminiLiveSpec
 import com.naira.assistant.domain.FunctionCall
@@ -58,39 +57,24 @@ object VoiceSessionFactory {
      * Converts app tool definitions into Live `functionDeclarations`.
      *
      * Gemini rejects several JSON Schema keywords, so only the portable subset is kept.
-     * Declarations are capped because a Live session has a much smaller setup budget than
-     * a text request and an oversized setup is rejected outright.
+     * There is deliberately no cap: every registered tool is declared, because a tool that is
+     * dropped here is a device action the live model can never call, with no visible error.
      */
     fun liveFunctionDeclarations(
         definitions: List<com.naira.assistant.core.tools.ToolDefinition>,
-        limit: Int = MAX_LIVE_FUNCTIONS,
-    ): List<GeminiLiveFunctionDeclaration> {
-        // Silent truncation would make a device action mysteriously unavailable, so a
-        // cut is always logged: it means the registry outgrew the live setup budget.
-        if (definitions.size > limit) {
-            Log.w(
-                "GeminiLive",
-                "Live declares $limit of ${definitions.size} tools; the setup budget was reached.",
+    ): List<GeminiLiveFunctionDeclaration> = definitions
+        .asSequence()
+        // The text pipeline's discovery indirection is unnecessary here: a Live
+        // session declares concrete tools, so those meta-tools are not included.
+        .filter { it.name.isNotBlank() && it.description.isNotBlank() }
+        .map { definition ->
+            GeminiLiveFunctionDeclaration(
+                name = definition.name,
+                description = definition.description,
+                parameters = GeminiSchemaSanitizer.sanitize(definition.parameters),
             )
         }
-        return definitions
-            .asSequence()
-            // The text pipeline's discovery indirection is unnecessary here: a Live
-            // session declares concrete tools, so those meta-tools are not included.
-            .filter { it.name.isNotBlank() && it.description.isNotBlank() }
-            .take(limit)
-            .map { definition ->
-                GeminiLiveFunctionDeclaration(
-                    name = definition.name,
-                    description = definition.description,
-                    parameters = GeminiSchemaSanitizer.sanitize(definition.parameters),
-                )
-            }
-            .toList()
-    }
-
-    /** Headroom above the current registry size (66 tools) so nothing is dropped. */
-    const val MAX_LIVE_FUNCTIONS = 96
+        .toList()
 
     /** Keeps a Live model id usable even if a stored value is empty. */
     fun liveModelOrDefault(context: Context): String =

@@ -48,11 +48,17 @@ class AgentContinuationPolicyTest {
         assertFalse(
             shouldContinueAgentRun(
                 reason = AgentFinishReason.StepLimitReached,
-                continuationsUsed = MAX_TEST_CONTINUATIONS,
+                continuationsUsed = MAX_AGENT_CONTINUATIONS,
                 previousPartCount = 0,
                 nextPartCount = 4,
             ),
         )
+    }
+
+    @Test
+    fun `the continuation budget cannot starve a real task`() {
+        // A runaway guard, not a tool limit: the budget must be far beyond any real request.
+        assertTrue(MAX_AGENT_CONTINUATIONS >= 32)
     }
 
     @Test
@@ -65,14 +71,6 @@ class AgentContinuationPolicyTest {
                 nextPartCount = 4,
             ),
         )
-    }
-
-    private companion object {
-        /**
-         * Mirrors the service's private bound. The exact number is an operational choice; the
-         * contract under test is that resuming is finite.
-         */
-        const val MAX_TEST_CONTINUATIONS = 6
     }
 }
 

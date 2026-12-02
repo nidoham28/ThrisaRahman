@@ -66,6 +66,8 @@ import com.naira.assistant.core.tools.definition.getWeatherReportTool
 import com.naira.assistant.core.tools.definition.randomBooleanTool
 import com.naira.assistant.core.tools.definition.randomNumberTool
 import com.naira.assistant.core.tools.definition.randomPictureTool
+import com.naira.assistant.core.tools.definition.showNotificationTool
+import com.naira.assistant.core.tools.definition.showToastTool
 
 /** Central registry of every tool (function declaration) exposed to the model. */
 object ToolRegistry {
@@ -166,6 +168,11 @@ object ToolRegistry {
          * Randomness declarations: picking a private photo exposes user media
          */
         "random_picture",
+
+        /**
+         * User-facing message declarations: posting to the tray reaches outside the app
+         */
+        "show_notification",
 
     )
 
@@ -296,6 +303,12 @@ object ToolRegistry {
         randomNumberTool(),
         randomBooleanTool(),
         randomPictureTool(),
+
+        /**
+         * User-facing message declarations
+         */
+        showToastTool(),
+        showNotificationTool(),
 
     ).let { registered ->
         val duplicateNames = registered.groupingBy(ToolDefinition::name)

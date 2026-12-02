@@ -77,6 +77,16 @@ class InstructionsTest {
     }
 
     @Test
+    fun `background results are reported through the message tools`() {
+        val prompt = prompt()
+
+        assertTrue(prompt.contains("show_notification"))
+        assertTrue(prompt.contains("show_toast"))
+        assertTrue(prompt.contains("while no Naira screen is visible"))
+        assertTrue(prompt.contains("Report each result once"))
+    }
+
+    @Test
     fun `prompt requires the whole request to be finished in one turn`() {
         val prompt = prompt()
 
@@ -96,6 +106,46 @@ class InstructionsTest {
         assertFalse(prompt.contains("offer a next step instead"))
         assertFalse(prompt.contains("ask me to continue"))
         assertFalse(prompt.contains("split the task"))
+    }
+
+    @Test
+    fun `prompt requires trying every route before giving up`() {
+        val prompt = prompt()
+
+        assertTrue(prompt.contains("<always_try>"))
+        assertTrue(prompt.contains("</always_try>"))
+        assertTrue(prompt.contains("look for a way to do it instead of a reason to decline"))
+        assertTrue(prompt.contains("A failed attempt is a step, not an answer"))
+        assertTrue(prompt.contains("keep changing the approach while any route is still untried"))
+        assertTrue(prompt.contains("Give up only after every legitimate route has actually failed"))
+        assertTrue(prompt.contains("Never call a request impossible before trying it"))
+        assertTrue(prompt.contains("never invent a limitation you did not hit"))
+    }
+
+    @Test
+    fun `persistence never overrides consent boundaries`() {
+        val prompt = prompt()
+
+        // "Do it any way you can" must not become "do it even when it is unsafe".
+        assertTrue(prompt.contains("when the request crosses a boundary above"))
+        assertTrue(prompt.contains("needs a permission or confirmation the user has not given"))
+        assertTrue(prompt.contains("never present an attempt as a success"))
+    }
+
+    @Test
+    fun `persistence is stated once and before the tool rules`() {
+        val prompt = prompt()
+
+        // One concern per tag: the rule lives in its own block, not duplicated inside <tools>.
+        assertEquals(1, Regex("<always_try>").findAll(prompt).count())
+        assertTrue(
+            "Trying must be read before the tool rules that execute it.",
+            prompt.indexOf("<always_try>") < prompt.indexOf("<tools>"),
+        )
+        assertTrue(
+            "Asking must still be the narrower escape hatch that precedes trying.",
+            prompt.indexOf("<asking>") < prompt.indexOf("<always_try>"),
+        )
     }
 
     @Test

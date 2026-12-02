@@ -20,6 +20,10 @@ class ToolSearchEngine(
 
     fun search(query: String, topK: Int = 5, queryEmbedding: List<Float>? = null): List<ToolDefinition> {
         if (topK <= 0 || tools.isEmpty()) return emptyList()
+        // Asking for at least as many results as there are tools means "the whole inventory".
+        // Scoring would silently hide every tool whose wording does not overlap the query, which
+        // would make a real capability unreachable, so no tool is ever filtered out here.
+        if (topK >= tools.size) return tools
         val terms = tokenize(query)
         val semanticAvailable = queryEmbedding != null && queryEmbedding.isNotEmpty() &&
             tools.any { it.embeddings.isNotEmpty() }

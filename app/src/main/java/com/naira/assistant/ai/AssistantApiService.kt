@@ -142,7 +142,6 @@ class AssistantApiService(context: Context) : AutoCloseable {
         val availableTools = toolDefinitions
         val availableToolNames = availableTools.map(ToolDefinition::name).toSet()
         val registeredToolNames = toolDefinitions.map(ToolDefinition::name).toSet()
-        val discoverCalls = java.util.concurrent.atomic.AtomicInteger()
         // Tool schemas are immutable for the whole run, so a repeated goal is served
         // from the first search - a duplicate discovery round trip costs a model
         // step, which is the slowest part of a tool-using turn.
@@ -150,11 +149,13 @@ class AssistantApiService(context: Context) : AutoCloseable {
         // Capabilities the newest message most likely needs. Discovery returns these schemas
         // even when keyword search misses, so a two-word request ("torch", "battery") or a
         // Bangla request still resolves to the right tool without asking the user to rephrase.
+        // Every inferred capability is kept: a cap here would silently hide the tool the
+        // request most likely meant.
         val inferredTools = resolvedRequest
             ?.inferredTools
             .orEmpty()
             .mapNotNull { name -> availableTools.firstOrNull { it.name == name } }
-            .take(MAX_INFERRED_TOOL_SCHEMAS)
+            .distinctBy(ToolDefinition::name)
         val coreTools = coreToolDefinitions()
         val supportsTools = ModelAbility.TOOL in model.abilities
         val tools = if (supportsTools) {
@@ -163,8 +164,10 @@ class AssistantApiService(context: Context) : AutoCloseable {
                         when (call.name) {
                             "discover_tools" -> withContext(Dispatchers.Default) {
                                 val rawQuery = call.args["query"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
-                                val topK = (call.args["top_k"]?.jsonPrimitive?.intOrNull ?: DEFAULT_DISCOVERY_TOP_K)
-                                    .coerceIn(1, MAX_DISCOVERY_TOP_K)
+                                // No ceiling: the model asks for exactly as many matches as it needs.
+                                val topK = (call.args["top_k"]?.jsonPrimitive?.intOrNull
+                                    ?: DEFAULT_DISCOVERY_TOP_K)
+                                    .coerceAtLeast(1)
                                 // The model's own goal wins. Only when it searches with the raw
                                 // user words do we widen with the resolved reading, which is what
                                 // makes "torch" or "টর্চ" reach control_flashlight.
@@ -180,16 +183,6 @@ class AssistantApiService(context: Context) : AutoCloseable {
                                 val cacheKey = "$topK|${query.lowercase(Locale.ROOT)}"
                                 discoveryCache[cacheKey]?.let {
                                     return@withContext AssistantToolResult(it)
-                                }
-                                if (discoverCalls.incrementAndGet() > MAX_DISCOVERY_CALLS) {
-                                    return@withContext AssistantToolResult(buildJsonObject {
-                                        put(
-                                            "error",
-                                            "Tool discovery limit reached for this turn. Use the schemas " +
-                                                "already discovered and execute_tool for the remaining steps; " +
-                                                "discovery is closed, the task is not.",
-                                        )
-                                    })
                                 }
                                 val searched = ToolRegistry.search(query, topK)
                                 // Inferred capabilities are added back even when their wording is
@@ -550,20 +543,39 @@ class AssistantApiService(context: Context) : AutoCloseable {
         val OPENROUTER_BASE_URL = requireNotNull(AssistantProvider.OPENROUTER.info.defaultBaseUrl)
         val TOKENS_BD_BASE_URL = requireNotNull(AssistantProvider.TOKENS_BD.info.defaultBaseUrl)
         const val DEFAULT_TTS_MODEL = "gemini-2.5-flash-preview-tts"
+
+        /**
+         * Step ceiling for a single agent round.
+         *
+         * This bounds one model round, not the tool set: [streamChat] resumes a round that only
+         * stopped because it spent this budget, so the effective budget for a turn is this value
+         * times [MAX_AGENT_CONTINUATIONS]. It stays because a model can otherwise loop forever;
+         * it never restricts which tools are reachable.
+         */
         private const val MAX_AGENT_STEPS = 50
-        private const val MAX_PARALLEL_TOOL_CALLS = 4
         private const val TOOL_TIMEOUT_MILLIS = 60_000L
-        private const val MAX_DISCOVERY_CALLS = 3
+
+        /**
+         * Concurrency for safe, independent tool calls in one batch.
+         *
+         * Sized to the runtime rather than to a product limit: on a small device this stays
+         * close to serial, on a large one it runs many calls at once, and it never caps how many
+         * tools a turn may use across its batches.
+         */
+        val MAX_PARALLEL_TOOL_CALLS: Int = Runtime.getRuntime().availableProcessors().coerceAtLeast(4)
     }
 }
 
 /**
  * Upper bound on automatic resumptions of a single turn.
  *
- * Combined with [AssistantApiService.streamChat]'s per-round step budget this bounds the whole
- * turn, so a model that never converges still ends instead of looping.
+ * This is a runaway guard, not a tool limit: it exists only so a model that never converges
+ * cannot bill the user forever. Each resumption re-enters a round with its own
+ * [AssistantApiService] step budget, so the effective budget for one request is far beyond any
+ * real task, and no tool is ever made unreachable by it. The count is shared with the
+ * continuation tests instead of being duplicated there.
  */
-private const val MAX_AGENT_CONTINUATIONS = 6
+internal const val MAX_AGENT_CONTINUATIONS = 64
 
 /**
  * Decides whether a finished agent round should be resumed automatically.
@@ -612,10 +624,6 @@ internal fun String.withAvailableToolCatalog(toolIds: List<String>): String {
 }
 
 private const val DEFAULT_DISCOVERY_TOP_K = 5
-private const val MAX_DISCOVERY_TOP_K = 8
-
-/** At most this many inferred schemas ride along with a discovery result. */
-private const val MAX_INFERRED_TOOL_SCHEMAS = 3
 
 /**
  * Appends the resolver's reading of the newest message as a `<request_reading>` block.
@@ -697,10 +705,13 @@ internal fun coreToolDefinitions(): List<ToolDefinition> {
             }
             putJsonObject("top_k") {
                 put("type", "integer")
-                put("description", "Maximum matching tool schemas to return; use the smallest useful count.")
-                put("default", 5)
+                put(
+                    "description",
+                    "How many matching tool schemas to return. Omit for the default; any request at " +
+                        "or above the registry size returns every tool. There is no upper limit.",
+                )
+                put("default", DEFAULT_DISCOVERY_TOP_K)
                 put("minimum", 1)
-                put("maximum", 8)
             }
         }
         putJsonArray("required") { add(kotlinx.serialization.json.JsonPrimitive("query")) }

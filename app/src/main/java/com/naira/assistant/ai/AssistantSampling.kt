@@ -33,7 +33,7 @@ internal object AssistantSampling {
     const val TOP_K = 40
 
     /** Additive penalties that discourage repeating tokens already produced. */
-    const val FREQUENCY_PENALTY = 0.20f
+    const val  FREQUENCY_PENALTY = 0.20f
     const val PRESENCE_PENALTY = 0.10f
 
     /** Multiplicative repetition penalty; a mild 1.05 avoids loops without flattening phrasing. */
