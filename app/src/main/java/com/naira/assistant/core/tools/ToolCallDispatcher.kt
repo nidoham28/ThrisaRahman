@@ -40,6 +40,7 @@ import com.naira.assistant.core.tools.executor.executeNairaDeveloperInfo
 import com.naira.assistant.core.tools.executor.executeTerminalCalculation
 import com.naira.assistant.core.tools.executor.RandomPictureResult
 import com.naira.assistant.core.tools.executor.RandomToolExecutor
+import com.naira.assistant.core.tools.executor.NewPipeToolExecutor
 import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeGetMediaStatus
 import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeMediaPlaybackControl
 import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeMediaVolumeControl
@@ -180,6 +181,11 @@ class ToolCallDispatcher(
             "get_calendar_event",
             "update_calendar_event",
             "delete_calendar_event",
+            // NewPipeExtractor performs blocking network I/O.
+            "search_youtube",
+            "get_youtube_video_info",
+            "play_youtube_audio",
+            "play_youtube_video",
         )
     }
 
@@ -344,6 +350,23 @@ object CommandExecution {
 
                     "phone_alert_control" ->
                         executePhoneAlertControl(call, appContext)
+
+                    // ── YouTube (NewPipeExtractor) ─────────────────
+
+                    "search_youtube" ->
+                        NewPipeToolExecutor.executeSearch(call)
+
+                    "get_youtube_video_info" ->
+                        NewPipeToolExecutor.executeVideoInfo(call)
+
+                    "play_youtube_audio" ->
+                        NewPipeToolExecutor.executePlayAudio(call)
+
+                    "play_youtube_video" ->
+                        NewPipeToolExecutor.executePlayVideo(call)
+
+                    "control_audio_playback" ->
+                        NewPipeToolExecutor.executeControlAudio(call)
 
                     // ── Device Toggles ─────────────────────────────
 

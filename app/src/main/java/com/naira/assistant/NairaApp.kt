@@ -10,6 +10,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.naira.assistant.domain.settings.LegacySettingsCleanup
 import com.naira.assistant.core.notify.AppVisibilityTracker
+import com.naira.assistant.core.notify.MediaNotificationController
+import com.naira.assistant.core.sound.AppMediaPlayer
 import com.naira.assistant.presentation.main.AssistantViewModel
 import com.naira.assistant.core.util.NewPipeExtractorInstance
 import kotlinx.coroutines.CancellationException
@@ -40,8 +42,30 @@ class NairaApp : Application(), ViewModelStoreOwner {
         FirebaseApp.initializeApp(this)
         // Lets the message tools pick toast-vs-notification from real screen visibility.
         AppVisibilityTracker.install(this)
+        AppMediaPlayer.initialize(this)
         cleanUpLegacySettings()
         NewPipeExtractorInstance.init(this)
+        observePlaybackForNotification()
+    }
+
+    /**
+     * Keeps the playback notification in step with [AppMediaPlayer].
+     *
+     * The observer lives at application scope (not in the ViewModel) so the
+     * notification still updates — and still disappears when the track ends —
+     * after the chat screen is gone. Media3 observes the player directly; this
+     * observer attaches it when playback starts and detaches it when it ends.
+     */
+    private fun observePlaybackForNotification() {
+        appScope.launch(Dispatchers.Main.immediate) {
+            AppMediaPlayer.state.collect { state ->
+                if (state.isActive) {
+                    MediaNotificationController.sync(this@NairaApp)
+                } else {
+                    MediaNotificationController.dismiss(this@NairaApp)
+                }
+            }
+        }
     }
 
     override fun onTerminate() {

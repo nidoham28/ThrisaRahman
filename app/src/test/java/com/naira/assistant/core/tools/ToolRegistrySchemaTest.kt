@@ -8,6 +8,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -127,6 +128,82 @@ class ToolRegistrySchemaTest {
             .toSet()
 
         assertEquals(ToolRegistry.definitions.map { it.name }.toSet(), declared)
+    }
+
+    @Test
+    fun `youtube tools are registered and declare their arguments`() {
+        val youtubeTools = setOf(
+            "search_youtube",
+            "get_youtube_video_info",
+            "play_youtube_audio",
+            "play_youtube_video",
+            "control_audio_playback",
+        )
+
+        youtubeTools.forEach { name ->
+            val tool = ToolRegistry.find(name)
+                ?: error("Tool '$name' is not registered, so the model can never call it.")
+            assertTrue(
+                "$name must declare object properties.",
+                tool.parameters["properties"] is JsonObject,
+            )
+        }
+
+        // search_youtube is useful in parallel (read-only, independent queries).
+        assertTrue(
+            ToolRegistry.find("search_youtube")!!.parallelizable,
+        )
+        // Playback mutates device state and must never run concurrently.
+        assertFalse(ToolRegistry.find("play_youtube_audio")!!.parallelizable)
+        assertFalse(ToolRegistry.find("play_youtube_video")!!.parallelizable)
+    }
+
+    @Test
+    fun `audio and video playback are distinct tools with distinct guidance`() {
+        val audio = ToolRegistry.find("play_youtube_audio")!!
+        val video = ToolRegistry.find("play_youtube_video")!!
+
+        // Each must steer the model away from the other, or the model cannot
+        // reliably choose between "listen" and "watch".
+        assertTrue(audio.description.contains("play_youtube_video"))
+        assertTrue(video.description.contains("play_youtube_audio"))
+    }
+
+    @Test
+    fun `play_youtube_audio accepts a video or a query but does not require both`() {
+        val tool = ToolRegistry.find("play_youtube_audio")!!
+        val properties = tool.parameters.getValue("properties").jsonObject
+
+        assertTrue(properties.containsKey("video"))
+        assertTrue(properties.containsKey("query"))
+        // Either source is valid; forcing both would make one of them a lie.
+        assertTrue(tool.parameters.getValue("required").jsonArray.isEmpty())
+    }
+
+    @Test
+    fun `audio playback tool only exposes documented actions`() {
+        val tool = ToolRegistry.find("control_audio_playback")!!
+        val actions = tool.parameters.getValue("properties").jsonObject
+            .getValue("action").jsonObject
+            .getValue("enum").jsonArray
+            .map { it.jsonPrimitive.content }
+            .toSet()
+
+        assertEquals(setOf("status", "pause", "resume", "stop"), actions)
+    }
+
+    @Test
+    fun `youtube search limit is bounded and defaults in range`() {
+        val limit = ToolRegistry.find("search_youtube")!!
+            .parameters.getValue("properties").jsonObject
+            .getValue("limit").jsonObject
+
+        val minimum = limit.getValue("minimum").jsonPrimitive.intOrNull!!
+        val maximum = limit.getValue("maximum").jsonPrimitive.intOrNull!!
+        val default = limit.getValue("default").jsonPrimitive.intOrNull!!
+
+        assertTrue("limit range must be sane.", minimum > 0 && minimum <= maximum)
+        assertTrue("limit default must be inside its range.", default in minimum..maximum)
     }
 
     @Test

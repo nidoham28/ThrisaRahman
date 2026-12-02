@@ -68,6 +68,11 @@ import com.naira.assistant.core.tools.definition.randomNumberTool
 import com.naira.assistant.core.tools.definition.randomPictureTool
 import com.naira.assistant.core.tools.definition.showNotificationTool
 import com.naira.assistant.core.tools.definition.showToastTool
+import com.naira.assistant.core.tools.definition.searchYouTubeTool
+import com.naira.assistant.core.tools.definition.getYouTubeVideoInfoTool
+import com.naira.assistant.core.tools.definition.playYouTubeAudioTool
+import com.naira.assistant.core.tools.definition.playYouTubeVideoTool
+import com.naira.assistant.core.tools.definition.controlAudioPlaybackTool
 
 /** Central registry of every tool (function declaration) exposed to the model. */
 object ToolRegistry {
@@ -269,6 +274,15 @@ object ToolRegistry {
         mediaVolumeControlTool(),
         getMediaStatusTool(),
         phoneAlertControlTool(),
+
+        /**
+         * YouTube declarations (NewPipeExtractor)
+         */
+        searchYouTubeTool(),
+        getYouTubeVideoInfoTool(),
+        playYouTubeAudioTool(),
+        playYouTubeVideoTool(),
+        controlAudioPlaybackTool(),
 
         /**
          * Communication declarations

@@ -56,6 +56,7 @@ import com.naira.assistant.ai.IntentResolver
 import com.naira.assistant.ai.ResolvedRequest
 import com.naira.assistant.ai.compactConversationHistory
 import com.naira.assistant.core.sound.VoiceSessionFactory
+import com.naira.assistant.core.sound.VideoPlaybackController
 import com.naira.assistant.core.sound.live.GeminiLiveFunctionDeclaration
 import com.naira.assistant.domain.FunctionCall
 import java.util.concurrent.atomic.AtomicInteger
@@ -270,6 +271,21 @@ class AssistantViewModel(
     private val sessionMoods = mutableListOf<String>()
     private val _currentSessionMood = MutableStateFlow<String?>(null)
     val currentSessionMood: StateFlow<String?> = _currentSessionMood.asStateFlow()
+
+    /**
+     * The video the user asked to watch, or null when no popup should be open.
+     *
+     * Exposed straight from [VideoPlaybackController] rather than mirrored into
+     * a local flow, so the tool's hand-off and the screen's observer can never
+     * disagree about what is pending.
+     */
+    val pendingVideo: StateFlow<VideoPlaybackController.Request?> =
+        VideoPlaybackController.request
+
+    /** Closes the video popup and clears the pending request. */
+    fun dismissVideo() {
+        VideoPlaybackController.clear()
+    }
 
     private val _reduceSensitiveContent = MutableStateFlow(
         sensitiveContentSettingsStorage.getReduceSensitiveContent(authService.currentUser()?.uid)

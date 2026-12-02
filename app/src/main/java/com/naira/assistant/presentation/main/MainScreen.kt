@@ -52,6 +52,7 @@ import com.naira.assistant.presentation.main.component.DrawerAction
 import com.naira.assistant.presentation.main.component.Header
 import com.naira.assistant.presentation.main.component.ImageViewerDialog
 import com.naira.assistant.presentation.main.component.ReminderInboxDialog
+import com.naira.assistant.presentation.main.component.VideoPlayerDialog
 import com.naira.assistant.presentation.main.pages.ChatPage
 import com.naira.assistant.presentation.main.pages.HomePage
 import com.naira.assistant.presentation.main.pages.MemoriesPage
@@ -182,6 +183,7 @@ fun MainScreen(
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val chatBusyStatus by viewModel.busyStatus.collectAsStateWithLifecycle()
     val currentSessionMood by viewModel.currentSessionMood.collectAsStateWithLifecycle()
+    val pendingVideo by viewModel.pendingVideo.collectAsStateWithLifecycle()
     val isImeVisible = WindowInsets.isImeVisible
 
     // --- Reminders ----------------------------------------------------------
@@ -295,6 +297,15 @@ fun MainScreen(
             ImageViewerDialog(
                 imageUrl = imageUri,
                 onDismiss = { viewedImage = null },
+            )
+        }
+
+        // Video popup for `play_youtube_video`. Shown from the chat screen because
+        // that is where the user is when they ask to watch something.
+        pendingVideo?.let { request ->
+            VideoPlayerDialog(
+                request = request,
+                onDismiss = viewModel::dismissVideo,
             )
         }
     }
