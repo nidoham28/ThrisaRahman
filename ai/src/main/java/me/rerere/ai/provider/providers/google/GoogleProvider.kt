@@ -380,7 +380,13 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
         put("generationConfig", buildJsonObject {
             if (params.temperature != null) put("temperature", params.temperature)
             if (params.topP != null) put("topP", params.topP)
+            if (params.topK != null) put("topK", params.topK)
             if (params.maxTokens != null) put("maxOutputTokens", params.maxTokens)
+            // Seed is part of GenerationConfig: without it every request samples differently
+            if (params.seed != null) put("seed", params.seed)
+            // presencePenalty / frequencyPenalty are deliberately not sent: they are rejected with
+            // a 400 on current thinking models instead of being ignored. The OpenAI-compatible
+            // providers in this app receive them instead.
             if (params.model.outputModalities.contains(Modality.IMAGE)) {
                 put("responseModalities", buildJsonArray {
                     add(JsonPrimitive("TEXT"))

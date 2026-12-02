@@ -35,7 +35,6 @@ import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelAbility
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
-import me.rerere.ai.provider.TextGenerationParams
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.tts.model.AudioChunk
@@ -240,7 +239,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
         val hooks = object : AgentHooks {
             override suspend fun prepareStep(messages: List<UIMessage>) = StepRequest(
                 messages = messages,
-                params = TextGenerationParams(model = model, reasoningLevel = reasoningLevel),
+                params = AssistantSampling.params(model, reasoningLevel),
             )
         }
         val baseMessages = listOf(
@@ -376,10 +375,12 @@ class AssistantApiService(context: Context) : AutoCloseable {
                     val hooks = object : AgentHooks {
                         override suspend fun prepareStep(messages: List<UIMessage>) = StepRequest(
                             messages = messages,
-                            params = TextGenerationParams(
+                            // Specialists answer in one short paragraph, so they keep the tuned
+                            // sampling profile but not the full assistant output budget.
+                            params = AssistantSampling.params(
                                 model = model,
-                                maxTokens = AgentOrchestrator.SPECIALIST_MAX_TOKENS,
                                 reasoningLevel = reasoningLevel,
+                                answerTokens = AgentOrchestrator.SPECIALIST_MAX_TOKENS,
                             ),
                         )
                     }

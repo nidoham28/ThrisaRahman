@@ -253,9 +253,21 @@ class ChatCompletionsAPI(
                 )
             )
 
+            // All sampling knobs sit behind the same guard: reasoning-only models (o-series, GPT-5,
+            // Kimi K2+) reject temperature-family fields instead of ignoring them, which would fail
+            // the whole request.
             if (isModelAllowTemperature(params.model)) {
                 if (params.temperature != null) put("temperature", params.temperature)
                 if (params.topP != null) put("top_p", params.topP)
+                // top_k and repetition_penalty are OpenRouter extensions: plain OpenAI-compatible
+                // endpoints either reject or ignore them, so they are sent only where documented
+                if (params.topK != null && isOpenRouter) put("top_k", params.topK)
+                if (params.frequencyPenalty != null) put("frequency_penalty", params.frequencyPenalty)
+                if (params.presencePenalty != null) put("presence_penalty", params.presencePenalty)
+                if (params.repetitionPenalty != null && isOpenRouter) {
+                    put("repetition_penalty", params.repetitionPenalty)
+                }
+                if (params.seed != null) put("seed", params.seed)
             }
             if (params.maxTokens != null) put("max_tokens", params.maxTokens)
 

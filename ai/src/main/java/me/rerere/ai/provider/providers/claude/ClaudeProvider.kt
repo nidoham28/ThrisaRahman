@@ -454,6 +454,9 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
                 )
             }
             if (params.topP != null) put("top_p", params.topP)
+            // Anthropic only allows top_k together with a fixed temperature, and rejects sampling
+            // settings while thinking is enabled, so it follows the same gate as temperature
+            if (params.topK != null && !params.reasoningLevel.isEnabled) put("top_k", params.topK)
 
             put("stream", stream)
 

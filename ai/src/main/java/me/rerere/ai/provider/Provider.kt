@@ -68,7 +68,16 @@ data class TextGenerationParams(
     val model: Model,
     val temperature: Float? = null,
     val topP: Float? = null,
+    // Only sent to providers that document top-k sampling (OpenRouter, Gemini, Claude)
+    val topK: Int? = null,
     val maxTokens: Int? = null,
+    // OpenAI-compatible repetition knobs; unsupported providers simply never read them
+    val frequencyPenalty: Float? = null,
+    val presencePenalty: Float? = null,
+    // Multiplicative repetition penalty (OpenRouter only); unrelated to the additive ones above
+    val repetitionPenalty: Float? = null,
+    // A fixed seed makes sampling reproducible; null leaves the choice to the provider
+    val seed: Int? = null,
     val tools: List<Tool> = emptyList(),
     val reasoningLevel: ReasoningLevel = ReasoningLevel.OFF,
     val customHeaders: List<CustomHeader> = emptyList(),
