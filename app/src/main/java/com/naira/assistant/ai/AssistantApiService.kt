@@ -24,6 +24,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import me.rerere.ai.agent.AgentEvent
+import me.rerere.ai.agent.AgentFinishReason
 import me.rerere.ai.agent.AgentHooks
 import me.rerere.ai.agent.RetryPolicy
 import me.rerere.ai.agent.StepRequest
@@ -129,6 +130,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
         modelId: String = provider.defaultModelId,
         reasoningLevel: ReasoningLevel = ReasoningLevel.AUTO,
         providerBaseUrl: String? = null,
+        resolvedRequest: ResolvedRequest? = null,
         maxSteps: Int = MAX_AGENT_STEPS,
         maxParallelToolCalls: Int = MAX_PARALLEL_TOOL_CALLS,
         toolTimeoutMillis: Long = TOOL_TIMEOUT_MILLIS,
@@ -146,6 +148,14 @@ class AssistantApiService(context: Context) : AutoCloseable {
         // from the first search - a duplicate discovery round trip costs a model
         // step, which is the slowest part of a tool-using turn.
         val discoveryCache = java.util.concurrent.ConcurrentHashMap<String, JsonObject>()
+        // Capabilities the newest message most likely needs. Discovery returns these schemas
+        // even when keyword search misses, so a two-word request ("torch", "battery") or a
+        // Bangla request still resolves to the right tool without asking the user to rephrase.
+        val inferredTools = resolvedRequest
+            ?.inferredTools
+            .orEmpty()
+            .mapNotNull { name -> availableTools.firstOrNull { it.name == name } }
+            .take(MAX_INFERRED_TOOL_SCHEMAS)
         val coreTools = coreToolDefinitions()
         val supportsTools = ModelAbility.TOOL in model.abilities
         val tools = if (supportsTools) {
@@ -153,19 +163,40 @@ class AssistantApiService(context: Context) : AutoCloseable {
                     definition.toAgentTool { call ->
                         when (call.name) {
                             "discover_tools" -> withContext(Dispatchers.Default) {
-                                val query = call.args["query"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+                                val rawQuery = call.args["query"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
                                 val topK = (call.args["top_k"]?.jsonPrimitive?.intOrNull ?: DEFAULT_DISCOVERY_TOP_K)
                                     .coerceIn(1, MAX_DISCOVERY_TOP_K)
+                                // The model's own goal wins. Only when it searches with the raw
+                                // user words do we widen with the resolved reading, which is what
+                                // makes "torch" or "টর্চ" reach control_flashlight.
+                                val query = if (rawQuery.isBlank() ||
+                                    resolvedRequest?.message?.contains(rawQuery, ignoreCase = true) == true
+                                ) {
+                                    listOfNotNull(resolvedRequest?.searchQuery?.takeIf(String::isNotBlank), rawQuery)
+                                        .joinToString(" ")
+                                        .trim()
+                                } else {
+                                    rawQuery
+                                }
                                 val cacheKey = "$topK|${query.lowercase(Locale.ROOT)}"
                                 discoveryCache[cacheKey]?.let {
                                     return@withContext AssistantToolResult(it)
                                 }
                                 if (discoverCalls.incrementAndGet() > MAX_DISCOVERY_CALLS) {
                                     return@withContext AssistantToolResult(buildJsonObject {
-                                        put("error", "Tool discovery limit reached for this turn. Use the tools already discovered or ask the user to narrow the request.")
+                                        put(
+                                            "error",
+                                            "Tool discovery limit reached for this turn. Use the schemas " +
+                                                "already discovered and execute_tool for the remaining steps; " +
+                                                "discovery is closed, the task is not.",
+                                        )
                                     })
                                 }
-                                val matches = ToolRegistry.search(query, topK)
+                                val searched = ToolRegistry.search(query, topK)
+                                // Inferred capabilities are added back even when their wording is
+                                // missing from the query, so the model can act on a short request.
+                                val matches = (inferredTools + searched)
+                                    .distinctBy(ToolDefinition::name)
                                     .filter { it.name in registeredToolNames }
                                 val result = buildJsonObject {
                                     put(
@@ -206,30 +237,70 @@ class AssistantApiService(context: Context) : AutoCloseable {
             emptyList()
         }
         val provider = providerManager.getProviderByType(setting)
-        val request = AgentRequest(
-            provider = provider,
-            providerSetting = setting,
-            messages = listOf(
-                UIMessage.system(
-                    systemPrompt
-                        .withToolCapabilityNotice(supportsTools)
-                        .withAvailableToolCatalog(currentToolIds),
-                ),
-            ) + messages,
-            tools = tools,
-            stream = streaming,
-            maxSteps = maxSteps,
-            retry = RetryPolicy.NETWORK,
-            maxParallelToolCalls = maxParallelToolCalls,
-            toolTimeoutMillis = toolTimeoutMillis,
-        )
         val hooks = object : AgentHooks {
             override suspend fun prepareStep(messages: List<UIMessage>) = StepRequest(
                 messages = messages,
                 params = TextGenerationParams(model = model, reasoningLevel = reasoningLevel),
             )
         }
-        return runAgent(request, hooks)
+        val baseMessages = listOf(
+            UIMessage.system(
+                systemPrompt
+                    .withToolCapabilityNotice(supportsTools)
+                    .withAvailableToolCatalog(currentToolIds)
+                    .let { prompt ->
+                        // The note is per turn, so it is appended here rather than baked into the
+                        // character instructions that every turn shares.
+                        resolvedRequest?.interpretation
+                            ?.let { prompt.withRequestInterpretation(it) }
+                            ?: prompt
+                    },
+            ),
+        ) + messages
+        // One user request is answered by as many model rounds as the work needs. A round that
+        // stops only because it spent its own step budget is resumed on the same assistant
+        // message, so the remaining steps happen here instead of being handed back to the user.
+        // The discovery cache and its counter are shared across rounds on purpose: a resumed
+        // round must not rediscover a tool that an earlier round already resolved.
+        return flow {
+            var resume: UIMessage? = null
+            var continuations = 0
+            while (true) {
+                val request = AgentRequest(
+                    provider = provider,
+                    providerSetting = setting,
+                    messages = baseMessages + listOfNotNull(resume),
+                    tools = tools,
+                    stream = streaming,
+                    maxSteps = maxSteps,
+                    retry = RetryPolicy.NETWORK,
+                    maxParallelToolCalls = maxParallelToolCalls,
+                    toolTimeoutMillis = toolTimeoutMillis,
+                )
+                var finished: AgentEvent.Finished? = null
+                runAgent(request, hooks).collect { event ->
+                    if (event is AgentEvent.Finished) {
+                        finished = event
+                    } else {
+                        emit(event)
+                    }
+                }
+                val result = finished ?: return@flow
+                val previousParts = resume?.parts?.size ?: 0
+                if (!shouldContinueAgentRun(
+                        reason = result.reason,
+                        continuationsUsed = continuations,
+                        previousPartCount = previousParts,
+                        nextPartCount = result.message.parts.size,
+                    )
+                ) {
+                    emit(result)
+                    return@flow
+                }
+                continuations++
+                resume = result.message
+            }
+        }
     }
 
     suspend fun runSpecialists(
@@ -478,12 +549,41 @@ class AssistantApiService(context: Context) : AutoCloseable {
         val OPENROUTER_BASE_URL = requireNotNull(AssistantProvider.OPENROUTER.info.defaultBaseUrl)
         val TOKENS_BD_BASE_URL = requireNotNull(AssistantProvider.TOKENS_BD.info.defaultBaseUrl)
         const val DEFAULT_TTS_MODEL = "gemini-2.5-flash-preview-tts"
-        private const val MAX_AGENT_STEPS = 12
+        private const val MAX_AGENT_STEPS = 50
         private const val MAX_PARALLEL_TOOL_CALLS = 4
         private const val TOOL_TIMEOUT_MILLIS = 60_000L
         private const val MAX_DISCOVERY_CALLS = 3
     }
 }
+
+/**
+ * Upper bound on automatic resumptions of a single turn.
+ *
+ * Combined with [AssistantApiService.streamChat]'s per-round step budget this bounds the whole
+ * turn, so a model that never converges still ends instead of looping.
+ */
+private const val MAX_AGENT_CONTINUATIONS = 6
+
+/**
+ * Decides whether a finished agent round should be resumed automatically.
+ *
+ * Only a round that stopped because it spent its own step budget is resumed: the model still
+ * had work to do, so continuing on the same assistant message keeps the task here instead of
+ * handing the rest back to the user. Every other finish reason is a real stopping point —
+ * a completed answer, a request for approval, or a caller pause.
+ *
+ * A round that produced no new content is not resumed, and the resumption count is bounded by
+ * [MAX_AGENT_CONTINUATIONS] so a model that never converges cannot loop forever.
+ */
+internal fun shouldContinueAgentRun(
+    reason: AgentFinishReason,
+    continuationsUsed: Int,
+    previousPartCount: Int,
+    nextPartCount: Int,
+): Boolean =
+    reason == AgentFinishReason.StepLimitReached &&
+            continuationsUsed < MAX_AGENT_CONTINUATIONS &&
+            nextPartCount > previousPartCount
 
 internal fun String.withAvailableToolCatalog(toolIds: List<String>): String {
     val sortedToolIds = toolIds.distinct()
@@ -515,6 +615,33 @@ internal fun String.withAvailableToolCatalog(toolIds: List<String>): String {
 
 private const val DEFAULT_DISCOVERY_TOP_K = 5
 private const val MAX_DISCOVERY_TOP_K = 8
+
+/** At most this many inferred schemas ride along with a discovery result. */
+private const val MAX_INFERRED_TOOL_SCHEMAS = 3
+
+/**
+ * Appends the resolver's reading of the newest message.
+ *
+ * This is what lets the assistant act on "torch", "battery" or "and tomorrow?" instead of
+ * asking the user to restate the request with complete detail. It is one advisory line, and
+ * being advisory is deliberate: the message itself is still in the conversation, so the model
+ * can ignore a wrong guess rather than being misled by it.
+ */
+internal fun String.withRequestInterpretation(interpretation: String): String {
+    val reading = interpretation.trim()
+    if (reading.isEmpty()) return this
+    return buildString {
+        append(this@withRequestInterpretation)
+        append(
+            "\n\n## Read of the newest message\n" +
+                "The user's newest message reads as: $reading. Treat this as your own reading of " +
+                "an incomplete or indirect request and act on it, including any tool it implies. " +
+                "Do not ask the user to restate it, and do not read the request back to them. Ask " +
+                "at most one short question only when acting on it would be destructive or " +
+                "genuinely ambiguous.\n",
+        )
+    }
+}
 
 /**
  * Executes one entry of an `execute_tool` batch.

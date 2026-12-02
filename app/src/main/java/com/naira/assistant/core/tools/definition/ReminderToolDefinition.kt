@@ -231,7 +231,7 @@ fun searchRemindersTool() = ToolDefinition(
         purpose = "Searches reminder titles, descriptions, and tags for matching terms.",
         trigger = "The user asks to find a specific reminder or reminders about a topic.",
         notFor = "Use `list_reminders` to browse/filter all reminders; do not arbitrarily choose among multiple matches.",
-        prerequisite = "A meaningful `query` is required; ask the user to identify the right item if several reminders match.",
+        prerequisite = "A meaningful `query` is required. Use the result to act on the right reminder yourself; only ask the user when two hits are genuinely interchangeable and the choice changes the outcome.",
     ),
     parameters = objectTool(
         properties = buildJsonObject {

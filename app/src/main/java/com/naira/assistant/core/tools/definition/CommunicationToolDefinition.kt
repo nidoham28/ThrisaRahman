@@ -58,7 +58,7 @@ fun findEmailContactTool() = ToolDefinition(
         purpose = "Searches saved email contacts by name/address and returns matching contact details.",
         trigger = "The user asks for a saved contact's email or wants an email drafted to someone identified by name.",
         notFor = "Do not use for the user's own email (it is in the user profile) or general phone contacts; never guess an email address.",
-        prerequisite = "A `query` is required; ask the user to choose if multiple contacts match.",
+        prerequisite = "A `query` is required. Resolve an exact name match yourself; only when several saved contacts are equally plausible, ask one disambiguation question. Never guess an email address.",
     ),
     parameters = buildJsonObject {
         put("type", "object")

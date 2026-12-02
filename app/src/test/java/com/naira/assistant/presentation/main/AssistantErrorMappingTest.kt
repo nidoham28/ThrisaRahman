@@ -2,6 +2,7 @@ package com.naira.assistant.presentation.main
 
 import com.naira.assistant.domain.settings.AssistantProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -51,14 +52,18 @@ class AssistantErrorMappingTest {
     }
 
     @Test
-    fun `reports reaching the tool limit when no response text was produced`() {
-        assertTrue(
-            assistantResponseText(
-                response = null,
-                currentText = "",
-                stepLimitReached = true,
-            ).contains("tool-call limit"),
+    fun `reports reaching the tool limit without asking the user to finish the work`() {
+        val text = assistantResponseText(
+            response = null,
+            currentText = "",
+            stepLimitReached = true,
         )
+
+        assertTrue(text.contains("tool budget"))
+        assertTrue(text.contains("say \"keep going\""))
+        // The app keeps going by itself; it never splits the task back to the user.
+        assertFalse(text.contains("split the task"))
+        assertFalse(text.contains("Please ask me"))
     }
 
     @Test
@@ -70,6 +75,6 @@ class AssistantErrorMappingTest {
         )
 
         assertTrue(text.startsWith("I found part of the answer."))
-        assertTrue(text.contains("tool-call limit"))
+        assertTrue(text.contains("tool budget"))
     }
 }

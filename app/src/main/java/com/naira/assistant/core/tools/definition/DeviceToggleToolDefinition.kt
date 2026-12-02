@@ -56,7 +56,7 @@ fun bluetoothControlTool() = hardwareControlTool(
         purpose = "Controls Bluetooth or checks its current state.",
         trigger = "The user explicitly asks to turn Bluetooth on/off or check its status.",
         notFor = "Do not use for Wi-Fi; use `control_wifi` instead.",
-        prerequisite = "Set `action` to `turn_on`, `turn_off`, or `check_status`; if Android opens Settings, ask the user to confirm there and do not claim an unverified result.",
+        prerequisite = "Set `action` to `turn_on`, `turn_off`, or `check_status`. Call the tool even when Android may only open the settings panel: opening it is a real step you take, and this tool is the only path to that panel. Never claim the toggle is switched when the result says it is awaiting confirmation; report the single tap the user still owes in the panel you opened.",
     )
 )
 
@@ -67,6 +67,6 @@ fun wifiControlTool() = hardwareControlTool(
         purpose = "Controls Wi-Fi or checks its current state.",
         trigger = "The user explicitly asks to turn Wi-Fi on/off or check its status.",
         notFor = "Do not use for Bluetooth or mobile data; use `control_bluetooth` for Bluetooth.",
-        prerequisite = "Set `action` to `turn_on`, `turn_off`, or `check_status`; if Android opens Settings, ask the user to finish there and do not claim an unverified result.",
+        prerequisite = "Set `action` to `turn_on`, `turn_off`, or `check_status`. Call the tool even when Android may only open the settings panel: opening it is a real step you take. Never claim the toggle is switched when the result says it is awaiting confirmation; report the single tap the user still owes in the panel you opened.",
     )
 )

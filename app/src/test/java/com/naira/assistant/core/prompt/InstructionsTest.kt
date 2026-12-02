@@ -51,6 +51,28 @@ class InstructionsTest {
     }
 
     @Test
+    fun `prompt requires the whole request to be finished in one turn`() {
+        val prompt = prompt()
+
+        assertTrue(prompt.contains("FINISHING WHAT YOU START"))
+        assertTrue(prompt.contains("A request is not answered until it is done"))
+        assertTrue(prompt.contains("Never stop in the middle and hand the rest back"))
+        assertTrue(prompt.contains("You stop for a person's decision, not for effort"))
+        assertTrue(prompt.contains("finish what was asked"))
+        // A partial result must never be presented as the answer.
+        assertTrue(prompt.contains("never the reply that ends the turn in place of the result"))
+    }
+
+    @Test
+    fun `prompt never tells the model to hand a next step back to the user`() {
+        val prompt = prompt()
+
+        assertFalse(prompt.contains("offer a next step instead"))
+        assertFalse(prompt.contains("ask me to continue"))
+        assertFalse(prompt.contains("split the task"))
+    }
+
+    @Test
     fun `memory and knowledge guidance checks context before asking`() {
         val prompt = prompt()
 
@@ -79,5 +101,24 @@ class InstructionsTest {
         assertTrue(prompt.contains("\"response\""))
         assertTrue(prompt.contains("\"mood\""))
         assertTrue(prompt.contains("Happy, Neutral"))
+    }
+
+    @Test
+    fun `prompt reads a short request instead of demanding complete input`() {
+        val prompt = prompt()
+
+        assertTrue(prompt.contains("READING A SHORT REQUEST"))
+        assertTrue(prompt.contains("A noun alone names the thing the person wants handled"))
+        assertTrue(prompt.contains("\"torch\" means turn the flashlight on"))
+        assertTrue(prompt.contains("Never answer that with \"please provide more details\""))
+        assertTrue(prompt.contains("Prefer acting over confirming"))
+    }
+
+    @Test
+    fun `short request guidance keeps one question as the ceiling`() {
+        val prompt = prompt()
+
+        assertTrue(prompt.contains("Ask one short question only when the action cannot be undone"))
+        assertTrue(prompt.contains("One question, not a list of questions, and never a form"))
     }
 }

@@ -52,6 +52,8 @@ import me.rerere.ai.ui.UIMessage as AgentMessage
 import me.rerere.ai.ui.UIMessagePart as AgentPart
 import androidx.core.net.toUri
 import com.naira.assistant.ai.AssistantToolResult
+import com.naira.assistant.ai.IntentResolver
+import com.naira.assistant.ai.ResolvedRequest
 import com.naira.assistant.ai.compactConversationHistory
 import com.naira.assistant.core.sound.VoiceSessionFactory
 import com.naira.assistant.core.sound.live.GeminiLiveFunctionDeclaration
@@ -95,13 +97,15 @@ private data class AgentRunContext(
     val streaming: Boolean,
     val requestGeneration: Long,
     val attachedImage: InlineImage.Loaded?,
+    val resolvedRequest: ResolvedRequest? = null,
     var generatedImageUri: String? = null,
     var generatedImageSavedTo: String? = null,
 )
 
 private val toolDisplayJson = Json { prettyPrint = true }
 private const val AGENT_STEP_LIMIT_MESSAGE =
-    "I reached the tool-call limit for this turn before completing the request. Please ask me to continue or split the task."
+    "I used up this turn's tool budget before finishing. This is how far I got — say \"keep going\" " +
+            "and I will continue from exactly here."
 
 /** Pretty-prints a JSON string; returns null when the text is not valid JSON. */
 private fun String.toPrettyJsonOrNull(): String? = runCatching {
@@ -209,6 +213,21 @@ internal fun assistantResponseText(
         "$currentText\n\n$AGENT_STEP_LIMIT_MESSAGE"
     }
 }
+
+/**
+ * Text of the most recent user turn, or `null` when there is none.
+ *
+ * Used to let a follow-up ("again", "for him", "and tomorrow?") inherit the previous
+ * request's capability instead of asking the user to restate it.
+ */
+internal fun lastUserText(history: List<AgentMessage>): String? =
+    history.asReversed()
+        .firstOrNull { it.role == MessageRole.USER }
+        ?.parts
+        ?.filterIsInstance<AgentPart.Text>()
+        ?.joinToString("\n") { it.text }
+        ?.trim()
+        ?.takeIf(String::isNotEmpty)
 
 /**
  * Bridges the AI service and the Compose UI.
@@ -609,6 +628,10 @@ class AssistantViewModel(
                         streaming = streaming,
                         requestGeneration = requestGeneration,
                         attachedImage = attachedImage,
+                        resolvedRequest = IntentResolver.resolve(
+                            current = message,
+                            previousUserTurn = lastUserText(modelHistory),
+                        ),
                     )
                 )
             } catch (e: CancellationException) {
@@ -695,6 +718,7 @@ class AssistantViewModel(
             modelId = context.modelId,
             reasoningLevel = context.reasoningLevel,
             providerBaseUrl = context.providerBaseUrl,
+            resolvedRequest = context.resolvedRequest,
         ).collect { event ->
             val assistantMessage = when (event) {
                 is AgentEvent.MessageUpdated -> event.message
@@ -705,7 +729,7 @@ class AssistantViewModel(
             if (event is AgentEvent.Finished) {
                 finishedMessage = assistantMessage
             }
-            val decoded = decodeAssistantResponse(
+            val decoded = decodeAssistantTurn(
                 raw = assistantMessage.toText(),
                 isFinal = event is AgentEvent.Finished,
             )

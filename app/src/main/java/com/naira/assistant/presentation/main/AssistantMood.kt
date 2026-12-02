@@ -94,6 +94,77 @@ internal fun decodeAssistantResponse(raw: String, isFinal: Boolean): AssistantRe
 }
 
 /**
+ * Decodes the reply for a whole turn.
+ *
+ * A turn can span several model rounds: the agent keeps writing into the same assistant
+ * message, so the raw text becomes a sequence of JSON payloads instead of a single object.
+ * The reply the user reads is the newest payload; earlier rounds are only a fallback for a
+ * tail that never produced a readable response.
+ */
+internal fun decodeAssistantTurn(raw: String, isFinal: Boolean): AssistantResponse? {
+    val payloads = splitTopLevelJsonPayloads(raw)
+    if (payloads.isEmpty()) return decodeAssistantResponse(raw, isFinal)
+
+    val tail = payloads.last()
+    // The newest round wins. It may still be streaming, in which case its partial text is shown.
+    runCatching { decodeAssistantResponse(tail, isFinal = isFinal) }
+        .getOrNull()
+        ?.let { return it }
+
+    // A malformed tail still leaves earlier rounds of this same turn readable.
+    payloads.asReversed().drop(1).forEach { payload ->
+        runCatching { decodeAssistantResponse(payload, isFinal = true) }
+            .getOrNull()
+            ?.let { return it }
+    }
+
+    // Preserve the original contract: an unreadable final payload is an error, not silence.
+    return decodeAssistantResponse(raw, isFinal)
+}
+
+/**
+ * Splits text into top-level `{...}` payloads, ignoring braces inside strings.
+ *
+ * A trailing payload that is still arriving stays in the result so its partial text can be
+ * shown while streaming.
+ */
+private fun splitTopLevelJsonPayloads(raw: String): List<String> {
+    val payloads = mutableListOf<String>()
+    var depth = 0
+    var inString = false
+    var escaped = false
+    var start = -1
+
+    raw.forEachIndexed { index, char ->
+        if (inString) {
+            when {
+                escaped -> escaped = false
+                char == '\\' -> escaped = true
+                char == '"' -> inString = false
+            }
+            return@forEachIndexed
+        }
+        when (char) {
+            '"' -> inString = true
+            '{' -> {
+                if (depth == 0) start = index
+                depth++
+            }
+            '}' -> if (depth > 0) {
+                depth--
+                if (depth == 0 && start >= 0) {
+                    payloads += raw.substring(start, index + 1)
+                    start = -1
+                }
+            }
+        }
+    }
+
+    if (start >= 0) payloads += raw.substring(start)
+    return payloads
+}
+
+/**
  * Returns the most frequent mood in [moods], or `null` if empty.
  *
  * Tie-break: when two or more moods share the top count, the **most recent**

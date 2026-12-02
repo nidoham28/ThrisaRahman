@@ -50,8 +50,8 @@ fun performScreenActionTool() = ToolDefinition(
     description = universalToolDescription(
         purpose = "Performs a specified UI action on the current screen using accessibility targets, gestures, or text entry.",
         trigger = "The user explicitly asks for a specific action on the current screen.",
-        notFor = "Never guess coordinates/actions without inspecting the screen. Typing does not submit/send; consequential actions require authorization.",
-        prerequisite = "The user must enable the Accessibility Service. Inspect with `read_screen_text` or `capture_screen` first; use a recent capture for coordinates and provide the action's required fields.",
+        notFor = "Never guess coordinates/actions without inspecting the screen. Typing does not submit/send; only the final irreversible submit needs authorization, and every tap before it is yours to do.",
+        prerequisite = "The user must enable the Accessibility Service. Inspect with `read_screen_text` or `capture_screen` first; use a recent capture for coordinates and provide the action's required fields. Carry the whole flow through yourself — reopen the screen, re-read it, and correct a failed tap — instead of ending the turn after the first tap.",
     ),
     parameters = buildJsonObject {
         put("type", "object")
