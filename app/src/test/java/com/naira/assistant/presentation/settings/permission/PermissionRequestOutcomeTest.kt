@@ -164,4 +164,19 @@ class PermissionRequestOutcomeTest {
 
         assertTrue(declaring.copy(hasAllFiles = true).allGranted)
     }
+
+    @Test
+    fun `accessibility connection state is separate from the permission grant`() {
+        // The toggle can be on while Android has not bound the service (normal
+        // right after an update/reinstall). The grant still counts as granted —
+        // otherwise the summary would demand a permission the user already gave —
+        // but the connection flag lets the UI report the real state.
+        val enabledButNotRunning = allGrantedExcept(batteryUnrestricted = true)
+        assertTrue(enabledButNotRunning.hasAccessibility)
+        assertFalse(enabledButNotRunning.accessibilityConnected)
+        assertEquals(9, enabledButNotRunning.grantedCount)
+
+        val connected = enabledButNotRunning.copy(accessibilityConnected = true)
+        assertTrue(connected.allGranted)
+    }
 }

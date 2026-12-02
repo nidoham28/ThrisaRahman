@@ -36,6 +36,21 @@ internal data class PermissionStatus(
     val hasModifySystemSettings: Boolean,
     val hasAccessibility: Boolean,
     /**
+     * True only when Android has actually bound the accessibility service.
+     *
+     * The toggle in system settings can be on while the service is not running
+     * — that is the normal state right after an app update, a reinstall, or an
+     * OEM killing the process. Screen reading, capture, and gestures only work
+     * once the service is bound, so the UI must not report "enabled" alone as
+     * if screen access were usable.
+     *
+     * Deliberately excluded from [grantedCount]: the permission *is* granted, so
+     * counting the connection as a second requirement would show an incomplete
+     * summary that the user cannot fix by granting anything. It drives the
+     * status text instead.
+     */
+    val accessibilityConnected: Boolean = false,
+    /**
      * True when the app is exempt from Doze/App Standby battery optimization.
      *
      * Background wake-word listening is a foreground service, but an optimized app
@@ -151,6 +166,7 @@ internal fun checkPermissions(context: Context): PermissionStatus {
         hasAllFiles = hasAllFiles,
         hasModifySystemSettings = hasModifySystemSettings,
         hasAccessibility = hasAccessibility,
+        accessibilityConnected = NairaAccessibilityService.isRunning,
         hasBatteryUnrestricted = hasBatteryUnrestricted,
         allFilesAccessSupported = allFilesAccessSupported,
     )

@@ -160,8 +160,17 @@ fun SettingsScreen(
         if (!awaitingAccessibilityGrant) return@LaunchedEffect
         awaitingAccessibilityGrant = false
         when {
-            NairaAccessibilityService.isEnabledInSettings(context) ->
+            NairaAccessibilityService.isRunning ->
                 Toast.makeText(context, "Screen access enabled.", Toast.LENGTH_SHORT).show()
+            // Enabled in settings but the system has not bound the service yet.
+            // Telling the user to grant it again is wrong — it is already
+            // granted — so explain the actual state instead.
+            NairaAccessibilityService.isEnabledInSettings(context) -> Toast.makeText(
+                context,
+                "Screen access is allowed but Android has not connected it yet. " +
+                        "Turn \"Naira AI Screen Access\" off and on again if this persists.",
+                Toast.LENGTH_LONG,
+            ).show()
             Build.VERSION.SDK_INT >= 33 -> showAccessibilityHelp = true
             else -> Toast.makeText(
                 context,
@@ -517,10 +526,25 @@ fun SettingsScreen(
                 }
             },
             onOpenAccessibility = {
-                if (permissionStatus.hasAccessibility) Toast.makeText(context, "Screen access is already granted.", Toast.LENGTH_SHORT).show()
-                else {
-                    awaitingAccessibilityGrant = true
-                    openAccessibilitySettings(context)
+                when {
+                    permissionStatus.accessibilityConnected ->
+                        Toast.makeText(context, "Screen access is already active.", Toast.LENGTH_SHORT).show()
+                    // Enabled but not bound: the grant already exists, so the
+                    // user needs to re-toggle it rather than re-grant it. Open
+                    // the same screen they use to toggle it.
+                    permissionStatus.hasAccessibility -> {
+                        Toast.makeText(
+                            context,
+                            "Screen access is allowed but not running. " +
+                                    "Turn \"Naira AI Screen Access\" off and on again.",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                        openAccessibilitySettings(context)
+                    }
+                    else -> {
+                        awaitingAccessibilityGrant = true
+                        openAccessibilitySettings(context)
+                    }
                 }
             },
             onOpenAppSettings = { openAppSettings(context) },

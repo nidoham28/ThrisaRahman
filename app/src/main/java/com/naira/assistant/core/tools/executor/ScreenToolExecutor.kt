@@ -76,8 +76,8 @@ object ScreenToolExecutor {
         call: FunctionCall,
         context: Context,
     ): JsonObject {
-        val service = NairaAccessibilityService.instance
-            ?: return screenAccessDisabled()
+        val service = NairaAccessibilityService.awaitInstance(context)
+            ?: return screenAccessUnavailable(context)
 
         delay(600)
 
@@ -101,6 +101,7 @@ object ScreenToolExecutor {
         }
 
         if (screenshot == null) {
+            val captureError = service.lastError?.takeIf { it.isNotBlank() }
             return if (!screenText.isNullOrBlank()) {
                 buildJsonObject {
                     put("success", true)
@@ -108,16 +109,17 @@ object ScreenToolExecutor {
                     put("mode", "text_only")
                     put(
                         "note",
-                        "A screenshot is unavailable. Only screen text is provided. " +
-                                "Do not use pixel coordinates without a fresh screenshot."
+                        (captureError ?: "A screenshot is unavailable.") +
+                                " Only screen text is provided. " +
+                                "Do not use pixel coordinates without a fresh screenshot.",
                     )
                     put("screen_text", screenText.take(12000))
                 }
             } else {
                 error(
-                    "Could not capture the screen. Android may be rate-limiting " +
-                            "screenshots, or the current window may be secure. " +
-                            "Wait briefly and try again, or use read_screen_text."
+                    captureError
+                        ?: "Could not capture the screen and the current window exposes no " +
+                        "readable text. Try again in a moment.",
                 )
             }
         }
@@ -178,8 +180,8 @@ object ScreenToolExecutor {
         call: FunctionCall,
         context: Context,
     ): JsonObject {
-        val service = NairaAccessibilityService.instance
-            ?: return screenAccessDisabled()
+        val service = NairaAccessibilityService.awaitInstance(context)
+            ?: return screenAccessUnavailable(context)
 
         val text = try {
             service.readScreenText()
@@ -216,8 +218,8 @@ object ScreenToolExecutor {
         call: FunctionCall,
         context: Context,
     ): JsonObject {
-        val service = NairaAccessibilityService.instance
-            ?: return screenAccessDisabled()
+        val service = NairaAccessibilityService.awaitInstance(context)
+            ?: return screenAccessUnavailable(context)
 
         val action = jsonStringArg(call, "action")
             ?.trim()
@@ -331,8 +333,8 @@ object ScreenToolExecutor {
         call: FunctionCall,
         context: Context,
     ): JsonObject {
-        val service = NairaAccessibilityService.instance
-            ?: return screenAccessDisabled()
+        val service = NairaAccessibilityService.awaitInstance(context)
+            ?: return screenAccessUnavailable(context)
 
         val actionName = call.name.trim().lowercase()
 
@@ -1069,9 +1071,14 @@ object ScreenToolExecutor {
     // Result helpers
     // ------------------------------------------------------------------
 
-    private fun screenAccessDisabled(): JsonObject = error(
-        "Screen access is disabled. Ask the user to enable " +
-                "'Naira AI Screen Access' for Naira in Android accessibility settings."
+    /**
+     * Reports why screen access is unavailable, distinguishing "the toggle is
+     * off" from "the toggle is on but Android has not bound the service yet".
+     * Those need different user actions, so a single generic message makes the
+     * user re-grant a permission that is already granted.
+     */
+    private fun screenAccessUnavailable(context: Context): JsonObject = error(
+        NairaAccessibilityService.unavailableReason(context)
     )
 
     private fun Boolean.toResult(

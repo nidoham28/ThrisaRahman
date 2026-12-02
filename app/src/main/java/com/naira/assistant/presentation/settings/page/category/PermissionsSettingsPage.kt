@@ -167,15 +167,30 @@ internal object PermissionsSettingsPage : CategoryNameUi() {
                         ),
                         SettingsNode.Item(
                             id = "permission-accessibility", title = "Screen access (Accessibility)",
-                            subtitle = if (permissionStatus.hasAccessibility)
-                                "Enabled in Android Accessibility settings"
-                            else "Open Android Settings → Accessibility to enable screen reading and controls",
+                            subtitle = when {
+                                permissionStatus.accessibilityConnected ->
+                                    "Connected: screen reading, capture and controls are active"
+                                permissionStatus.hasAccessibility ->
+                                    "Allowed in Android settings but not connected yet. " +
+                                            "Tap to fix"
+                                else ->
+                                    "Open Android Settings → Accessibility to enable screen " +
+                                            "reading and controls"
+                            },
                             icon = Icons.Outlined.TouchApp,
                             onClick = permissionActions.onOpenAccessibility,
                             trailing = {
                                 TrailingBadge(
-                                    if (permissionStatus.hasAccessibility) "ALLOWED" else "GRANT",
-                                    if (permissionStatus.hasAccessibility) Success else Aqua
+                                    when {
+                                        permissionStatus.accessibilityConnected -> "CONNECTED"
+                                        permissionStatus.hasAccessibility -> "NOT RUNNING"
+                                        else -> "GRANT"
+                                    },
+                                    when {
+                                        permissionStatus.accessibilityConnected -> Success
+                                        permissionStatus.hasAccessibility -> Aqua
+                                        else -> Aqua
+                                    },
                                 )
                             }
                         ),
