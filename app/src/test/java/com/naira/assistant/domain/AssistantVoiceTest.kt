@@ -21,7 +21,7 @@ class AssistantVoiceTest {
         )
         assertEquals(3, characters.map { it.voice.geminiVoiceName }.distinct().size)
         assertEquals(2, characters.map { it.gender }.distinct().size)
-        assertTrue(characters.all { it.persona.isNotBlank() })
+        assertTrue(characters.all { it.background.isNotBlank() })
     }
 
     @Test

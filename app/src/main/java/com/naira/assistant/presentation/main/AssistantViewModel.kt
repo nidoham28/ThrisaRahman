@@ -294,7 +294,7 @@ class AssistantViewModel(
                 "male" -> CharacterGender.MALE
                 else -> CharacterGender.CUSTOM
             },
-            personality = listOf(configuredCharacter.persona),
+            background = configuredCharacter.background,
         )
         val selectedGender = accountStorage.getGender()
         val configuredRelationship = assistantSettingsStorage.getRelationship()

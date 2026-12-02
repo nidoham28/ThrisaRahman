@@ -20,7 +20,7 @@ This guide describes the implementation in this repository. Provider model avail
 
 ### Assistant and chat
 
-- Chat with a configurable assistant persona, language, and thinking preference.
+- Chat with a configurable assistant background, language, and thinking preference.
 - Select Gemini, OpenRouter, or Groq for assistant responses. OpenRouter also has a configurable model ID.
 - Stream responses and show tool activity and results in chat.
 - Attach images to supported chat and image-generation flows.

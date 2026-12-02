@@ -82,13 +82,14 @@ class AssistantApiServiceTest {
                 ToolRegistry.definitions.map(ToolDefinition::name),
         )
 
-        assertTrue(prompt.contains("Available tool IDs (A-Z)"))
-        assertTrue(prompt.contains("call discover_tools with the request goal"))
+        assertTrue(prompt.contains("<tools_catalog>"))
+        assertTrue(prompt.contains("call app tools only through execute_tool"))
         assertTrue(prompt.contains("- insert_memory"))
         assertTrue(prompt.contains("- delete_note"))
         assertTrue(prompt.indexOf("- alpha_tool") < prompt.indexOf("- discover_tools"))
         assertTrue(prompt.indexOf("- discover_tools") < prompt.indexOf("- execute_tool"))
         assertTrue(prompt.indexOf("- execute_tool") < prompt.indexOf("- zeta_tool"))
+        assertTrue(prompt.contains("</tools_catalog>"))
         assertFalse(prompt.contains("tool_name"))
         assertEquals(1, Regex("- alpha_tool").findAll(prompt).count())
     }

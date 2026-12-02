@@ -593,23 +593,20 @@ internal fun String.withAvailableToolCatalog(toolIds: List<String>): String {
     return buildString {
         append(this@withAvailableToolCatalog)
         append(
-            "\n\n## Available tool IDs (A-Z)\n" +
-                "Each exact tool name below is its ID. This is the complete registered inventory, " +
-                "including permission-gated tools, and intentionally contains no descriptions or schemas. " +
-                "The only callable functions are " +
-                "discover_tools and execute_tool. For each new user request that needs a tool, " +
-                "call discover_tools with the request goal before the first tool call, even when a " +
-                "name appears here or was used in an earlier request. Select tools from its returned " +
-                "full descriptions and schemas, then invoke app tools only through execute_tool. " +
-                "Discovery marks gated tools as unavailable; never execute those unless the user " +
-                "enables the required setting. Reuse schemas for dependent steps and rediscover only " +
-                "when a different required tool is not covered.\n",
+            "\n\n<tools_catalog>\n" +
+                "Every exact ID below is a registered tool, including permission-gated ones. This is\n" +
+                "the complete inventory and it deliberately carries no descriptions or schemas; take\n" +
+                "those from discover_tools and call app tools only through execute_tool.\n",
         )
         sortedToolIds.forEach { toolId ->
             append("- ")
             append(toolId)
             append('\n')
         }
+        append(
+            "A tool discover_tools marks unavailable stays out of reach until the user enables its\n" +
+                "setting.\n</tools_catalog>",
+        )
     }
 }
 
@@ -620,12 +617,13 @@ private const val MAX_DISCOVERY_TOP_K = 8
 private const val MAX_INFERRED_TOOL_SCHEMAS = 3
 
 /**
- * Appends the resolver's reading of the newest message.
+ * Appends the resolver's reading of the newest message as a `<request_reading>` block.
  *
  * This is what lets the assistant act on "torch", "battery" or "and tomorrow?" instead of
  * asking the user to restate the request with complete detail. It is one advisory line, and
  * being advisory is deliberate: the message itself is still in the conversation, so the model
- * can ignore a wrong guess rather than being misled by it.
+ * can ignore a wrong guess rather than being misled by it. The repeated rules stay in the base
+ * `<short_requests>` and `<asking>` blocks, so this block carries data only.
  */
 internal fun String.withRequestInterpretation(interpretation: String): String {
     val reading = interpretation.trim()
@@ -633,12 +631,9 @@ internal fun String.withRequestInterpretation(interpretation: String): String {
     return buildString {
         append(this@withRequestInterpretation)
         append(
-            "\n\n## Read of the newest message\n" +
-                "The user's newest message reads as: $reading. Treat this as your own reading of " +
-                "an incomplete or indirect request and act on it, including any tool it implies. " +
-                "Do not ask the user to restate it, and do not read the request back to them. Ask " +
-                "at most one short question only when acting on it would be destructive or " +
-                "genuinely ambiguous.\n",
+            "\n\n<request_reading>\n" +
+                "The newest message reads as: $reading\n" +
+                "Act on that reading, including any tool it implies.\n</request_reading>",
         )
     }
 }
@@ -747,8 +742,8 @@ internal fun String.withToolCapabilityNotice(supportsTools: Boolean): String =
     if (supportsTools) {
         this
     } else {
-        "$this\n\nThe selected model cannot call tools. Do not claim to have performed " +
-                "device or data actions; explain that the user should choose a tool-capable model."
+        "$this\n\n<tool_capability>\nThis model cannot call tools. Do not claim any device or data\n" +
+                "action; say that a tool-capable model is needed instead.\n</tool_capability>"
     }
 
 /**

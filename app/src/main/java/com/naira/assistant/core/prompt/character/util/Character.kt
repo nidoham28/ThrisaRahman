@@ -4,7 +4,6 @@ data class Character(
     var avatar: String? = null,
     var name: String? = null,
     var gender: CharacterGender = CharacterGender.CUSTOM,
-    var personality: List<String> = emptyList(),
+    var background: String = "",
     var knowledge: List<String> = emptyList(),
-    var interests: List<String> = emptyList(),
 )

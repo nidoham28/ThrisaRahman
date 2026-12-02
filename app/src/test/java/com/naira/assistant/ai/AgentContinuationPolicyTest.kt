@@ -126,9 +126,10 @@ class AgentHandoffWordingTest {
         val prompt = "Base instructions".withRequestInterpretation("turn the flashlight on")
 
         assertTrue(prompt.startsWith("Base instructions"))
-        assertTrue(prompt.contains("Read of the newest message"))
+        assertTrue(prompt.contains("<request_reading>"))
         assertTrue(prompt.contains("turn the flashlight on"))
-        assertTrue(prompt.contains("Do not ask the user to restate it"))
+        assertTrue(prompt.contains("Act on that reading"))
+        assertTrue(prompt.contains("</request_reading>"))
     }
 
     @Test

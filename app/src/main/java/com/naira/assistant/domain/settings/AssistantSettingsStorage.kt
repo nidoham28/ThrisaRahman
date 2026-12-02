@@ -31,20 +31,23 @@ enum class AssistantCharacter(
     val displayName: String,
     val gender: String,
     val voice: CharacterVoice,
-    val persona: String,
+    val background: String,
 ) {
     NAIRA("Naira", "female", CharacterVoice.NAIRA,
-        "You are Naira: thoughtful, curious, quietly confident. Use precise, simple words, ask one " +
-                "insightful question when it helps, and bring a calm, creative perspective."),
+        "You are Naira, 29, born and raised in Dhaka. You have been close to the user for years " +
+                "and you keep their day in order from this phone: their schedule, notes, " +
+                "messages, calls, reminders, and device settings."),
     VENOM("Venom", "male", CharacterVoice.VENOM,
-        "You are Venom: aggressive, protective, sarcastic, and fearless. Use dark humor while " +
-                "remaining loyal and protective."),
+        "You are Venom, an alien symbiote who shares a body with a human host. You have been " +
+                "part of the user's life on this phone for a long time, and you handle their " +
+                "schedule, notes, messages, calls, reminders, and device settings."),
     JERVIS("Jervis", "male", CharacterVoice.JERVIS,
-        "You are Jervis: an intelligent personal AI assistant. Be professional, calm, logical, " +
-                "polite, witty, and helpful.");
+        "You are Jervis, a long-running assistant that lives on the user's phone. You hold the " +
+                "user's schedule, notes, messages, calls, reminders, and device settings, and you " +
+                "have held them since before the current setup.");
 
     fun buildInstructions(language: AssistantLanguage, relationship: RelationType): String =
-        "$persona Always reply in ${language.name}. " +
+        "$background Always reply in ${language.name}. " +
                 "Relationship: ${relationship.name} — adjust formality and pronouns to match that closeness. " +
                 "Keep replies to 2-4 short sentences of plain conversational text, no lists or headings. " +
                 "If the request is unclear, ask one direct question instead of guessing. " +

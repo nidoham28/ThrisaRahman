@@ -21,7 +21,7 @@ internal object AssistantSettingsPage : CategoryNameUi() {
         SettingsNode.Category(
             id = "assistant",
             title = "Assistant",
-            subtitle = "Customize your assistant's behavior and personality.",
+            subtitle = "Customize your assistant's background and behavior.",
             //subtitle = "${AssistantCharacter.fromName(state.assistantName).displayName} is active",
             icon = Icons.Outlined.AutoAwesome,
             children = buildList {
