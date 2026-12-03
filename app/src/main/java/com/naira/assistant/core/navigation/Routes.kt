@@ -7,7 +7,11 @@ object Routes {
     const val ForgotPassword = "forgot-password"
     const val Main = "main"
     const val Settings = "settings"
+    const val SettingsIntegration = "settings/integration/{integration}"
     const val Schedule = "schedule"
     const val Plugins = "plugins"
     const val Extensions = "extensions"
+
+    fun settingsIntegration(integration: String): String =
+        "settings/integration/$integration"
 }

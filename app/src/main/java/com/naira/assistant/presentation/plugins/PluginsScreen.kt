@@ -2,6 +2,7 @@ package com.naira.assistant.presentation.plugins
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,12 +23,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Mail
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.MusicNote
@@ -46,7 +47,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,16 +59,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.firebase.auth.FirebaseAuth
 import com.naira.assistant.core.theme.Aqua
 import com.naira.assistant.core.theme.CardStroke
 import com.naira.assistant.core.theme.Night
 import com.naira.assistant.core.theme.TextHigh
 import com.naira.assistant.core.theme.TextSoft
 import com.naira.assistant.core.tools.ToolRegistry
+import com.naira.assistant.domain.settings.ApiKeyStorage
 
 private val Surface = Color(0xFF0D1622)
 
@@ -77,10 +86,40 @@ private class PluginCategory(
 )
 
 private data class MarketPlugin(
+    val id: String,
     val title: String,
     val description: String,
     val icon: ImageVector,
+    val toolNames: Set<String>,
 )
+
+private data class MarketPluginStatus(
+    val plugin: MarketPlugin,
+    val available: Boolean,
+    val installed: Boolean,
+)
+
+private val ConfigurablePlugins = listOf(
+    MarketPlugin(
+        id = "weather",
+        title = "Weather",
+        description = "Add a WeatherAPI key to get current conditions and forecasts.",
+        icon = Icons.Outlined.Public,
+        toolNames = setOf("get_weather_report"),
+    ),
+    MarketPlugin(
+        id = "cricket",
+        title = "Cricket",
+        description = "Add a CricAPI key to get live scores and match details.",
+        icon = Icons.Outlined.SportsCricket,
+        toolNames = setOf(
+            "get_live_cricket_scores",
+            "get_cricket_matches",
+            "get_cricket_scorecard",
+        ),
+    ),
+)
+private val ConfigurablePluginIds = ConfigurablePlugins.mapTo(mutableSetOf()) { it.id }
 
 private val Categories = listOf(
     PluginCategory("memory", "Memory", Icons.Outlined.Memory, setOf(
@@ -125,8 +164,11 @@ private val Categories = listOf(
         "search_youtube", "get_youtube_video_info",
         "play_youtube_audio", "play_youtube_video", "control_audio_playback",
     )),
-    PluginCategory("web", "Web & weather", Icons.Outlined.Public, setOf(
-        "search_wikipedia", "read_wikipedia_article", "get_weather_report",
+    PluginCategory("web", "Web", Icons.Outlined.Public, setOf(
+        "search_wikipedia", "read_wikipedia_article",
+    )),
+    PluginCategory("weather", "Weather", Icons.Outlined.Public, setOf(
+        "get_weather_report",
     )),
     PluginCategory("cricket", "Cricket", Icons.Outlined.SportsCricket, setOf(
         "get_live_cricket_scores", "get_cricket_matches", "get_cricket_scorecard",
@@ -143,43 +185,47 @@ private val Categories = listOf(
     )),
 )
 
-private val MarketPlugins = listOf(
-    MarketPlugin(
-        "Spotify",
-        "Control playlists, playback and your music library.",
-        Icons.Outlined.MusicNote,
-    ),
-    MarketPlugin(
-        "Google Drive",
-        "Find and organize files in cloud storage.",
-        Icons.Outlined.FolderOpen,
-    ),
-    MarketPlugin(
-        "Slack",
-        "Search conversations and send team messages.",
-        Icons.Outlined.Mail,
-    ),
-    MarketPlugin(
-        "Smart Home",
-        "Connect and control compatible home devices.",
-        Icons.Outlined.Sensors,
-    ),
-    MarketPlugin(
-        "GitHub",
-        "Browse repositories, issues and pull requests.",
-        Icons.Outlined.Terminal,
-    ),
-)
-
 @Composable
 fun PluginsScreen(
     modifier: Modifier = Modifier,
+    onConfigurePlugin: (String) -> Unit = {},
 ) {
+    val context = LocalContext.current.applicationContext
     val definitions = remember { ToolRegistry.definitions }
+    val keyStorage = remember(context) { ApiKeyStorage(context) }
+    val userId = remember { FirebaseAuth.getInstance().currentUser?.uid }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var statusRefresh by remember { mutableIntStateOf(0) }
 
-    val installedPlugins = remember(definitions) {
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) statusRefresh++
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+
+    val configuredKeys = remember(keyStorage, userId, statusRefresh) {
+        mapOf(
+            "weather" to (userId?.let(keyStorage::getWeatherApiKey)?.isNotBlank() == true),
+            "cricket" to (userId?.let(keyStorage::getCricApiKey)?.isNotBlank() == true),
+        )
+    }
+    val installedPlugins = remember(definitions, configuredKeys) {
         Categories.filter { category ->
-            definitions.any { it.name in category.toolNames }
+            definitions.any { it.name in category.toolNames } &&
+                (category.id !in ConfigurablePluginIds ||
+                    configuredKeys[category.id] == true)
+        }
+    }
+    val marketPlugins = remember(definitions, configuredKeys) {
+        ConfigurablePlugins.map { plugin ->
+            val available = plugin.toolNames.all { name -> definitions.any { it.name == name } }
+            MarketPluginStatus(
+                plugin = plugin,
+                available = available,
+                installed = available && configuredKeys[plugin.id] == true,
+            )
         }
     }
 
@@ -194,14 +240,13 @@ fun PluginsScreen(
             }
         }
     }
-    val visibleMarketPlugins = remember(trimmedQuery) {
-        if (trimmedQuery.isEmpty()) {
-            MarketPlugins
-        } else {
-            MarketPlugins.filter { plugin ->
-                plugin.title.contains(trimmedQuery, ignoreCase = true) ||
-                    plugin.description.contains(trimmedQuery, ignoreCase = true)
-            }
+    val visibleMarketPlugins = remember(marketPlugins, trimmedQuery) {
+        marketPlugins.filter { status ->
+            val plugin = status.plugin
+            status.available && !status.installed &&
+                (trimmedQuery.isEmpty() ||
+                    plugin.title.contains(trimmedQuery, ignoreCase = true) ||
+                    plugin.description.contains(trimmedQuery, ignoreCase = true))
         }
     }
 
@@ -227,22 +272,16 @@ fun PluginsScreen(
                 item(key = "installed-header") {
                     SectionHeader(title = "Installed", count = visibleInstalledPlugins.size)
                 }
-                if (visibleInstalledPlugins.isEmpty()) {
-                    item(key = "installed-empty") {
-                        SectionEmptyMessage("No installed plugins match your search.")
-                    }
-                } else {
-                    item(key = "installed-plugins") {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(horizontal = 2.dp),
-                        ) {
-                            items(
-                                count = visibleInstalledPlugins.size,
-                                key = { index -> visibleInstalledPlugins[index].id },
-                            ) { index ->
-                                InstalledPluginCard(visibleInstalledPlugins[index])
-                            }
+                item(key = "installed-plugins") {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(horizontal = 2.dp),
+                    ) {
+                        items(
+                            count = visibleInstalledPlugins.size,
+                            key = { index -> visibleInstalledPlugins[index].id },
+                        ) { index ->
+                            InstalledPluginCard(visibleInstalledPlugins[index])
                         }
                     }
                 }
@@ -256,9 +295,13 @@ fun PluginsScreen(
                 } else {
                     items(
                         count = visibleMarketPlugins.size,
-                        key = { index -> "market:${visibleMarketPlugins[index].title}" },
+                        key = { index -> "market:${visibleMarketPlugins[index].plugin.id}" },
                     ) { index ->
-                        MarketPluginRow(visibleMarketPlugins[index])
+                        val plugin = visibleMarketPlugins[index].plugin
+                        MarketPluginRow(
+                            plugin = plugin,
+                            onClick = { onConfigurePlugin(plugin.id) },
+                        )
                     }
                 }
             }
@@ -338,47 +381,42 @@ private fun SectionHeader(title: String, count: Int) {
 private fun InstalledPluginCard(
     category: PluginCategory,
 ) {
-    Column(
+    Box(
         Modifier
-            .width(142.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .size(56.dp)
+            .clip(RoundedCornerShape(16.dp))
             .background(Surface)
-            .border(1.dp, CardStroke.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-            .padding(12.dp),
+            .border(1.dp, CardStroke.copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
+        contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = category.icon,
-            contentDescription = null,
+            contentDescription = category.title,
             tint = Aqua,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = category.title,
-            color = TextHigh,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.size(28.dp),
         )
     }
 }
 
 @Composable
-private fun MarketPluginRow(plugin: MarketPlugin) {
+private fun MarketPluginRow(
+    plugin: MarketPlugin,
+    onClick: () -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(Surface)
             .border(1.dp, CardStroke.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .size(56.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .background(Aqua.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -386,7 +424,7 @@ private fun MarketPluginRow(plugin: MarketPlugin) {
                 imageVector = plugin.icon,
                 contentDescription = null,
                 tint = Aqua,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(30.dp),
             )
         }
         Spacer(Modifier.width(12.dp))
@@ -406,12 +444,12 @@ private fun MarketPluginRow(plugin: MarketPlugin) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = "Not installed",
-            color = TextSoft,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Medium,
+        Spacer(Modifier.width(12.dp))
+        Icon(
+            imageVector = Icons.Outlined.Add,
+            contentDescription = "Configure ${plugin.title}",
+            tint = Aqua,
+            modifier = Modifier.size(26.dp),
         )
     }
 }

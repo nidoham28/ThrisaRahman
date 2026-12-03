@@ -94,6 +94,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     onLogout: () -> Unit = {},
+    initialIntegration: String? = null,
 ) {
     val context = LocalContext.current
     val storage = remember { ApiKeyStorage(context.applicationContext) }
@@ -124,6 +125,12 @@ fun SettingsScreen(
     var editingCricketApiKey by rememberSaveable { mutableStateOf(false) }
     var editingCustomTtsApiKey by rememberSaveable { mutableStateOf(false) }
     var editingWeatherApiKey by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(initialIntegration) {
+        when (initialIntegration) {
+            "cricket" -> editingCricketApiKey = true
+            "weather" -> editingWeatherApiKey = true
+        }
+    }
     var editingFieldName by rememberSaveable { mutableStateOf<String?>(null) }
     val editingField = editingFieldName?.let { name ->
         EditField.entries.firstOrNull { it.name == name }

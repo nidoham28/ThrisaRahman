@@ -10,7 +10,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavType
 import androidx.navigation.NavHostController
+import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -316,6 +318,20 @@ fun NairaNavScaffold(
             )
         }
 
+        composable(
+            route = Routes.SettingsIntegration,
+            arguments = listOf(navArgument("integration") { type = NavType.StringType }),
+        ) { backStackEntry ->
+            SettingsScreen(
+                initialIntegration = backStackEntry.arguments?.getString("integration"),
+                onBack = { navController.popBackStack() },
+                onLogout = {
+                    loginStateStorage.saveLoggedIn(false)
+                    navigateToRoot(navController, Routes.Login)
+                },
+            )
+        }
+
         // -------------------------------------------------
         // SCHEDULE
         // -------------------------------------------------
@@ -335,7 +351,13 @@ fun NairaNavScaffold(
 
         composable(Routes.Plugins) {
 
-            PluginsScreen()
+            PluginsScreen(
+                onConfigurePlugin = { integration ->
+                    navController.navigate(Routes.settingsIntegration(integration)) {
+                        launchSingleTop = true
+                    }
+                },
+            )
         }
 
         // -------------------------------------------------
