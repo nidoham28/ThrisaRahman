@@ -80,6 +80,7 @@ fun MainScreen(
     viewModel: AssistantViewModel = defaultAssistantViewModel(context),
     onOpenSettings: () -> Unit = {},
     onOpenSchedule: () -> Unit = {},
+    onOpenPlugins: () -> Unit = {},
     onDrawerAction: (DrawerAction) -> Unit = {},
 ) {
     val appContext = context.applicationContext
@@ -226,6 +227,7 @@ fun MainScreen(
                     when (action) {
                         DrawerAction.SETTINGS -> onOpenSettings()
                         DrawerAction.SCHEDULE -> onOpenSchedule()
+                        DrawerAction.PLUGINS -> onOpenPlugins()
                         else -> onDrawerAction(action)
                     }
                 },

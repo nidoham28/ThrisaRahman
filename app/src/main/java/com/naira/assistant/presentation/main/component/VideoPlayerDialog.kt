@@ -20,12 +20,12 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,6 +73,11 @@ fun VideoPlayerDialog(
     var failed by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(request.durationMs) }
+    var bufferedPercent by remember { mutableIntStateOf(0) }
+
+    // Non-null while the user drags the scrubber; the ticker must not overwrite
+    // the preview position with the player's stale one meanwhile.
+    var scrubFraction by remember { mutableStateOf<Float?>(null) }
 
     // Held so the buttons drive the same VideoView the AndroidView created.
     var videoView by remember { mutableStateOf<android.widget.VideoView?>(null) }
@@ -116,39 +121,59 @@ fun VideoPlayerDialog(
             )
 
             // Position ticker: reads the VideoView once per second so the
-            // scrubber tracks playback without a callback per frame.
+            // scrubber tracks playback without a callback per frame. Skipped
+            // while scrubbing so the preview time is not yanked backwards.
             LaunchedEffect(videoView, failed) {
                 val view = videoView ?: return@LaunchedEffect
                 while (true) {
                     runCatching {
                         if (view.duration > 0) durationMs = view.duration.toLong()
-                        if (view.currentPosition >= 0) positionMs = view.currentPosition.toLong()
+                        if (view.currentPosition >= 0 && scrubFraction == null) {
+                            positionMs = view.currentPosition.toLong()
+                        }
+                        bufferedPercent = view.bufferPercentage.coerceIn(0, 100)
                         isPlaying = view.isPlaying
                     }
                     delay(1_000L)
                 }
             }
 
-            val progress = if (durationMs > 0L) {
-                (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+            val duration = durationMs
+            val scrubbed = scrubFraction
+            val progress = if (duration > 0L) {
+                scrubbed ?: (positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
             } else {
                 0f
             }
+            // Show the time the finger points at, not the last committed seek.
+            val displayPositionMs = if (scrubbed != null && duration > 0L) {
+                (scrubbed * duration).toLong()
+            } else {
+                positionMs
+            }
 
-            LinearProgressIndicator(
-                progress = { progress },
-                color = Aqua,
-                trackColor = TextSoft.copy(alpha = 0.25f),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            MediaScrubber(
+                progress = progress,
+                enabled = duration > 0L && !failed,
+                bufferedProgress = (bufferedPercent / 100f).takeIf { duration > 0L },
+                label = "Video position, ${formatDurationMs(displayPositionMs)} " +
+                    "of ${formatDurationMs(duration)}",
+                onScrubChange = { scrubFraction = it },
+                onSeek = { fraction ->
+                    if (duration > 0L) {
+                        val target = (fraction * duration).toLong()
+                        videoView?.let { view -> runCatching { view.seekTo(target.toInt()) } }
+                        positionMs = target
+                    }
+                },
+                modifier = Modifier.padding(horizontal = 12.dp),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(formatDurationMs(positionMs), color = TextSoft, fontSize = 11.sp)
-                Text(formatDurationMs(durationMs), color = TextSoft, fontSize = 11.sp)
-            }
+            ScrubberTimeRow(
+                positionMs = displayPositionMs,
+                durationMs = duration,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
 
             VideoTransportControls(
                 isPlaying = isPlaying,

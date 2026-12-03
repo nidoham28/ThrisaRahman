@@ -8,4 +8,5 @@ object Routes {
     const val Main = "main"
     const val Settings = "settings"
     const val Schedule = "schedule"
+    const val Plugins = "plugins"
 }

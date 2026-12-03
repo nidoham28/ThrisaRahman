@@ -23,12 +23,8 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,11 +62,18 @@ private val PlayerSurface = Color(0xFF111E2C)
 fun MusicPlayerDialog(onDismiss: () -> Unit) {
     val playback by AppMediaPlayer.state.collectAsStateWithLifecycle()
     val track = AppMediaPlayer.current()
-    var isSeeking by remember(playback.videoId, playback.title) { mutableStateOf(false) }
-    val sliderState = rememberSliderState(value = playback.progress)
 
-    LaunchedEffect(playback.progress, isSeeking) {
-        if (!isSeeking) sliderState.value = playback.progress
+    // Non-null while the user drags the scrubber. Playback keeps ticking
+    // underneath, so the ticker's snapshots must not fight the finger.
+    var scrubFraction by remember(playback.videoId, playback.title) {
+        mutableStateOf<Float?>(null)
+    }
+    val scrubbed = scrubFraction
+    val durationMs = playback.durationMs
+    val displayPositionMs = if (scrubbed != null && durationMs > 0L) {
+        (scrubbed * durationMs).toLong()
+    } else {
+        playback.positionMs
     }
 
     Dialog(
@@ -182,47 +185,23 @@ fun MusicPlayerDialog(onDismiss: () -> Unit) {
                     }
 
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        Slider(
-                            state = sliderState,
-                            onValueChange = { isSeeking = true },
-                            onValueChangeFinished = {
-                                if (playback.durationMs > 0L) {
-                                    AppMediaPlayer.seekTo(
-                                        (sliderState.value * playback.durationMs).toLong(),
-                                    )
+                        MediaScrubber(
+                            progress = scrubbed ?: playback.progress,
+                            enabled = durationMs > 0L,
+                            label = "Track position, ${formatDurationMs(displayPositionMs)} " +
+                                "of ${formatDurationMs(durationMs)}",
+                            onScrubChange = { scrubFraction = it },
+                            onSeek = { fraction ->
+                                if (durationMs > 0L) {
+                                    AppMediaPlayer.seekTo((fraction * durationMs).toLong())
                                 }
-                                isSeeking = false
                             },
-                            enabled = playback.durationMs > 0L,
-                            colors = SliderDefaults.colors(
-                                thumbColor = Aqua,
-                                activeTrackColor = Aqua,
-                                inactiveTrackColor = TextSoft.copy(alpha = 0.3f),
-                            ),
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = formatDurationMs(
-                                    if (isSeeking) {
-                                        (sliderState.value * playback.durationMs).toLong()
-                                    } else {
-                                        playback.positionMs
-                                    },
-                                ),
-                                color = TextSoft,
-                                fontSize = 12.sp,
-                            )
-                            Text(
-                                text = formatDurationMs(playback.durationMs),
-                                color = TextSoft,
-                                fontSize = 12.sp,
-                            )
-                        }
+                        ScrubberTimeRow(
+                            positionMs = displayPositionMs,
+                            durationMs = durationMs,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
                         TransportControls(
                             isPlaying = playback.isPlaying,
                             onToggle = {

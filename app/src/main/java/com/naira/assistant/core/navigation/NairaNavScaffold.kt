@@ -21,6 +21,7 @@ import com.naira.assistant.presentation.auth.pages.LoginScreen
 import com.naira.assistant.presentation.auth.pages.RegisterScreen
 import com.naira.assistant.presentation.auth.pages.ResetPasswordScreen
 import com.naira.assistant.presentation.main.MainScreen
+import com.naira.assistant.presentation.plugins.PluginsScreen
 import com.naira.assistant.presentation.schedule.ScheduleScreen
 import com.naira.assistant.presentation.settings.screen.SettingsScreen
 import com.naira.assistant.presentation.splash.SplashScreen
@@ -281,6 +282,12 @@ fun NairaNavScaffold(
                     navController.navigate(Routes.Schedule) {
                         launchSingleTop = true
                     }
+                },
+
+                onOpenPlugins = {
+                    navController.navigate(Routes.Plugins) {
+                        launchSingleTop = true
+                    }
                 }
             )
         }
@@ -309,6 +316,19 @@ fun NairaNavScaffold(
         composable(Routes.Schedule) {
 
             ScheduleScreen(
+                onBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        // -------------------------------------------------
+        // PLUGINS
+        // -------------------------------------------------
+
+        composable(Routes.Plugins) {
+
+            PluginsScreen(
                 onBack = {
                     navController.popBackStack()
                 }
