@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
@@ -76,6 +77,7 @@ enum class DrawerAction(val title: String, val icon: ImageVector) {
     PLUGINS("Plugins", Icons.Outlined.Extension),
     EXTENSIONS("Extensions", Icons.Outlined.FolderOpen),
     LIBRARY("Library", Icons.AutoMirrored.Outlined.LibraryBooks),
+    MEMORIES("Memories", Icons.Outlined.Psychology),
     SCHEDULE("Schedule", Icons.Outlined.Schedule),
 
     USAGE_LIMIT("Usage limit", Icons.Outlined.DataUsage),
@@ -93,6 +95,7 @@ private val DrawerSections = listOf(
             DrawerAction.PLUGINS,
             DrawerAction.EXTENSIONS,
             DrawerAction.LIBRARY,
+            DrawerAction.MEMORIES,
             DrawerAction.SCHEDULE
         )
     ),

@@ -25,6 +25,7 @@ import com.naira.assistant.presentation.auth.pages.ResetPasswordScreen
 import com.naira.assistant.presentation.extensions.DiscoverExtensionsScreen
 import com.naira.assistant.presentation.extensions.ExtensionsScreen
 import com.naira.assistant.presentation.main.MainScreen
+import com.naira.assistant.presentation.memories.MemoriesScreen
 import com.naira.assistant.presentation.plugins.PluginsScreen
 import com.naira.assistant.presentation.schedule.ScheduleScreen
 import com.naira.assistant.presentation.settings.screen.SettingsScreen
@@ -298,6 +299,25 @@ fun NairaNavScaffold(
                     navController.navigate(Routes.Extensions) {
                         launchSingleTop = true
                     }
+                },
+
+                onOpenMemories = {
+                    navController.navigate(Routes.Memories) {
+                        launchSingleTop = true
+                    }
+                }
+            )
+        }
+
+        // -------------------------------------------------
+        // MEMORIES
+        // -------------------------------------------------
+
+        composable(Routes.Memories) {
+
+            MemoriesScreen(
+                onBack = {
+                    navController.popBackStack()
                 }
             )
         }

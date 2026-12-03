@@ -56,8 +56,8 @@ import com.naira.assistant.presentation.main.component.ReminderInboxDialog
 import com.naira.assistant.presentation.main.component.VideoPlayerDialog
 import com.naira.assistant.presentation.main.pages.ChatPage
 import com.naira.assistant.presentation.main.pages.HomePage
-import com.naira.assistant.presentation.main.pages.MemoriesPage
 import com.naira.assistant.presentation.main.pages.ProfilePage
+import com.naira.assistant.presentation.main.pages.RecentPage
 import com.naira.assistant.presentation.main.pages.WeatherSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -69,7 +69,7 @@ import kotlinx.coroutines.delay
 private object Tab {
     const val HOME = 0
     const val CHAT = 1
-    const val MEMORIES = 3
+    const val RECENT = 3
     const val PROFILE = 4
 }
 
@@ -82,6 +82,7 @@ fun MainScreen(
     onOpenSchedule: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
     onOpenExtensions: () -> Unit = {},
+    onOpenMemories: () -> Unit = {},
     onDrawerAction: (DrawerAction) -> Unit = {},
 ) {
     val appContext = context.applicationContext
@@ -230,6 +231,7 @@ fun MainScreen(
                         DrawerAction.SCHEDULE -> onOpenSchedule()
                         DrawerAction.PLUGINS -> onOpenPlugins()
                         DrawerAction.EXTENSIONS -> onOpenExtensions()
+                        DrawerAction.MEMORIES -> onOpenMemories()
                         else -> onDrawerAction(action)
                     }
                 },
@@ -273,7 +275,12 @@ fun MainScreen(
                             onClearChat = viewModel::newChat,
                             onStop = viewModel::cancelCurrent,
                         )
-                        Tab.MEMORIES -> MemoriesPage()
+                        Tab.RECENT -> RecentPage(
+                            onOpenSession = { id ->
+                                viewModel.openSession(id)
+                                selectedTab = Tab.CHAT
+                            },
+                        )
                         Tab.PROFILE -> ProfilePage()
                         // HOME, plus defensively any unexpected index (2 = mic slot).
                         else -> HomePage(

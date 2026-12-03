@@ -12,6 +12,7 @@ object Routes {
     const val Plugins = "plugins"
     const val Extensions = "extensions"
     const val DiscoverExtensions = "extensions/discover"
+    const val Memories = "memories"
 
     fun settingsIntegration(integration: String): String =
         "settings/integration/$integration"

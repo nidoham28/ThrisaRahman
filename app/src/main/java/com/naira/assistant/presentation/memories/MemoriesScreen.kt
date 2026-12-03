@@ -1,4 +1,4 @@
-package com.naira.assistant.presentation.main.pages
+package com.naira.assistant.presentation.memories
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -21,6 +24,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Layers
@@ -66,6 +70,7 @@ import com.naira.assistant.core.theme.CardStroke
 import com.naira.assistant.core.theme.Danger
 import com.naira.assistant.core.theme.ErrorSoft
 import com.naira.assistant.core.theme.Lilac
+import com.naira.assistant.core.theme.Night
 import com.naira.assistant.core.theme.TextHigh
 import com.naira.assistant.core.theme.TextSoft
 import kotlinx.coroutines.CancellationException
@@ -80,14 +85,17 @@ private val TagSurface = Color(0xFF15202F)
 private val MinTouchTarget = 48.dp
 
 /**
+ * Full-screen Memories destination, reached from the navigation drawer.
+ *
  * [assistantName] is used in the empty state and delete-confirmation copy.
  * Defaults to "NAIRA" to match the app's wordmark; override if you later
  * centralise the assistant name in a single config source.
  */
 @Composable
-fun MemoriesPage(
+fun MemoriesScreen(
     modifier: Modifier = Modifier,
     assistantName: String = "NAIRA",
+    onBack: () -> Unit = {},
 ) {
     val repository = remember { FirebaseMemoryRepository.getInstance() }
     val scope = rememberCoroutineScope()
@@ -135,6 +143,11 @@ fun MemoriesPage(
     Column(
         modifier
             .fillMaxSize()
+            .background(Night)
+            // This is a standalone route (no Scaffold), so it owns its own
+            // window insets — same pattern as ScheduleScreen.
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
         SearchField(
@@ -195,6 +208,57 @@ fun MemoriesPage(
 
 /** Marker exception so [DeleteConfirmationDialog] can distinguish user error from cancellation. */
 private class DeleteFailedException : Exception()
+
+// ──────────────────────────────────────────────────────────────────────────
+// Top bar
+// ──────────────────────────────────────────────────────────────────────────
+
+/**
+ * Screen header with a back affordance.
+ *
+ * `IconButton` (not a bare `Box`) so the touch target is the 48dp platform
+ * minimum and TalkBack announces it as a button.
+ */
+@Composable
+private fun MemoriesTopBar(
+    onBack: () -> Unit,
+    title: String,
+    subtitle: String?,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                contentDescription = "Back",
+                tint = TextHigh,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = TextHigh,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    color = TextSoft,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
 
 // ──────────────────────────────────────────────────────────────────────────
 // Search field

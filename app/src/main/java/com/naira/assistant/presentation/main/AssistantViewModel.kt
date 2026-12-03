@@ -9,6 +9,11 @@ import com.naira.assistant.ai.DelegationProgress
 import com.naira.assistant.ai.AssistantApiService
 import com.naira.assistant.ai.toReasoningLevel
 import com.naira.assistant.core.prompt.Instructions
+import com.naira.assistant.core.database.chat.ChatAuthor
+import com.naira.assistant.core.database.chat.ChatMessage
+import com.naira.assistant.core.database.chat.SqliteChatDatabase
+import com.naira.assistant.core.database.memory.MemoryItem
+import com.naira.assistant.core.sync.FirebaseMemoryRepository
 import com.naira.assistant.core.prompt.character.util.Character
 import com.naira.assistant.core.prompt.character.util.CharacterGender
 import com.naira.assistant.core.prompt.user.User
@@ -25,6 +30,7 @@ import com.naira.assistant.domain.settings.AccountSettingsStorage
 import com.naira.assistant.domain.settings.AssistantLanguage
 import com.naira.assistant.domain.settings.AssistantSettingsStorage
 import com.naira.assistant.domain.settings.Gender
+import com.naira.assistant.domain.settings.UserSettingsStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -59,6 +65,7 @@ import com.naira.assistant.core.sound.VoiceSessionFactory
 import com.naira.assistant.core.sound.VideoPlaybackController
 import com.naira.assistant.core.sound.live.GeminiLiveFunctionDeclaration
 import com.naira.assistant.domain.FunctionCall
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 /** One bubble in the chat UI. Kept separate from the AI module's message model. */
@@ -250,6 +257,9 @@ class AssistantViewModel(
 
     private val appContext = context.applicationContext
     private val assistantApi = AssistantApiService(appContext)
+    private val chatHistory = SqliteChatDatabase.getInstance(appContext)
+    private val memoryRepository = FirebaseMemoryRepository.getInstance()
+    private val userSettingsStorage = UserSettingsStorage()
     private val apiKeyStorage = ApiKeyStorage(appContext)
     private val sensitiveContentSettingsStorage = SensitiveContentSettingsStorage(appContext)
     private val authService = FirebaseAuthService()
@@ -294,6 +304,14 @@ class AssistantViewModel(
     private var currentJob: Job? = null
     private var nextId = 0L
     private var chatGeneration = 0L
+
+    /**
+     * Identifier grouping persisted messages into one conversation.
+     *
+     * Rotated by [newChat] so the previous conversation stays intact in Recent
+     * instead of being appended to.
+     */
+    private var sessionId: String = newSessionId()
     private var activeApiKey: String? = null
     private var activeProvider = AssistantProvider.GEMINI
     private var activeModelId = AssistantProvider.GEMINI.info.fallbackModelId
@@ -325,7 +343,28 @@ class AssistantViewModel(
             language = activeLanguage.label,
             relationship = "${configuredRelationship.title}: ${configuredRelationship.description}",
             moodLabels = assistantMoods,
+            memories = loadMemoriesForPrompt(),
         ).build()
+    }
+
+    /**
+     * Saved memories inlined into the system prompt.
+     *
+     * Returns an empty list when the user has turned memory storage off, and on any read
+     * failure: a prompt without memories is a smaller problem than a prompt that never
+     * builds. The tool path (`list_memories`) still resolves everything beyond the
+     * prompt's inline cap.
+     */
+    private suspend fun loadMemoriesForPrompt(): List<MemoryItem> {
+        if (!userSettingsStorage.getStoredMemories()) return emptyList()
+        return try {
+            memoryRepository.getAll(limit = INLINE_MEMORY_LIMIT)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Exception) {
+            Log.w(TAG, "Couldn't load memories for the system prompt", t)
+            emptyList()
+        }
     }
 
     /** Reload the cloud-backed assistant language when returning from settings. */
@@ -562,6 +601,8 @@ class AssistantViewModel(
         _currentSessionMood.value = null
         _messages.value = emptyList()
         _busyStatus.value = null
+        // Start a new conversation bucket so this one is preserved in Recent.
+        sessionId = newSessionId()
     }
 
     /** Releases API resources if the process-scoped owner explicitly disposes this ViewModel. */
@@ -652,12 +693,85 @@ class AssistantViewModel(
                 if (requestGeneration == chatGeneration) showError(assistantId, streaming, t, provider)
             } finally {
                 if (requestGeneration == chatGeneration) {
+                    persistTurn(userId, assistantId)
                     _busyStatus.value = null
                     currentJob = null
                 }
             }
         }
     }
+
+    /**
+     * Stores the finished turn in the Recent history.
+     *
+     * Reads the bubbles back out of [_messages] rather than the local variables
+     * so the persisted text is exactly what the user sees — including the
+     * friendly error text and the "(cancelled)" marker. A turn with no text at
+     * all is skipped by the repository.
+     */
+    private suspend fun persistTurn(userId: Long, assistantId: Long) {
+        val turn = _messages.value.filter { it.id == userId || it.id == assistantId }
+        if (turn.isEmpty()) return
+        val messages = turn.mapNotNull { bubble ->
+            val text = bubble.text.trim()
+            if (text.isEmpty()) return@mapNotNull null
+            ChatMessage(
+                sessionId = sessionId,
+                author = if (bubble.isUser) ChatAuthor.USER else ChatAuthor.ASSISTANT,
+                text = text,
+            )
+        }
+        if (messages.isEmpty()) return
+        try {
+            chatHistory.append(sessionId, messages)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Exception) {
+            // History is a convenience, never a reason to fail the chat turn.
+            Log.w(TAG, "Couldn't persist chat history", t)
+        }
+    }
+
+    /**
+     * Restores a saved conversation into the live chat UI.
+     *
+     * Only text bubbles are restored: attachment grants do not survive, and
+     * replaying tool calls would repeat their side effects. Continues the same
+     * session id so follow-up turns append to the restored conversation.
+     */
+    fun openSession(id: String) {
+        if (id.isBlank() || id == sessionId && _messages.value.isNotEmpty()) return
+        chatGeneration++
+        currentJob?.cancel()
+        _busyStatus.value = null
+        viewModelScope.launch {
+            val stored = try {
+                chatHistory.getSession(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Exception) {
+                Log.w(TAG, "Couldn't open chat history", t)
+                return@launch
+            }
+            if (stored.isEmpty()) return@launch
+            // The user may have started typing in the meantime; don't clobber it.
+            if (_busyStatus.value != null) return@launch
+            sessionId = id
+            modelHistory.clear()
+            sessionMoods.clear()
+            _currentSessionMood.value = null
+            _messages.value = stored.map { message ->
+                UiMessage(
+                    id = nextMessageId(),
+                    text = message.text,
+                    isUser = message.author == ChatAuthor.USER,
+                    isAssistantReply = message.author == ChatAuthor.ASSISTANT,
+                )
+            }
+        }
+    }
+
+    private fun newSessionId(): String = UUID.randomUUID().toString()
 
     private suspend fun collectAgentRun(context: AgentRunContext) {
         var finishedMessage: AgentMessage? = null
@@ -876,4 +990,17 @@ class AssistantViewModel(
 
     private fun friendlyMessage(t: Throwable, provider: AssistantProvider): String =
         assistantErrorText(t, provider)
+
+    private companion object {
+        const val TAG = "AssistantViewModel"
+
+        /**
+         * Upper bound on memories inlined into one system prompt.
+         *
+         * The prompt is rebuilt for every turn (and every agent step), so this bounds the
+         * cost paid per request on a device that has saved a large number of memories.
+         * `list_memories` still reaches everything past the cap.
+         */
+        const val INLINE_MEMORY_LIMIT = 100
+    }
 }

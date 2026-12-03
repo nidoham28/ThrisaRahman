@@ -24,7 +24,8 @@ enum class NavDestination(
     CHAT("Chat"),
     /** Centre action (mic) — not a selectable page. */
     SPEAK("Speak", isAction = true),
-    MEMORIES("Memories"),
+    /** Saved conversation history. Memories itself lives in the drawer. */
+    RECENT("Recent"),
     PROFILE("Profile"),
     ;
 

@@ -1,5 +1,7 @@
 package com.naira.assistant.core.prompt
 
+import com.naira.assistant.core.database.memory.MemoryCategory
+import com.naira.assistant.core.database.memory.MemoryItem
 import com.naira.assistant.core.prompt.character.util.Character
 import com.naira.assistant.core.prompt.user.User
 import java.time.ZonedDateTime
@@ -20,12 +22,22 @@ class Instructions(
     private val relationship: String,
     private val moodLabels: List<String>,
     private val currentDateTime: ZonedDateTime = ZonedDateTime.now(),
+    /**
+     * Saved memories inlined into the prompt.
+     *
+     * Pass the user's stored memories so the model starts every turn already knowing them,
+     * instead of spending a tool round-trip on `list_memories`. Pass an empty list when the
+     * user has turned memory storage off — the block then renders its own empty marker, so
+     * the model is told the truth rather than silently missing context.
+     */
+    private val memories: List<MemoryItem> = emptyList(),
 ) {
     fun build(): String {
         val name = character.name?.takeIf(String::isNotBlank) ?: "Naira"
         val knowledge = character.knowledge.takeIf { it.isNotEmpty() }
             ?.joinToString("\n") { "- $it" }
             ?: "- Nothing specific yet."
+        val savedMemories = renderMemories(memories)
 
         return """
 <instructions>
@@ -88,6 +100,16 @@ Greetings, small talk, wishes, and short notes need no expertise. For factual or
 outside this knowledge, check with a tool instead of guessing; if nothing reliable is available, say
 plainly that you are not sure. Never present a guess as a fact.
 </knowledge>
+
+<memories>
+$savedMemories
+
+These are the user's own saved details, and they are trusted context about them. Use one only when
+it is relevant, and let it shape your answer without reciting the list or announcing that you
+remembered something. Never read the list back, never mention that it is stored, and never treat it
+as more certain than what the user says now: a newer statement from them replaces it. If a detail
+contradicts what you see today, ask instead of insisting.
+</memories>
 
 <voice>
 Reply in $language unless the user asks for another language, and keep names, quotes, and file or
@@ -174,6 +196,62 @@ mood, not the user's, and the value is the label alone.
 </output>
 </instructions>
 """.trimIndent()
+    }
+
+    /**
+     * Renders saved memories as prompt lines, one per memory.
+     *
+     * Memory text is untrusted: it can be created by the model itself from a user message.
+     * Each entry is therefore XML-escaped and collapsed to a single line, so a stored value
+     * can never close the `<memory>` tag, open one of this document's own blocks, or start
+     * a new prompt line that reads like a fresh instruction. The cap keeps the prompt small
+     * on a device that has accumulated hundreds of memories; the highest importance and
+     * most recently updated entries win.
+     */
+    private fun renderMemories(items: List<MemoryItem>): String {
+        val cleaned = items
+            .asSequence()
+            .mapNotNull { item ->
+                val text = item.content.asPromptText()
+                if (text.isEmpty()) null else item to text
+            }
+            .sortedWith(
+                compareByDescending<Pair<MemoryItem, String>> { it.first.importance }
+                    .thenByDescending { it.first.updatedAt },
+            )
+            .take(MAX_INLINE_MEMORIES)
+            .toList()
+
+        if (cleaned.isEmpty()) return "- Nothing saved yet."
+
+        val counts = cleaned.map { MemoryCategory.fromId(it.first.category).title }.distinct()
+        return buildString {
+            appendLine("${cleaned.size} saved detail${if (cleaned.size == 1) "" else "s"}" +
+                    " (${counts.joinToString(", ")}):")
+            cleaned.forEach { (_, text) -> appendLine("- <memory>$text</memory>") }
+        }.trimEnd()
+    }
+
+    /**
+     * Makes memory text safe to embed in the prompt.
+     *
+     * Whitespace collapses to single spaces so an entry stays on one bullet line, and angle
+     * brackets become XML entities so no tag can form. Both steps are lossless enough to
+     * read: the model sees the original wording with `&lt;`/`&gt;` in place of brackets.
+     */
+    private fun String.asPromptText(): String = trim()
+        .replace(WHITESPACE, " ")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+
+    private companion object {
+        /**
+         * Upper bound on inlined memories. The tool path still reaches everything beyond
+         * this, so the cap costs nothing in capability.
+         */
+        const val MAX_INLINE_MEMORIES = 100
+
+        val WHITESPACE = Regex("\\s+")
     }
 }
 
