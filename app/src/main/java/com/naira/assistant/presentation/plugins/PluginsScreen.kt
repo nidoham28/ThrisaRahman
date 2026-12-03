@@ -17,9 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Apps
@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Mail
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.MusicNote
@@ -64,8 +65,6 @@ import com.naira.assistant.core.theme.CardStroke
 import com.naira.assistant.core.theme.Night
 import com.naira.assistant.core.theme.TextHigh
 import com.naira.assistant.core.theme.TextSoft
-import com.naira.assistant.core.theme.WarningAccent
-import com.naira.assistant.core.tools.ToolDefinition
 import com.naira.assistant.core.tools.ToolRegistry
 
 private val Surface = Color(0xFF0D1622)
@@ -75,6 +74,12 @@ private class PluginCategory(
     val title: String,
     val icon: ImageVector,
     val toolNames: Set<String>,
+)
+
+private data class MarketPlugin(
+    val title: String,
+    val description: String,
+    val icon: ImageVector,
 )
 
 private val Categories = listOf(
@@ -138,35 +143,64 @@ private val Categories = listOf(
     )),
 )
 
+private val MarketPlugins = listOf(
+    MarketPlugin(
+        "Spotify",
+        "Control playlists, playback and your music library.",
+        Icons.Outlined.MusicNote,
+    ),
+    MarketPlugin(
+        "Google Drive",
+        "Find and organize files in cloud storage.",
+        Icons.Outlined.FolderOpen,
+    ),
+    MarketPlugin(
+        "Slack",
+        "Search conversations and send team messages.",
+        Icons.Outlined.Mail,
+    ),
+    MarketPlugin(
+        "Smart Home",
+        "Connect and control compatible home devices.",
+        Icons.Outlined.Sensors,
+    ),
+    MarketPlugin(
+        "GitHub",
+        "Browse repositories, issues and pull requests.",
+        Icons.Outlined.Terminal,
+    ),
+)
+
 @Composable
 fun PluginsScreen(
     modifier: Modifier = Modifier,
-    assistantName: String = "Naira",
-    onBack: () -> Unit = {},
 ) {
     val definitions = remember { ToolRegistry.definitions }
-    val permissionRequired = remember { ToolRegistry.settingsPermissionRequiredNames }
 
-    val groups = remember(definitions) {
-        Categories.mapNotNull { category ->
-            val tools = definitions.filter { it.name in category.toolNames }
-            if (tools.isEmpty()) null else category to tools
+    val installedPlugins = remember(definitions) {
+        Categories.filter { category ->
+            definitions.any { it.name in category.toolNames }
         }
     }
 
     var query by rememberSaveable { mutableStateOf("") }
     val trimmedQuery = query.trim()
-    val visibleGroups = remember(groups, trimmedQuery) {
+    val visibleInstalledPlugins = remember(installedPlugins, trimmedQuery) {
         if (trimmedQuery.isEmpty()) {
-            groups
+            installedPlugins
         } else {
-            groups.mapNotNull { (category, tools) ->
-                val matches = tools.filter { tool ->
-                    tool.name.contains(trimmedQuery, ignoreCase = true) ||
-                        tool.purpose().contains(trimmedQuery, ignoreCase = true) ||
-                        category.title.contains(trimmedQuery, ignoreCase = true)
-                }
-                if (matches.isEmpty()) null else category to matches
+            installedPlugins.filter { plugin ->
+                plugin.title.contains(trimmedQuery, ignoreCase = true)
+            }
+        }
+    }
+    val visibleMarketPlugins = remember(trimmedQuery) {
+        if (trimmedQuery.isEmpty()) {
+            MarketPlugins
+        } else {
+            MarketPlugins.filter { plugin ->
+                plugin.title.contains(trimmedQuery, ignoreCase = true) ||
+                    plugin.description.contains(trimmedQuery, ignoreCase = true)
             }
         }
     }
@@ -178,12 +212,10 @@ fun PluginsScreen(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        TopBar(onBack = onBack)
-        SummaryCard(groupCount = groups.size, toolCount = definitions.size)
         SearchField(query = query, onQueryChange = { query = it })
 
-        if (visibleGroups.isEmpty()) {
-            EmptyState(assistantName = assistantName)
+        if (visibleInstalledPlugins.isEmpty() && visibleMarketPlugins.isEmpty()) {
+            EmptyState()
         } else {
             LazyColumn(
                 modifier = Modifier
@@ -192,90 +224,45 @@ fun PluginsScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
             ) {
-                visibleGroups.forEach { (category, tools) ->
-                    item(key = "header:${category.id}") {
-                        CategoryHeader(category = category, toolCount = tools.size)
+                item(key = "installed-header") {
+                    SectionHeader(title = "Installed", count = visibleInstalledPlugins.size)
+                }
+                if (visibleInstalledPlugins.isEmpty()) {
+                    item(key = "installed-empty") {
+                        SectionEmptyMessage("No installed plugins match your search.")
                     }
-                    items(count = tools.size, key = { index -> tools[index].name }) { index ->
-                        val tool = tools[index]
-                        ToolRow(
-                            tool = tool,
-                            requiresPermission = tool.name in permissionRequired,
-                        )
+                } else {
+                    item(key = "installed-plugins") {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(horizontal = 2.dp),
+                        ) {
+                            items(
+                                count = visibleInstalledPlugins.size,
+                                key = { index -> visibleInstalledPlugins[index].id },
+                            ) { index ->
+                                InstalledPluginCard(visibleInstalledPlugins[index])
+                            }
+                        }
+                    }
+                }
+                item(key = "market-header") {
+                    SectionHeader(title = "Markets", count = visibleMarketPlugins.size)
+                }
+                if (visibleMarketPlugins.isEmpty()) {
+                    item(key = "market-empty") {
+                        SectionEmptyMessage("No market plugins match your search.")
+                    }
+                } else {
+                    items(
+                        count = visibleMarketPlugins.size,
+                        key = { index -> "market:${visibleMarketPlugins[index].title}" },
+                    ) { index ->
+                        MarketPluginRow(visibleMarketPlugins[index])
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun TopBar(onBack: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                contentDescription = "Back",
-                tint = TextHigh,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        Spacer(Modifier.width(4.dp))
-        Text(
-            text = "Plugins",
-            color = TextHigh,
-            fontSize = 23.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-}
-
-@Composable
-private fun SummaryCard(groupCount: Int, toolCount: Int) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Surface)
-            .border(1.dp, CardStroke.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Aqua.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Extension,
-                    contentDescription = null,
-                    tint = Aqua,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = "$toolCount capabilities in $groupCount groups",
-                color = TextHigh,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = "These are the built-in capabilities the assistant can call. " +
-                "Ask it in plain language - it picks the right one on its own.",
-            color = TextSoft,
-            fontSize = 13.sp,
-        )
     }
 }
 
@@ -287,7 +274,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp),
-        placeholder = { Text("Search capabilities", color = TextSoft, fontSize = 14.sp) },
+        placeholder = { Text("Search plugins", color = TextSoft, fontSize = 14.sp) },
         leadingIcon = {
             Icon(
                 imageVector = Icons.Outlined.Search,
@@ -324,89 +311,125 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
 }
 
 @Composable
-private fun CategoryHeader(category: PluginCategory, toolCount: Int) {
+private fun SectionHeader(title: String, count: Int) {
     Row(
         Modifier
             .fillMaxWidth()
             .padding(start = 4.dp, top = 14.dp, end = 4.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = category.icon,
-            contentDescription = null,
-            tint = Aqua.copy(alpha = 0.85f),
-            modifier = Modifier.size(16.dp),
-        )
-        Spacer(Modifier.width(8.dp))
         Text(
-            text = category.title,
-            color = TextSoft,
-            fontSize = 11.sp,
-            letterSpacing = 1.2.sp,
+            text = title,
+            color = TextHigh,
+            fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = toolCount.toString(),
-            color = TextSoft.copy(alpha = 0.75f),
-            fontSize = 11.sp,
+            text = count.toString(),
+            color = TextSoft,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
         )
     }
 }
 
 @Composable
-private fun ToolRow(tool: ToolDefinition, requiresPermission: Boolean) {
+private fun InstalledPluginCard(
+    category: PluginCategory,
+) {
     Column(
+        Modifier
+            .width(142.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Surface)
+            .border(1.dp, CardStroke.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+            .padding(12.dp),
+    ) {
+        Icon(
+            imageVector = category.icon,
+            contentDescription = null,
+            tint = Aqua,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = category.title,
+            color = TextHigh,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun MarketPluginRow(plugin: MarketPlugin) {
+    Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(Surface)
             .border(1.dp, CardStroke.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = tool.displayTitle(),
-            color = TextHigh,
-            fontSize = 14.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val purpose = tool.purpose()
-        if (purpose.isNotEmpty()) {
+        Box(
+            Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(Aqua.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = plugin.icon,
+                contentDescription = null,
+                tint = Aqua,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = plugin.title,
+                color = TextHigh,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
             Spacer(Modifier.height(3.dp))
             Text(
-                text = purpose,
+                text = plugin.description,
                 color = TextSoft,
-                fontSize = 12.5.sp,
-                maxLines = 3,
+                fontSize = 12.sp,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (requiresPermission) {
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(WarningAccent),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "Asks before changing anything",
-                    color = WarningAccent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "Not installed",
+            color = TextSoft,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 
 @Composable
-private fun EmptyState(assistantName: String) {
+private fun SectionEmptyMessage(message: String) {
+    Text(
+        text = message,
+        color = TextSoft,
+        fontSize = 13.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun EmptyState() {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
@@ -417,42 +440,17 @@ private fun EmptyState(assistantName: String) {
             )
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "No matching capabilities",
+                text = "No matching plugins",
                 color = TextHigh,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Try another word, or just ask $assistantName.",
+                text = "Try another plugin name.",
                 color = TextSoft,
                 fontSize = 13.sp,
             )
         }
     }
 }
-
-private fun ToolDefinition.displayTitle(): String =
-    name.split('_')
-        .filter { it.isNotBlank() }
-        .joinToString(" ") { word ->
-            word.replaceFirstChar { char -> char.uppercaseChar() }
-        }
-
-private fun ToolDefinition.purpose(): String {
-    val purposeLine = description.lineSequence()
-        .firstOrNull { it.contains(PurposeMarker) }
-        ?.substringAfter(PurposeMarker)
-        ?.trim()
-    val raw = purposeLine ?: description
-    return raw
-        .lineSequence()
-        .map { it.trim() }
-        .firstOrNull { it.isNotEmpty() && !it.startsWith("-") }
-        ?.replace(InlineMarkup, "")
-        ?.trim()
-        .orEmpty()
-}
-
-private const val PurposeMarker = "**Purpose:**"
-private val InlineMarkup = Regex("""[*_`]""")

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
@@ -73,6 +74,7 @@ object AppBrand {
 enum class DrawerAction(val title: String, val icon: ImageVector) {
     CUSTOMIZE("Customize", Icons.Outlined.Tune),
     PLUGINS("Plugins", Icons.Outlined.Extension),
+    EXTENSIONS("Extensions", Icons.Outlined.FolderOpen),
     LIBRARY("Library", Icons.AutoMirrored.Outlined.LibraryBooks),
     SCHEDULE("Schedule", Icons.Outlined.Schedule),
 
@@ -89,6 +91,7 @@ private val DrawerSections = listOf(
         listOf(
             DrawerAction.CUSTOMIZE,
             DrawerAction.PLUGINS,
+            DrawerAction.EXTENSIONS,
             DrawerAction.LIBRARY,
             DrawerAction.SCHEDULE
         )

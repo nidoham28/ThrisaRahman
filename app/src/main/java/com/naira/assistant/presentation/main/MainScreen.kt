@@ -81,6 +81,7 @@ fun MainScreen(
     onOpenSettings: () -> Unit = {},
     onOpenSchedule: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
+    onOpenExtensions: () -> Unit = {},
     onDrawerAction: (DrawerAction) -> Unit = {},
 ) {
     val appContext = context.applicationContext
@@ -228,6 +229,7 @@ fun MainScreen(
                         DrawerAction.SETTINGS -> onOpenSettings()
                         DrawerAction.SCHEDULE -> onOpenSchedule()
                         DrawerAction.PLUGINS -> onOpenPlugins()
+                        DrawerAction.EXTENSIONS -> onOpenExtensions()
                         else -> onDrawerAction(action)
                     }
                 },
