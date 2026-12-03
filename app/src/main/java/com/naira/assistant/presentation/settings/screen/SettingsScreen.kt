@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.outlined.Bluetooth
-import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -565,8 +564,6 @@ fun SettingsScreen(
         permissionActions = permissionActions,
         onSaveActiveProvider = ::chooseActiveProvider,
         onEditKey = { editingProviderName = it.name },
-        onEditCricketApiKey = { editingCricketApiKey = true },
-        onEditWeatherApiKey = { editingWeatherApiKey = true },
         onEditCustomTtsApiKey = { editingCustomTtsApiKey = true },
         onDataManagementAction = { dataManagementAction = it },
         onEditField = { editingFieldName = it.name },

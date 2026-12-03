@@ -21,6 +21,7 @@ import com.naira.assistant.core.theme.Aqua
 import com.naira.assistant.presentation.settings.component.Success
 import com.naira.assistant.presentation.settings.component.TrailingBadge
 import com.naira.assistant.presentation.settings.component.TrailingChevron
+import com.naira.assistant.presentation.settings.component.TrailingSwitch
 import com.naira.assistant.presentation.settings.model.SettingsNode
 import com.naira.assistant.presentation.settings.page.CategoryNameUi
 import com.naira.assistant.presentation.settings.page.SettingsPageContext
@@ -32,6 +33,22 @@ internal object PermissionsSettingsPage : CategoryNameUi() {
             icon = Icons.Outlined.Lock,
             accent = Aqua,
             children = listOf(
+                SettingsNode.Item(
+                    id = "wakeup-word-service",
+                    title = "Wakeup Word Service",
+                    subtitle = "Enable voice activation with the wakeup word",
+                    icon = Icons.Outlined.Mic,
+                    onClick = {
+                        context.onToggleWakeWordService(!context.state.wakeWordServiceEnabled)
+                    },
+                    trailing = {
+                        TrailingSwitch(
+                            label = "Wakeup word service",
+                            checked = context.state.wakeWordServiceEnabled,
+                            onCheckedChange = context.onToggleWakeWordService,
+                        )
+                    },
+                ),
                 SettingsNode.Category(
                     id = "app-permissions",
                     title = "App permissions",

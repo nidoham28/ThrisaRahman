@@ -18,8 +18,6 @@ internal data class SettingsPageContext(
     val permissionActions: PermissionActions,
     val onSaveActiveProvider: (AssistantProvider) -> Unit,
     val onEditKey: (AssistantProvider) -> Unit,
-    val onEditCricketApiKey: () -> Unit,
-    val onEditWeatherApiKey: () -> Unit,
     val onEditCustomTtsApiKey: () -> Unit,
     val onDataManagementAction: (String) -> Unit,
     val onEditField: (EditField) -> Unit,

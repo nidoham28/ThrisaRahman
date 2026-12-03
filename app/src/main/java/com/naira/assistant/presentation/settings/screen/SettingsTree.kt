@@ -9,12 +9,9 @@ import com.naira.assistant.presentation.settings.model.rootCategoryOrder
 import com.naira.assistant.presentation.settings.page.CategoryNameUi
 import com.naira.assistant.presentation.settings.page.SettingsPageContext
 import com.naira.assistant.presentation.settings.page.category.AboutSettingsPage
-import com.naira.assistant.presentation.settings.page.category.AdvancedSettingsPage
 import com.naira.assistant.presentation.settings.page.category.AiProvidersSettingsPage
-import com.naira.assistant.presentation.settings.page.category.ApiIntegrationsSettingsPage
 import com.naira.assistant.presentation.settings.page.category.AssistantSettingsPage
 import com.naira.assistant.presentation.settings.page.category.DataManagementSettingsPage
-import com.naira.assistant.presentation.settings.page.category.ExtensionsSettingsPage
 import com.naira.assistant.presentation.settings.page.category.EmailSettingsPage
 import com.naira.assistant.presentation.settings.page.category.PermissionsSettingsPage
 import com.naira.assistant.presentation.settings.page.category.PreferencesSettingsPage
@@ -27,13 +24,10 @@ private val settingsCategoryPages: List<CategoryNameUi> = listOf(
     ProfileSettingsPage,
     AssistantSettingsPage,
     SpeechVoiceSettingsPage,
-    ExtensionsSettingsPage,
     AiProvidersSettingsPage,
-    ApiIntegrationsSettingsPage,
     DataManagementSettingsPage,
     EmailSettingsPage,
     WhatsAppSettingsPage,
-    AdvancedSettingsPage,
     PermissionsSettingsPage,
     AboutSettingsPage,
 )

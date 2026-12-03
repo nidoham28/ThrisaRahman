@@ -123,10 +123,10 @@ internal data class SettingsSection(
 )
 
 internal val rootSettingsSections = listOf(
-    SettingsSection("General Settings", listOf("preferences", "profile", "assistant", "extensions")),
-    SettingsSection("Provider & Services", listOf("providers", "integrations", "voice")),
+    SettingsSection("General Settings", listOf("preferences", "profile", "assistant")),
+    SettingsSection("Provider & Services", listOf("providers", "voice")),
     SettingsSection("Messaging Services", listOf("messaging-email", "messaging-whatsapp")),
-    SettingsSection("Additional Settings", listOf("advanced-settings", "privacy", "data", "about")),
+    SettingsSection("Additional Settings", listOf("privacy", "data", "about")),
 )
 
 internal val rootCategoryOrder = rootSettingsSections.flatMap { it.categoryIds }
