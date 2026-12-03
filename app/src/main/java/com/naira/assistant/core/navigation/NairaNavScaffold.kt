@@ -22,6 +22,7 @@ import com.naira.assistant.domain.LoginStateStorage
 import com.naira.assistant.presentation.auth.pages.LoginScreen
 import com.naira.assistant.presentation.auth.pages.RegisterScreen
 import com.naira.assistant.presentation.auth.pages.ResetPasswordScreen
+import com.naira.assistant.presentation.extensions.DiscoverExtensionsScreen
 import com.naira.assistant.presentation.extensions.ExtensionsScreen
 import com.naira.assistant.presentation.main.MainScreen
 import com.naira.assistant.presentation.plugins.PluginsScreen
@@ -350,14 +351,7 @@ fun NairaNavScaffold(
         // -------------------------------------------------
 
         composable(Routes.Plugins) {
-
-            PluginsScreen(
-                onConfigurePlugin = { integration ->
-                    navController.navigate(Routes.settingsIntegration(integration)) {
-                        launchSingleTop = true
-                    }
-                },
-            )
+            PluginsScreen()
         }
 
         // -------------------------------------------------
@@ -368,7 +362,20 @@ fun NairaNavScaffold(
             ExtensionsScreen(
                 onBack = {
                     navController.popBackStack()
-                }
+                },
+                onDiscover = {
+                    navController.navigate(Routes.DiscoverExtensions) {
+                        launchSingleTop = true
+                    }
+                },
+            )
+        }
+
+        composable(Routes.DiscoverExtensions) {
+            DiscoverExtensionsScreen(
+                onBack = {
+                    navController.popBackStack()
+                },
             )
         }
     }

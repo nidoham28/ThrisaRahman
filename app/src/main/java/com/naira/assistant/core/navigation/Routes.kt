@@ -11,6 +11,7 @@ object Routes {
     const val Schedule = "schedule"
     const val Plugins = "plugins"
     const val Extensions = "extensions"
+    const val DiscoverExtensions = "extensions/discover"
 
     fun settingsIntegration(integration: String): String =
         "settings/integration/$integration"

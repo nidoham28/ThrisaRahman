@@ -345,8 +345,13 @@ fun SettingsScreen(
                             state.saveApiKey(provider, remoteKeys[provider].orEmpty())
                         }
                         val serviceKeys = apiKeySync.fetchServiceKeys()
-                        serviceKeys["cricapi"]?.let(state::saveCricketApiKey)
-                        serviceKeys["weatherapi"]?.let(state::saveWeatherApiKey)
+                        val signedInUserId = userId
+                        if (!storage.isServicePluginUninstalled("cricket", signedInUserId)) {
+                            serviceKeys["cricapi"]?.let(state::saveCricketApiKey)
+                        }
+                        if (!storage.isServicePluginUninstalled("weather", signedInUserId)) {
+                            serviceKeys["weatherapi"]?.let(state::saveWeatherApiKey)
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

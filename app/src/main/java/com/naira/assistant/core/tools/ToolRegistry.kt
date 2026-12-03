@@ -80,6 +80,16 @@ import com.naira.assistant.core.tools.definition.controlAudioPlaybackTool
 object ToolRegistry {
     @Volatile
     private var activeSearchEngine: ToolSearchEngine? = null
+
+    val customPluginTools: Map<String, Set<String>> = mapOf(
+        "weather" to setOf("get_weather_report"),
+        "cricket" to setOf(
+            "get_live_cricket_scores",
+            "get_cricket_matches",
+            "get_cricket_scorecard",
+        ),
+    )
+
     val settingsPermissionRequiredNames = setOf(
         /**
          * Memories declarations
@@ -352,6 +362,14 @@ object ToolRegistry {
     }
 
     fun find(name: String): ToolDefinition? = definitionsByName[name]
+
+    fun customPluginForTool(name: String): String? =
+        customPluginTools.entries.firstOrNull { name in it.value }?.key
+
+    fun definitionsForInstalledCustomPlugins(installedPluginIds: Set<String>): List<ToolDefinition> =
+        definitions.filter { definition ->
+            customPluginForTool(definition.name)?.let(installedPluginIds::contains) ?: true
+        }
 
     fun search(query: String, topK: Int = 5, queryEmbedding: List<Float>? = null): List<ToolDefinition> =
         (activeSearchEngine ?: synchronized(this) {

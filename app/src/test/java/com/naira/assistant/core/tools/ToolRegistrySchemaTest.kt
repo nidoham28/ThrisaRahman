@@ -37,6 +37,22 @@ class ToolRegistrySchemaTest {
     }
 
     @Test
+    fun `custom tools are only exposed when their plugin is installed`() {
+        val systemOnlyNames = ToolRegistry.definitionsForInstalledCustomPlugins(emptySet())
+            .map { it.name }
+            .toSet()
+        val weatherInstalledNames = ToolRegistry.definitionsForInstalledCustomPlugins(setOf("weather"))
+            .map { it.name }
+            .toSet()
+
+        assertTrue("System tools stay available.", "control_flashlight" in systemOnlyNames)
+        assertFalse("Weather tools stay hidden until installed.", "get_weather_report" in systemOnlyNames)
+        assertFalse("Cricket tools stay hidden until installed.", "get_live_cricket_scores" in systemOnlyNames)
+        assertTrue("Installing Weather exposes its tool.", "get_weather_report" in weatherInstalledNames)
+        assertFalse("Installing Weather does not expose Cricket.", "get_live_cricket_scores" in weatherInstalledNames)
+    }
+
+    @Test
     fun `all exposed tools use the universal description sections`() {
         val sectionHeadings = listOf(
             "**Purpose:**",

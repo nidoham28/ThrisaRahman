@@ -116,21 +116,36 @@ class ApiKeyStorage(context: Context) {
         prefs.getString(cricApiKeyKey(userId), null)?.takeIf(String::isNotBlank)
 
     fun saveCricApiKey(userId: String, key: String) {
-        val cleaned = key.trim()
-        prefs.edit {
-            if (cleaned.isBlank()) remove(cricApiKeyKey(userId))
-            else putString(cricApiKeyKey(userId), cleaned)
-        }
+        saveServicePluginApiKey("cricket", cricApiKeyKey(userId), userId, key)
     }
 
     fun getWeatherApiKey(userId: String): String? =
         prefs.getString(weatherApiKeyKey(userId), null)?.takeIf(String::isNotBlank)
 
     fun saveWeatherApiKey(userId: String, key: String) {
+        saveServicePluginApiKey("weather", weatherApiKeyKey(userId), userId, key)
+    }
+
+    fun isServicePluginUninstalled(pluginId: String, userId: String): Boolean {
+        require(pluginId in SERVICE_PLUGIN_IDS) { "Unsupported service plugin." }
+        return prefs.getBoolean(servicePluginUninstalledKey(pluginId, userId), false)
+    }
+
+    private fun saveServicePluginApiKey(
+        pluginId: String,
+        keyName: String,
+        userId: String,
+        key: String,
+    ) {
         val cleaned = key.trim()
         prefs.edit {
-            if (cleaned.isBlank()) remove(weatherApiKeyKey(userId))
-            else putString(weatherApiKeyKey(userId), cleaned)
+            if (cleaned.isBlank()) {
+                remove(keyName)
+                putBoolean(servicePluginUninstalledKey(pluginId, userId), true)
+            } else {
+                putString(keyName, cleaned)
+                remove(servicePluginUninstalledKey(pluginId, userId))
+            }
         }
     }
 
@@ -227,6 +242,7 @@ class ApiKeyStorage(context: Context) {
         const val SELECTED_PROVIDER_KEY = "selected_provider"
         const val CUSTOM_PROVIDER_MODEL_KEY = "custom_provider_model"
         const val CUSTOM_PROVIDER_BASE_URL_KEY = "custom_provider_base_url"
+        val SERVICE_PLUGIN_IDS = setOf("weather", "cricket")
 
         private fun customTtsApiKeyKey(userId: String) = "custom_tts_api_key_${userId.lowercase(Locale.ROOT)}"
 
@@ -242,6 +258,9 @@ class ApiKeyStorage(context: Context) {
 
         fun weatherApiKeyKey(userId: String) =
             "key_weatherapi_${userId.lowercase(Locale.ROOT)}"
+
+        fun servicePluginUninstalledKey(pluginId: String, userId: String) =
+            "plugin_uninstalled_${pluginId}_${userId.lowercase(Locale.ROOT)}"
 
         fun openRouterModelKey(userId: String?) =
             userId?.let { "openrouter_model_${it.lowercase(Locale.ROOT)}" } ?: "openrouter_model"

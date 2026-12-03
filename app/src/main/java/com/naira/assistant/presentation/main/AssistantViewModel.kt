@@ -381,9 +381,7 @@ class AssistantViewModel(
      * declares them directly: the model cannot browse a discovery response mid-speech.
      */
     fun liveFunctionDeclarations(): List<GeminiLiveFunctionDeclaration> =
-        liveDeclarations ?: VoiceSessionFactory
-            .liveFunctionDeclarations(CommandExecution.definitions)
-            .also { liveDeclarations = it }
+        VoiceSessionFactory.liveFunctionDeclarations(CommandExecution.definitionsFor(appContext))
 
     /**
      * Executes one live-session tool call.
@@ -410,9 +408,6 @@ class AssistantViewModel(
             },
         )
     }
-
-    @Volatile
-    private var liveDeclarations: List<GeminiLiveFunctionDeclaration>? = null
 
     /**
      * Shows a live-session turn in the chat transcript.
@@ -727,7 +722,7 @@ class AssistantViewModel(
             apiKey = context.apiKey,
             messages = requestHistory,
             systemPrompt = buildInstructions(),
-            toolDefinitions = CommandExecution.definitions,
+            toolDefinitions = CommandExecution.definitionsFor(appContext),
             executeTool = executeTool,
             streaming = context.streaming,
             provider = context.provider,

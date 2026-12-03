@@ -1,5 +1,8 @@
 package com.naira.assistant.presentation.plugins
 
+import android.content.Context
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +30,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Mail
@@ -52,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +73,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.firebase.auth.FirebaseAuth
+import com.naira.assistant.core.sync.FirebaseApiKeyStore
 import com.naira.assistant.core.theme.Aqua
 import com.naira.assistant.core.theme.CardStroke
 import com.naira.assistant.core.theme.Night
@@ -75,6 +81,10 @@ import com.naira.assistant.core.theme.TextHigh
 import com.naira.assistant.core.theme.TextSoft
 import com.naira.assistant.core.tools.ToolRegistry
 import com.naira.assistant.domain.settings.ApiKeyStorage
+import com.naira.assistant.presentation.settings.component.ApiKeyDialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 private val Surface = Color(0xFF0D1622)
 
@@ -105,22 +115,16 @@ private val ConfigurablePlugins = listOf(
         title = "Weather",
         description = "Add a WeatherAPI key to get current conditions and forecasts.",
         icon = Icons.Outlined.Public,
-        toolNames = setOf("get_weather_report"),
+        toolNames = ToolRegistry.customPluginTools.getValue("weather"),
     ),
     MarketPlugin(
         id = "cricket",
         title = "Cricket",
         description = "Add a CricAPI key to get live scores and match details.",
         icon = Icons.Outlined.SportsCricket,
-        toolNames = setOf(
-            "get_live_cricket_scores",
-            "get_cricket_matches",
-            "get_cricket_scorecard",
-        ),
+        toolNames = ToolRegistry.customPluginTools.getValue("cricket"),
     ),
 )
-private val ConfigurablePluginIds = ConfigurablePlugins.mapTo(mutableSetOf()) { it.id }
-
 private val Categories = listOf(
     PluginCategory("memory", "Memory", Icons.Outlined.Memory, setOf(
         "insert_memory", "update_memory", "remove_memory",
@@ -167,12 +171,6 @@ private val Categories = listOf(
     PluginCategory("web", "Web", Icons.Outlined.Public, setOf(
         "search_wikipedia", "read_wikipedia_article",
     )),
-    PluginCategory("weather", "Weather", Icons.Outlined.Public, setOf(
-        "get_weather_report",
-    )),
-    PluginCategory("cricket", "Cricket", Icons.Outlined.SportsCricket, setOf(
-        "get_live_cricket_scores", "get_cricket_matches", "get_cricket_scorecard",
-    )),
     PluginCategory("communication", "Communication", Icons.Outlined.Mail, setOf(
         "compose_email", "find_email_contact", "compose_text_message", "share_text",
     )),
@@ -188,14 +186,21 @@ private val Categories = listOf(
 @Composable
 fun PluginsScreen(
     modifier: Modifier = Modifier,
-    onConfigurePlugin: (String) -> Unit = {},
 ) {
     val context = LocalContext.current.applicationContext
     val definitions = remember { ToolRegistry.definitions }
     val keyStorage = remember(context) { ApiKeyStorage(context) }
+    val apiKeySync = remember { FirebaseApiKeyStore() }
+    val coroutineScope = rememberCoroutineScope()
     val userId = remember { FirebaseAuth.getInstance().currentUser?.uid }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var statusRefresh by remember { mutableIntStateOf(0) }
+    var configuringPluginId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedPluginId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    BackHandler(enabled = selectedPluginId != null && configuringPluginId == null) {
+        selectedPluginId = null
+    }
 
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
@@ -207,15 +212,19 @@ fun PluginsScreen(
 
     val configuredKeys = remember(keyStorage, userId, statusRefresh) {
         mapOf(
-            "weather" to (userId?.let(keyStorage::getWeatherApiKey)?.isNotBlank() == true),
-            "cricket" to (userId?.let(keyStorage::getCricApiKey)?.isNotBlank() == true),
+            "weather" to (userId?.let { uid ->
+                keyStorage.getWeatherApiKey(uid)?.isNotBlank() == true &&
+                    !keyStorage.isServicePluginUninstalled("weather", uid)
+            } == true),
+            "cricket" to (userId?.let { uid ->
+                keyStorage.getCricApiKey(uid)?.isNotBlank() == true &&
+                    !keyStorage.isServicePluginUninstalled("cricket", uid)
+            } == true),
         )
     }
-    val installedPlugins = remember(definitions, configuredKeys) {
+    val systemPlugins = remember(definitions) {
         Categories.filter { category ->
-            definitions.any { it.name in category.toolNames } &&
-                (category.id !in ConfigurablePluginIds ||
-                    configuredKeys[category.id] == true)
+            definitions.any { it.name in category.toolNames }
         }
     }
     val marketPlugins = remember(definitions, configuredKeys) {
@@ -228,84 +237,221 @@ fun PluginsScreen(
             )
         }
     }
+    val installedPlugins = remember(systemPlugins, marketPlugins) {
+        systemPlugins + marketPlugins
+            .filter { it.installed }
+            .map { status ->
+                PluginCategory(
+                    id = status.plugin.id,
+                    title = status.plugin.title,
+                    icon = status.plugin.icon,
+                    toolNames = status.plugin.toolNames,
+                )
+            }
+    }
 
     var query by rememberSaveable { mutableStateOf("") }
     val trimmedQuery = query.trim()
-    val visibleInstalledPlugins = remember(installedPlugins, trimmedQuery) {
+    val visibleSystemPlugins = remember(systemPlugins, trimmedQuery) {
         if (trimmedQuery.isEmpty()) {
-            installedPlugins
+            systemPlugins
         } else {
-            installedPlugins.filter { plugin ->
+            systemPlugins.filter { plugin ->
                 plugin.title.contains(trimmedQuery, ignoreCase = true)
             }
         }
     }
-    val visibleMarketPlugins = remember(marketPlugins, trimmedQuery) {
+    val visibleCustomPlugins = remember(marketPlugins, trimmedQuery) {
         marketPlugins.filter { status ->
             val plugin = status.plugin
-            status.available && !status.installed &&
+            status.available &&
                 (trimmedQuery.isEmpty() ||
                     plugin.title.contains(trimmedQuery, ignoreCase = true) ||
                     plugin.description.contains(trimmedQuery, ignoreCase = true))
         }
     }
 
-    Column(
-        modifier
-            .fillMaxSize()
-            .background(Night)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-    ) {
-        SearchField(query = query, onQueryChange = { query = it })
+    fun saveConfiguredPluginKey(plugin: MarketPlugin, key: String) {
+        val signedInUserId = userId
+        if (signedInUserId == null) {
+            Toast.makeText(context, "Sign in before saving an API key.", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            savePluginApiKey(plugin.id, signedInUserId, key, keyStorage)
+            configuringPluginId = null
+            statusRefresh++
+            syncPluginApiKey(apiKeySync, coroutineScope, context, plugin.id, key)
+        } catch (error: Exception) {
+            Toast.makeText(
+                context,
+                error.message ?: "Couldn't save the ${plugin.title} API key.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
 
-        if (visibleInstalledPlugins.isEmpty() && visibleMarketPlugins.isEmpty()) {
-            EmptyState()
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
-            ) {
-                item(key = "installed-header") {
-                    SectionHeader(title = "Installed", count = visibleInstalledPlugins.size)
-                }
-                item(key = "installed-plugins") {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(horizontal = 2.dp),
-                    ) {
-                        items(
-                            count = visibleInstalledPlugins.size,
-                            key = { index -> visibleInstalledPlugins[index].id },
-                        ) { index ->
-                            InstalledPluginCard(visibleInstalledPlugins[index])
+    val selectedCategory = installedPlugins.firstOrNull { it.id == selectedPluginId }
+        ?: Categories.firstOrNull { it.id == selectedPluginId }
+    val selectedMarketPlugin = ConfigurablePlugins.firstOrNull { it.id == selectedPluginId }
+
+    if (selectedPluginId == null) {
+        Column(
+            modifier
+                .fillMaxSize()
+                .background(Night)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            SearchField(query = query, onQueryChange = { query = it })
+
+            if (visibleSystemPlugins.isEmpty() && visibleCustomPlugins.isEmpty()) {
+                EmptyState()
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+                ) {
+                    item(key = "system-header") {
+                        SectionHeader(title = "System plugins", count = visibleSystemPlugins.size)
+                    }
+                    item(key = "system-plugins") {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(horizontal = 2.dp),
+                        ) {
+                            items(
+                                count = visibleSystemPlugins.size,
+                                key = { index -> visibleSystemPlugins[index].id },
+                            ) { index ->
+                                val category = visibleSystemPlugins[index]
+                                InstalledPluginCard(
+                                    category = category,
+                                    onClick = { selectedPluginId = category.id },
+                                )
+                            }
                         }
                     }
-                }
-                item(key = "market-header") {
-                    SectionHeader(title = "Markets", count = visibleMarketPlugins.size)
-                }
-                if (visibleMarketPlugins.isEmpty()) {
-                    item(key = "market-empty") {
-                        SectionEmptyMessage("No market plugins match your search.")
+                    item(key = "custom-header") {
+                        SectionHeader(title = "Custom plugins", count = visibleCustomPlugins.size)
                     }
-                } else {
-                    items(
-                        count = visibleMarketPlugins.size,
-                        key = { index -> "market:${visibleMarketPlugins[index].plugin.id}" },
-                    ) { index ->
-                        val plugin = visibleMarketPlugins[index].plugin
-                        MarketPluginRow(
-                            plugin = plugin,
-                            onClick = { onConfigurePlugin(plugin.id) },
-                        )
+                    if (visibleCustomPlugins.isEmpty()) {
+                        item(key = "custom-empty") {
+                            SectionEmptyMessage("No custom plugins match your search.")
+                        }
+                    } else {
+                        items(
+                            count = visibleCustomPlugins.size,
+                            key = { index -> "custom:${visibleCustomPlugins[index].plugin.id}" },
+                        ) { index ->
+                            val status = visibleCustomPlugins[index]
+                            MarketPluginRow(
+                                plugin = status.plugin,
+                                installed = status.installed,
+                                onClick = { selectedPluginId = status.plugin.id },
+                            )
+                        }
                     }
                 }
             }
         }
+    } else if (selectedCategory != null || selectedMarketPlugin != null) {
+        val pluginId = selectedPluginId.orEmpty()
+        val title = selectedCategory?.title ?: selectedMarketPlugin?.title
+        val icon = selectedCategory?.icon ?: selectedMarketPlugin?.icon
+        val tools = selectedCategory?.toolNames?.toList() ?: selectedMarketPlugin?.toolNames?.toList()
+        val isCustomPlugin = selectedMarketPlugin != null
+        val description = selectedMarketPlugin?.description
+            ?: "Explore the ${title.orEmpty().lowercase()} tools available in Naira."
+        val isInstalled = installedPlugins.any { it.id == pluginId }
+
+        if (title != null && icon != null && tools != null) {
+            DescriptionScreen(
+                title = title,
+                description = description,
+                icon = icon,
+                tools = tools,
+                isInstalled = isInstalled,
+                isCustomPlugin = isCustomPlugin,
+                onBack = { selectedPluginId = null },
+                actionLabel = selectedMarketPlugin?.let {
+                    if (isInstalled) "Manage API key" else "Set up API key"
+                },
+                onAction = selectedMarketPlugin?.let {
+                    { configuringPluginId = it.id }
+                },
+                onUninstall = selectedMarketPlugin?.takeIf { isInstalled }?.let {
+                    { saveConfiguredPluginKey(it, "") }
+                },
+            )
+        }
+    }
+
+    val configuringPlugin = ConfigurablePlugins.firstOrNull { it.id == configuringPluginId }
+    configuringPlugin?.let { plugin ->
+        val initialKey = when (plugin.id) {
+            "weather" -> userId?.let(keyStorage::getWeatherApiKey).orEmpty()
+            "cricket" -> userId?.let(keyStorage::getCricApiKey).orEmpty()
+            else -> ""
+        }
+        ApiKeyDialog(
+            title = "${plugin.title} API key",
+            placeholder = when (plugin.id) {
+                "weather" -> "Enter your free WeatherAPI key"
+                "cricket" -> "Enter your CricAPI key"
+                else -> "Enter your API key"
+            },
+            description = plugin.description,
+            initialKey = initialKey,
+            onSave = { key -> saveConfiguredPluginKey(plugin, key) },
+            onRemove = { saveConfiguredPluginKey(plugin, "") },
+            onDismiss = { configuringPluginId = null },
+        )
+    }
+}
+
+private fun savePluginApiKey(
+    pluginId: String,
+    userId: String,
+    key: String,
+    storage: ApiKeyStorage,
+) {
+    when (pluginId) {
+        "weather" -> storage.saveWeatherApiKey(userId, key)
+        "cricket" -> storage.saveCricApiKey(userId, key)
+        else -> error("Unsupported configurable plugin: $pluginId")
+    }
+}
+
+private fun syncPluginApiKey(
+    apiKeySync: FirebaseApiKeyStore,
+    coroutineScope: CoroutineScope,
+    context: Context,
+    pluginId: String,
+    key: String,
+) {
+    val service = when (pluginId) {
+        "weather" -> "weatherapi"
+        "cricket" -> "cricapi"
+        else -> error("Unsupported configurable plugin: $pluginId")
+    }
+    coroutineScope.launch {
+        val synced = try {
+            if (key.isBlank()) apiKeySync.deleteServiceKey(service)
+            else apiKeySync.pushServiceKey(service, key)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            false
+        }
+        if (!synced) Toast.makeText(
+            context,
+            "Change saved on this device, but cloud sync failed.",
+            Toast.LENGTH_LONG,
+        ).show()
     }
 }
 
@@ -380,13 +526,15 @@ private fun SectionHeader(title: String, count: Int) {
 @Composable
 private fun InstalledPluginCard(
     category: PluginCategory,
+    onClick: () -> Unit,
 ) {
     Box(
         Modifier
             .size(56.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(Surface)
-            .border(1.dp, CardStroke.copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
+            .border(1.dp, CardStroke.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -401,6 +549,7 @@ private fun InstalledPluginCard(
 @Composable
 private fun MarketPluginRow(
     plugin: MarketPlugin,
+    installed: Boolean,
     onClick: () -> Unit,
 ) {
     Row(
@@ -446,10 +595,10 @@ private fun MarketPluginRow(
         }
         Spacer(Modifier.width(12.dp))
         Icon(
-            imageVector = Icons.Outlined.Add,
-            contentDescription = "Configure ${plugin.title}",
+            imageVector = if (installed) Icons.Outlined.CheckCircle else Icons.Outlined.Add,
+            contentDescription = if (installed) "Installed" else "Set up ${plugin.title}",
             tint = Aqua,
-            modifier = Modifier.size(26.dp),
+            modifier = Modifier.size(22.dp),
         )
     }
 }

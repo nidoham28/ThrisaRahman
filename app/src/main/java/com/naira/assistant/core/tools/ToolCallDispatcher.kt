@@ -105,6 +105,10 @@ class ToolCallDispatcher(
     suspend fun execute(call: FunctionCall): AssistantToolResult {
         if (call.name == DELEGATE_TOOL_NAME) return executeSpecialists(call)
 
+        if (!CommandExecution.isToolAvailable(appContext, call.name)) {
+            return AssistantToolResult(error("This plugin is not installed. Set it up in Plugins before using it."))
+        }
+
         if (ToolRegistry.find(call.name) == null) {
             return AssistantToolResult(error("Unknown tool '${call.name}'."))
         }
@@ -218,6 +222,28 @@ object CommandExecution {
 
     val definitions
         get() = ToolRegistry.definitions
+
+    fun definitionsFor(context: Context): List<ToolDefinition> =
+        ToolRegistry.definitionsForInstalledCustomPlugins(installedCustomPluginIds(context))
+
+    fun isToolAvailable(context: Context, toolName: String): Boolean {
+        val pluginId = ToolRegistry.customPluginForTool(toolName) ?: return true
+        return pluginId in installedCustomPluginIds(context)
+    }
+
+    private fun installedCustomPluginIds(context: Context): Set<String> {
+        val userId = FirebaseAuthService().currentUser()?.uid ?: return emptySet()
+        val storage = ApiKeyStorage(context.applicationContext)
+        return ToolRegistry.customPluginTools.keys.filterTo(mutableSetOf()) { pluginId ->
+            when (pluginId) {
+                "weather" -> storage.getWeatherApiKey(userId)?.isNotBlank() == true &&
+                    !storage.isServicePluginUninstalled(pluginId, userId)
+                "cricket" -> storage.getCricApiKey(userId)?.isNotBlank() == true &&
+                    !storage.isServicePluginUninstalled(pluginId, userId)
+                else -> false
+            }
+        }
+    }
 
     /**
      * Creates a tool executor with application-scoped dependencies.
