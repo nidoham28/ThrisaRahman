@@ -46,6 +46,7 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import com.naira.assistant.core.tools.ToolDefinition
 import com.naira.assistant.core.tools.ToolRegistry
+import com.naira.assistant.core.tools.skill.SkillCatalog
 import com.naira.assistant.domain.settings.AssistantProviderApiType
 import com.naira.assistant.domain.settings.AssistantProviderBaseUrlPolicy
 import com.naira.assistant.domain.settings.AssistantProvider
@@ -146,6 +147,9 @@ class AssistantApiService(context: Context) : AutoCloseable {
         // from the first search - a duplicate discovery round trip costs a model
         // step, which is the slowest part of a tool-using turn.
         val discoveryCache = java.util.concurrent.ConcurrentHashMap<String, JsonObject>()
+        // Skill lookups are immutable for the whole run too, and a repeated goal is served from
+        // the first search, so a second find_skills never costs a model step.
+        val skillCache = java.util.concurrent.ConcurrentHashMap<String, JsonObject>()
         // Capabilities the newest message most likely needs. Discovery returns these schemas
         // even when keyword search misses, so a two-word request ("torch", "battery") or a
         // Bangla request still resolves to the right tool without asking the user to rephrase.
@@ -216,6 +220,42 @@ class AssistantApiService(context: Context) : AutoCloseable {
                                     AssistantToolResult(buildJsonObject { put("results", JsonArray(results)) })
                                 }
                             }
+                            SkillTools.FIND_SKILLS -> withContext(Dispatchers.Default) {
+                                val rawQuery = call.args["query"]?.jsonPrimitive?.contentOrNull
+                                    .orEmpty().trim()
+                                // Same rule as discover_tools: the model asks for exactly as
+                                // many matches as it needs, and there is no ceiling.
+                                val limit = (call.args["limit"]?.jsonPrimitive?.intOrNull
+                                    ?: SkillCatalog.DEFAULT_SEARCH_LIMIT)
+                                    .coerceAtLeast(1)
+                                // When the model searches with the user's own words, the
+                                // resolver's reading widens the query so a terse or Bangla
+                                // request ("টর্চ", "subh") still reaches the right playbook.
+                                val query = if (rawQuery.isBlank() ||
+                                    resolvedRequest?.message?.contains(rawQuery, ignoreCase = true) == true
+                                ) {
+                                    listOfNotNull(
+                                        resolvedRequest?.searchQuery?.takeIf(String::isNotBlank),
+                                        rawQuery,
+                                    ).joinToString(" ").trim()
+                                } else {
+                                    rawQuery
+                                }
+                                val cacheKey = "skill|$limit|${query.lowercase(Locale.ROOT)}"
+                                skillCache[cacheKey]?.let {
+                                    return@withContext AssistantToolResult(it)
+                                }
+                                val result = SkillTools.findSkillsResult(query, limit)
+                                skillCache[cacheKey] = result
+                                AssistantToolResult(result)
+                            }
+                            SkillTools.GET_SKILL -> withContext(Dispatchers.Default) {
+                                val skillId = call.args["skill_id"]?.jsonPrimitive?.contentOrNull
+                                    .orEmpty().trim()
+                                AssistantToolResult(
+                                    SkillTools.getSkillResult(skillId, availableToolNames),
+                                )
+                            }
                             else -> executeTool(call)
                         }
                     }
@@ -239,6 +279,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
             UIMessage.system(
                 systemPrompt
                     .withToolCapabilityNotice(supportsTools)
+                    .withSkillWorkflow(skillsAvailable = coreTools.any { it.name == SkillTools.FIND_SKILLS })
                     .withAvailableToolCatalog(currentToolIds)
                     .let { prompt ->
                         // The note is per turn, so it is appended here rather than baked into the
@@ -739,7 +780,7 @@ internal fun coreToolDefinitions(): List<ToolDefinition> {
     return listOf(
         ToolDefinition(
             name = "discover_tools",
-            description = "Find matching app, device, memory, or integration tools by user goal and return their exact schemas. Use before answering or asking the user whenever a required lookup or action may be available but its tool schema is not already present. Do not claim no tool exists until this search has been tried. Do not use for greetings or ordinary conversation.",
+            description = "FIND TOOLS ONLY (capabilities, not guidance). Searches the executable app, device, memory, and integration tools by user goal and returns their exact names and JSON schemas. Use before answering or asking the user whenever a required lookup or action may be available but its tool schema is not already present. It does not return procedures or house rules: for those use find_skills. Do not claim no tool exists until this search has been tried. Do not use for greetings or ordinary conversation.",
             parameters = querySchema,
         ),
         ToolDefinition(
@@ -747,7 +788,9 @@ internal fun coreToolDefinitions(): List<ToolDefinition> {
             description = "Execute one or more calls to tools returned by discover_tools. Use their exact names and arguments, batch independent calls, and wait for results before answering or starting dependent actions.",
             parameters = batchSchema,
         ),
-    )
+        // Skill discovery is part of the core surface: the model finds the playbook for a goal
+        // before it looks up individual tool schemas.
+    ) + SkillTools.definitions()
 }
 
 internal fun String.withToolCapabilityNotice(supportsTools: Boolean): String =
@@ -756,6 +799,32 @@ internal fun String.withToolCapabilityNotice(supportsTools: Boolean): String =
     } else {
         "$this\n\n<tool_capability>\nThis model cannot call tools. Do not claim any device or data\n" +
                 "action; say that a tool-capable model is needed instead.\n</tool_capability>"
+    }
+
+/**
+ * Appends the skill-finder rule, but only when the skill tools are declared.
+ *
+ * The text pipeline advertises `find_skills` / `get_skill`; a Live voice session declares the
+ * concrete tools directly and cannot browse a response mid-speech. Naming a tool the live model
+ * does not have would send it chasing an uncallable function, so this block is added per turn
+ * exactly when those tools exist.
+ *
+ * The block is named `<skill_playbooks>` rather than `<skills>` because `<skills>` is already the
+ * document section that carries the user's own written guidance. Reusing the name would put two
+ * different `<skills>` elements in one XML document.
+ */
+internal fun String.withSkillWorkflow(skillsAvailable: Boolean): String =
+    if (!skillsAvailable) {
+        this
+    } else {
+        "$this\n\n<skill_playbooks>\n" +
+                "find_skills searches written guidance only: playbooks and rules from the " +
+                "developer and the user. It never returns tools or schemas. When a request needs " +
+                "a procedure, or the right way to do it is unclear, call find_skills with the " +
+                "goal, then get_skill with the exact id it returned.\n" +
+                "A skill is guidance, not an action: run every step's tool through execute_tool " +
+                "with the arguments discover_tools returned, and never skip a step because the " +
+                "outcome looks obvious.\n</skill_playbooks>"
     }
 
 /**

@@ -70,7 +70,7 @@ class AssistantApiServiceTest {
     @Test
     fun `exposes only discovery and execution functions to the model`() {
         assertEquals(
-            setOf("discover_tools", "execute_tool"),
+            setOf("discover_tools", "execute_tool", "find_skills", "get_skill"),
             coreToolDefinitions().map(ToolDefinition::name).toSet(),
         )
     }
@@ -123,6 +123,29 @@ class AssistantApiServiceTest {
             "Base instructions",
             "Base instructions".withToolCapabilityNotice(supportsTools = true),
         )
+    }
+
+    @Test
+    fun `skill finder is only added when the skill tools are declared`() {
+        // A Live voice session declares concrete tools and has no find_skills, so naming it
+        // there would send the model after a function it cannot call.
+        assertEquals(
+            "Base instructions",
+            "Base instructions".withSkillWorkflow(skillsAvailable = false),
+        )
+
+        val prompt = "Base instructions".withSkillWorkflow(skillsAvailable = true)
+
+        assertTrue(prompt.startsWith("Base instructions"))
+        // Named distinctly from the prompt's own <skills> guidance section so the document never
+        // contains two different elements with the same name.
+        assertTrue(prompt.contains("<skill_playbooks>"))
+        assertTrue(prompt.trimEnd().endsWith("</skill_playbooks>"))
+        assertTrue(prompt.contains("find_skills"))
+        assertTrue(prompt.contains("get_skill"))
+        assertTrue(prompt.contains("run every step's tool through execute_tool"))
+        // The finder must never be described as a way to reach tools.
+        assertTrue(prompt.contains("It never returns tools or schemas"))
     }
 
     @Test

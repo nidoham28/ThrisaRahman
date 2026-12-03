@@ -22,6 +22,10 @@ import com.naira.assistant.core.service.FirebaseAuthService
 import com.naira.assistant.core.sync.FirebaseApiKeyStore
 import com.naira.assistant.core.tools.CommandExecution
 import com.naira.assistant.core.tools.ToolCallDispatcher
+import com.naira.assistant.core.tools.skill.SkillCatalog
+import com.naira.assistant.core.tools.skill.SkillDefinition
+import com.naira.assistant.core.tools.skill.SkillStore
+import com.naira.assistant.core.tools.skill.StoredSkill
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.AssistantProviderBaseUrlPolicy
@@ -267,6 +271,7 @@ class AssistantViewModel(
     private val modelHistory = mutableListOf<AgentMessage>()
     private val accountStorage = AccountSettingsStorage(appContext)
     private val assistantSettingsStorage = AssistantSettingsStorage(appContext)
+    private val skillStore = SkillStore(appContext)
     private var activeLanguage: AssistantLanguage = assistantSettingsStorage.getLanguage()
 
     /** Tool executor with access to the Android context (needed for device/battery info). */
@@ -344,7 +349,36 @@ class AssistantViewModel(
             relationship = "${configuredRelationship.title}: ${configuredRelationship.description}",
             moodLabels = assistantMoods,
             memories = loadMemoriesForPrompt(),
+            skills = loadSkillsForPrompt(),
         ).build()
+    }
+
+    /**
+     * Skills the developer or the user authored, inlined into the system prompt as standing
+     * guidance.
+     *
+     * This is also where the catalog learns whose skills are in play: `find_skills` and `get_skill`
+     * read from [SkillCatalog], so refreshing it here means the tool path and the prompt see
+     * exactly the same set, for the same account, on every turn.
+     *
+     * Reads are wrapped because a skill file is user-editable data: a failure to read it must cost
+     * the turn its extra guidance, never the whole reply.
+     */
+    private suspend fun loadSkillsForPrompt(): List<SkillDefinition> {
+        val userId = authService.currentUser()?.uid
+        return try {
+            withContext(Dispatchers.IO) {
+                val stored = skillStore.load(userId).map(StoredSkill::toDefinition)
+                SkillCatalog.refreshAuthored(stored)
+                stored
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Exception) {
+            Log.w(TAG, "Couldn't load authored skills for the system prompt", t)
+            SkillCatalog.refreshAuthored(emptyList())
+            emptyList()
+        }
     }
 
     /**

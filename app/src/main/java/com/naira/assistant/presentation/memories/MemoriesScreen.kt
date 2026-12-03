@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -81,7 +80,6 @@ private val DeleteErrorText = ErrorSoft
 private val DialogSurface = Color(0xFF121B2A)
 private val FieldSurfaceFocused = Color(0xFF0F1A28)
 private val FieldSurfaceUnfocused = Color(0xFF0C1420)
-private val TagSurface = Color(0xFF15202F)
 private val MinTouchTarget = 48.dp
 
 /**
@@ -525,34 +523,15 @@ private fun MemoryCard(
             }
         }
 
+        // Tags are internal retrieval metadata (category + generated keywords)
+        // built by MemoryTagging, not user-facing labels. They are deliberately
+        // not rendered here; they still drive search matching in MemoriesScreen.
         Text(
             text = memory.content,
             color = TextHigh,
             fontSize = 14.sp,
             lineHeight = 20.sp,
         )
-
-        if (memory.tags.isNotEmpty()) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                memory.tags.forEach { tag ->
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(TagSurface)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            text = "#$tag",
-                            color = TextSoft,
-                            fontSize = 11.sp,
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 

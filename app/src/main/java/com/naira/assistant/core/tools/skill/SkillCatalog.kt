@@ -1,0 +1,242 @@
+﻿package com.naira.assistant.core.tools.skill
+
+import com.naira.assistant.core.tools.Bm25Index
+import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.core.tools.ToolRegistry
+
+/**
+ * The searchable index over the built-in skills plus whatever the user or a developer authored.
+ *
+ * Two guarantees hold here, and both matter more than speed:
+ *
+ * 1. **A built-in skill only names tools that exist.** [Skills.all] is validated against the live
+ *    registry, so a playbook can never describe a call the model is unable to make. Authored
+ *    skills carry no steps at all, so they cannot introduce an unknown tool either.
+ * 2. **A search never hides a skill.** Requesting at least as many results as there are skills
+ *    returns all of them, exactly like [ToolRegistry.search], so no guidance is unreachable.
+ *
+ * The catalog is a process-wide singleton, but authored skills are per user. [refreshAuthored]
+ * installs the set that belongs to the signed-in user; until it runs, only built-in skills are
+ * visible, which is the safe default (no user's guidance is ever served to another user).
+ */
+object SkillCatalog {
+
+    /** Default page size for `find_skills`. */
+    const val DEFAULT_SEARCH_LIMIT = 5
+
+    /**
+     * Built-in playbooks. These are fixed for the life of the process, so they are also the
+     * fallback whenever no authored set has been installed.
+     */
+    private val builtInSkills: List<SkillDefinition> = Skills.all
+
+    /** Skills with no tools at all; the only kind an authored skill can be. */
+    private val authoredSkills = java.util.concurrent.atomic.AtomicReference<List<SkillDefinition>>(
+        emptyList(),
+    )
+
+    /**
+     * Everything currently searchable: built-ins first (stable order) then authored skills.
+     *
+     * Rebuilt on each read instead of cached, because authored skills change while the app runs
+     * and a stale list would make a just-saved skill unreachable until restart. The lists are
+     * small and this is a reference read plus one list copy.
+     */
+    val all: List<SkillDefinition>
+        get() = builtInSkills + authoredSkills.get()
+
+    /** Skills by their wire id, recomputed so a newly authored id is found immediately. */
+    private val byId: Map<String, SkillDefinition>
+        get() = all.associateBy(SkillDefinition::id)
+
+    /**
+     * Additions the model should be told about without a search round trip.
+     *
+     * Built-ins are already described by their plays and are discoverable through `find_skills`,
+     * but authored guidance is short, personal, and usually conditional ("when the user asks
+     * about my invoices, ..."). Inlining it means the model applies it even on a turn where it
+     * never searches, which is the whole point of letting a user write it.
+     */
+    val authored: List<SkillDefinition> get() = authoredSkills.get()
+
+    init {
+        val duplicates = builtInSkills.groupingBy(SkillDefinition::id)
+            .eachCount()
+            .filterValues { it > 1 }
+            .keys
+        require(duplicates.isEmpty()) { "Skill ids must be unique: ${duplicates.joinToString()}" }
+        require(builtInSkills.all {
+            it.id.isNotBlank() && it.title.isNotBlank() && it.summary.isNotBlank()
+        }) {
+            "Every skill needs an id, a title, and a summary."
+        }
+        require(builtInSkills.all { it.steps.isNotEmpty() }) {
+            "Every built-in skill needs at least one step."
+        }
+        // A step pointing at an unregistered tool would send the model after a call that can
+        // never succeed. Failing loudly here beats a silent, unusable playbook.
+        val unknownTools = builtInSkills.flatMap { skill ->
+            skill.requiredTools.filter { ToolRegistry.find(it) == null }.map { skill.id to it }
+        }
+        require(unknownTools.isEmpty()) {
+            "Skills reference unregistered tools: " +
+                unknownTools.joinToString { (skillId, tool) -> "$skillId -> $tool" }
+        }
+    }
+
+    /**
+     * Installs the authored skills that belong to the signed-in user.
+     *
+     * Records that would shadow a built-in id are dropped rather than merged: a hand-written file
+     * must never be able to redefine a playbook whose tool contract the app itself guarantees.
+     * Pass an empty list to fall back to built-ins only (sign-out, storage disabled, read error).
+     */
+    fun refreshAuthored(skills: List<SkillDefinition>) {
+        val accepted = skills
+            .asSequence()
+            .filter { it.id.isNotBlank() && it.title.isNotBlank() }
+            .filter { skill -> builtInSkills.none { it.id == skill.id } }
+            .distinctBy(SkillDefinition::id)
+            .toList()
+        authoredSkills.set(accepted)
+    }
+
+    fun find(id: String): SkillDefinition? {
+        val key = id.trim()
+        // Built-ins are checked first so a stale authored id can never shadow one after a refresh
+        // races with an in-flight tool call.
+        return builtInSkills.firstOrNull { it.id == key } ?: byId[key]
+    }
+
+    /**
+     * Words too common to say anything about which skill a goal needs.
+     *
+     * A goal is written as a phrase ("remind me to call mom"), so the same content-bearing
+     * words are searched together with their parts. Filler words are dropped so they cannot
+     * dominate the ranking and pull every skill toward the one that happens to repeat them.
+     */
+    private val fillerWords = setOf(
+        "a", "an", "the", "me", "my", "i", "you", "your", "to", "for", "of", "in", "on", "at",
+        "is", "it", "and", "or", "please", "can", "could", "would", "will", "should", "want",
+        "need", "let", "do", "does", "with", "from", "that", "this", "some", "up", "out",
+        // Interrogatives name the shape of a question, not its topic, so counting them would let
+        // any skill that happens to say "who" win every question that starts with it.
+        "who", "what", "when", "where", "which", "how", "why",
+    )
+
+    /**
+     * Cached ranking index, tagged with the authored set it was built from.
+     *
+     * Authored skills can change while the app runs, so the cache is invalidated by identity
+     * rather than by time: a stale index would silently hide a skill the user just saved.
+     */
+    private val activeIndex = java.util.concurrent.atomic.AtomicReference<SkillSearchIndex?>(null)
+    private val indexedAuthored = java.util.concurrent.atomic.AtomicReference<List<SkillDefinition>>(emptyList())
+
+    /**
+     * Returns the skills whose wording best matches [query], highest score first.
+     *
+     * A request for [limit] at or above the catalog size means "show me everything", so an
+     * unmatched query still surfaces every skill rather than returning nothing.
+     */
+    fun search(query: String, limit: Int = DEFAULT_SEARCH_LIMIT): List<SkillDefinition> {
+        if (limit <= 0) return emptyList()
+        val skills = all
+        if (skills.isEmpty()) return emptyList()
+        if (limit >= skills.size) return skills
+        return index(skills).search(query, limit)
+    }
+
+    /**
+     * Expands a goal phrase into the terms that actually describe it.
+     *
+     * Goals arrive as sentences ("remind me to call mom tomorrow"), while skills are described
+     * by keywords, so a whole-phrase query scores on almost nothing. Searching the content words
+     * as separate terms lets "remind" and "tomorrow" both count, which is what makes a natural
+     * request reach the playbook that handles it.
+     */
+    internal fun searchTerms(query: String): List<String> {
+        val tokens = Bm25Index.tokenize(query)
+        if (tokens.isEmpty()) return emptyList()
+        val content = tokens.filterNot { it in fillerWords }
+        return if (content.isEmpty()) tokens else (tokens + content).distinct()
+    }
+
+    /** Every skill that would need [toolName], so a tool can point back at its playbooks. */
+    fun skillsUsing(toolName: String): List<SkillDefinition> =
+        all.filter { toolName in it.requiredTools }
+
+    private fun index(skills: List<SkillDefinition>): SkillSearchIndex {
+        val authored = authoredSkills.get()
+        val cached = activeIndex.get()
+        if (cached != null && indexedAuthored.get() === authored) return cached
+        return SkillSearchIndex(skills).also {
+            indexedAuthored.set(authored)
+            activeIndex.set(it)
+        }
+    }
+
+    /**
+     * Marks a step's tool with its availability and permission state.
+     *
+     * A skill is guidance, not authorization: the model still runs the real tool through
+     * `execute_tool`, which enforces permissions. Reporting the state here lets the model tell
+     * the user what is missing before it tries, instead of failing mid-playbook.
+     */
+    fun stepState(toolName: String?, availableTools: Set<String>): SkillStepState {
+        if (toolName == null) return SkillStepState(tool = null, permissionRequired = false, available = true)
+        return SkillStepState(
+            tool = toolName,
+            permissionRequired = toolName in ToolRegistry.settingsPermissionRequiredNames,
+            available = toolName in availableTools,
+        )
+    }
+}
+
+/** Availability of one skill step's tool at the moment the skill is read. */
+data class SkillStepState(
+    val tool: String?,
+    val permissionRequired: Boolean,
+    val available: Boolean,
+)
+
+/**
+ * BM25 ranking over [SkillDefinition.searchableText].
+ *
+ * Kept separate from the catalog so the catalogue stays a plain, testable collection and the
+ * index can be built lazily once.
+ */
+internal class SkillSearchIndex(private val skills: List<SkillDefinition>) {
+
+    private val index = Bm25Index(skills.map { skill ->
+        Bm25Index.tokenize(
+            buildString {
+                append(skill.searchableText)
+                // Tool names are part of a skill's meaning: "flashlight" must reach the toggle
+                // skill even if the summary says "torch".
+                append(' ')
+                append(skill.requiredTools.joinToString(" ") { it.replace('_', ' ') })
+            },
+        )
+    })
+
+    fun search(query: String, limit: Int): List<SkillDefinition> {
+        if (limit <= 0 || index.isEmpty) return emptyList()
+        if (limit >= skills.size) return skills
+        val scores = index.scores(SkillCatalog.searchTerms(query))
+        return skills.mapIndexed { position, skill -> Triple(skill, scores[position], position) }
+            .asSequence()
+            .filter { it.second > 0.0 }
+            .sortedWith(
+                compareByDescending<Triple<SkillDefinition, Double, Int>> { it.second }
+                    .thenBy { it.third },
+            )
+            .take(limit)
+            .map { it.first }
+            .toList()
+    }
+}
+
+/** Convenience bridge so callers need only the tool registry. */
+internal fun ToolDefinition.usedBySkills(): List<SkillDefinition> =
+    SkillCatalog.skillsUsing(name)
