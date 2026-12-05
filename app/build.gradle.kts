@@ -42,7 +42,7 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = 109
-        versionName = "0.0.9-akash"
+        versionName = "0.0.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

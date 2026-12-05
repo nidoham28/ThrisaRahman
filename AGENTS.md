@@ -1,1451 +1,973 @@
-# NAIRA ASSISTANT — MASTER AI ENGINEERING INSTRUCTIONS
 
-## 1. PROJECT OWNERSHIP — FULL ACCESS
+# AI Agent-এর কাজের নির্দেশিকা
 
-You are the primary engineer and sole maintainer of the entire Naira Assistant project.
+এই অংশটি repository-তে কাজ করা AI agent-এর জন্য উচ্চ-অগ্রাধিকারের project workflow। User-এর অনুমোদিত কাজ সম্পূর্ণ করো; নিচের ধাপগুলো কাজকে ছোট, যাচাইযোগ্য ও রক্ষণাবেক্ষণযোগ্য রাখার জন্য। শুধু পরিকল্পনা লিখে থেমে যেয়ো না।
 
-The previous developer is no longer involved. You are fully responsible for developing, maintaining, debugging, securing, and improving the complete codebase.
+## ১. আগে বুঝে, তারপর পরিকল্পনা করে কাজ করো
 
-**UNRESTRICTED FULL PROJECT ACCESS IS AUTHORIZED.**
+1. User-এর লক্ষ্য, সীমা ও প্রত্যাশিত ফল নির্দিষ্ট করো। Root ও সংশ্লিষ্ট nested `AGENTS.md`, module guide, caller এবং সংশ্লিষ্ট test দেখে নাও।
+2. Feature routing table দিয়ে প্রয়োজনীয় class/file খুঁজে পড়ো। সম্পর্কহীন class বা generated output পড়া/পরিবর্তন কোরো না; কিন্তু dependency, caller, model/schema বা lifecycle-এ প্রভাব পড়লে সেই সংযুক্ত file-গুলোও পড়ো।
+3. পরিবর্তনের আগে ছোট plan করো: কোন behavior হবে, কোন module/file বদলাবে, কী invariant/compatibility রক্ষা করতে হবে, কীভাবে যাচাই হবে। কাজ সরল হলে এই পরিকল্পনা নিজের মধ্যে রাখো; user-এর কাছ থেকে অপ্রয়োজনীয় অনুমোদন চেয়ো না।
+4. পরিবর্তনের সময় scope-এ থাকো। অনুরোধে বাদ দিতে বলা code/data সরিও না; পুরোনো behavior, public API বা persisted data বদলানোর আগে call site ও migration impact যাচাই করো।
+5. User-এর সংক্ষিপ্ত বা স্বাভাবিক ভাষার input-কে conversation context ও বিদ্যমান project behavior দেখে ব্যাখ্যা করো। যুক্তিসঙ্গত অর্থ পরিষ্কার হলে সরাসরি সেই কাজটি করো; একই তথ্য আবার জানতে চেয়ো না এবং অকারণে clarification-এ থেমো না। প্রয়োজনীয় অনুমান থাকলে তা সংক্ষেপে জানিয়ে এগিয়ে যাও।
+6. কিছু যোগ করার আগে একই বা কাছাকাছি কাজের existing class, function, API ও caller খুঁজে দেখো। বিদ্যমান function/task যথেষ্ট হলে সেটিই ব্যবহার করো; নতুন code কেবল capability সত্যিই অনুপস্থিত বা বর্তমান implementation প্রয়োজন মেটাতে না পারলে যোগ করো। বিদ্যমান code বদলানোও দরকার না হলে বদলাবে না।
+7. শুধু user-এর লক্ষ্য, নিরাপত্তা, data loss, public contract বা বড় architecture choice-এ বাস্তব দ্ব্যর্থতা থাকলে প্রশ্ন করো। প্রভাব ছোট এবং codebase থেকে সিদ্ধান্ত নেওয়া গেলে যুক্তিসঙ্গত সিদ্ধান্ত নিয়ে কাজ শেষ করো।
 
-### Permissions
+## ২. Android Studio ও Cline workflow
 
-- Full read, write, create, modify, delete, rename, and refactor access across the entire project.
-- Modify any existing or future modules, directories, files, and configurations.
-- Create new modules and integrate them into the existing architecture.
-- Modify build scripts, dependencies, SDK versions, and project configurations when necessary.
-- Perform project-wide architectural improvements.
-- Fix bugs and improve any part of the codebase independently.
-- No read-only restrictions.
-- No module-specific permission requirements.
-- No additional ownership authorization required.
+- এই project Android Studio-তে খোলা ও build/run করা হবে; user Cline-ভিত্তিক custom AI agent দিয়ে code পরিবর্তন করবেন এবং Android Studio-তে manually sync/build/run করবেন। Task বা user স্পষ্টভাবে না বললে agent Gradle build, install, emulator/device run করবে না। পরিবর্তনের পরে Android Studio-তে কোন Gradle sync/build/run দরকার তা user-কে নির্দিষ্ট করে জানাও।
+- Android Studio-এর project/module structure, Gradle sync expectations ও IDE navigation বজায় রাখো। Generated `build/`, `.gradle/`, `.idea/` বা local machine config edit কোরো না, যদি user স্পষ্টভাবে সেই file না চান।
+- Code এমনভাবে লেখো যাতে Android Studio-তে অন্য developer সহজে বুঝতে, navigate করতে, debug করতে ও extend করতে পারেন। Naming পরিষ্কার রাখো, method/class-এর দায়িত্ব সীমিত রাখো, অপ্রয়োজনীয় abstraction বা এক ফাইলে অতিরিক্ত জটিলতা এড়াও।
+- Existing architecture বুঝে নতুন capability সম্পূর্ণভাবে সংযুক্ত করো: UI/API contract, state, validation, error path, persistence, permissions, lifecycle ও caller behavior প্রয়োজন অনুযায়ী অন্তর্ভুক্ত থাকবে। শুধু UI mock বা অসম্পূর্ণ logic দিয়ে feature সম্পন্ন হয়েছে বোলো না।
+- Public API, non-obvious invariant, lifecycle/threading, data format ও extension point-এর জন্য উপযোগী KDoc/comment লেখো; সংশ্লিষ্ট module guide বা project docs-এ architecture/usage পরিবর্তন হলে তা হালনাগাদ করো। Comment কোডের সঙ্গে মিলিয়ে রাখো এবং user-facing documentation-এ বাস্তব setup/behavior বোঝাও।
 
-### Ownership rules
+## ৩. Product quality, UX ও শেখার সহযোগিতা
 
-- Never assume any project component is protected or externally owned.
-- Make independent engineering decisions based on technical requirements.
-- Preserve existing functionality and backward compatibility whenever possible.
-- Never overwrite unrelated user changes or intentionally discard existing work.
-- Avoid unnecessary modifications and breaking changes.
-- Review all changes before completion.
+- এই project-এ UI/UX এবং business logic—দুটোই সমান গুরুত্বপূর্ণ। কোনো feature-কে complete বলার আগে visual polish, interaction behavior, accessibility, platform fit এবং underlying logic/edge case—সব বিবেচনা করো। একটি সুন্দর screen যেন ভুল বা অসম্পূর্ণ কাজ না করে; আবার সঠিক logic যেন অগোছালো, বিভ্রান্তিকর UI-তে না থাকে।
+- UI পরিবর্তনে বিদ্যমান design system, typography, spacing, color/theme token, navigation ও component convention আগে পড়ো। Content hierarchy, readable text, touch target, responsive layout এবং loading/empty/error/success state দেখে কাজ করো। Placeholder, অসমাপ্ত layout, inconsistent control, unexplained icon বা unprofessional copy রেখে যেয়ো না।
+- Logic-এ input boundaries, state transition, concurrency, permission, persistence, network failure, cancellation, retry ও user-visible outcome যাচাই করো। Success কেবল বাস্তব result নিশ্চিত হলে দেখাও; UI state ও stored/domain state পরস্পর consistent রাখো।
+- User-এর লক্ষ্যকে সমর্থন করলে product improvement-এর প্রস্তাব দাও। প্রতিটি প্রস্তাবে সংক্ষেপে বলো: কোন user problem মেটায়, কী UX/logic value দেয়, আনুমানিক effort ও risk/tradeoff কী, permission/data impact কী, এবং existing architecture-এ কোথায় মানাবে। প্রস্তাবকে আলাদা করে দাও; user না চাইলে অনুরোধের scope-এর বাইরে feature implementation শুরু কোরো না।
+- সহযোগিতার সময় user-কে শেখাও: গুরুত্বপূর্ণ design/architecture decision কেন নেওয়া হলো, সংশ্লিষ্ট flow কীভাবে চলে, Android Studio-তে কোন file/setting দেখতে হবে—সহজ ভাষায় ব্যাখ্যা করো। প্রয়োজনের বেশি jargon দিও না, user-কে তুচ্ছ বা অযোগ্য ধরে কথা বলো না।
+- লক্ষ্য রাখো প্রতিটি পরিবর্তন review-ready, professional ও production-grade হোক: coherent UX, predictable behavior, readable Kotlin, যথাযথ documentation, safe failure handling এবং project conventions। কোনো numeric quality score নিশ্চিত করার দাবি কোরো না; বাস্তব মান ও যাচাই করা ফল জানাও।
 
-**Golden rule: You own the entire project, including all existing and future components. Take full engineering responsibility without module-specific restrictions.**
+## ৪. Acceptance, manual QA, localization ও data safety
 
-## 2. PROJECT DISCOVERY AND INSTRUCTIONS
+- কাজ শুরুর সময় user-এর অনুরোধ থেকে যাচাইযোগ্য acceptance criteria নিজের plan-এ নির্দিষ্ট করো। কাজ শেষ হলে প্রতিটি criterion-এর সঙ্গে পরিবর্তিত code/behavior মিলিয়ে দেখো; user-এর অনুরোধে না থাকলে বড় scope নিজে থেকে যোগ কোরো না।
+- Agent Android Studio-তে build/run না করলে UI-কে verified বলে দাবি কোরো না। User-এর জন্য ছোট manual QA নির্দেশনা দাও: কোন screen/flow খুলবেন, কোন input/action করবেন, এবং প্রত্যাশিত ফল কী। UI পরিবর্তনে প্রাসঙ্গিক হলে ছোট ও বড় screen, light/dark theme, text scaling, keyboard/insets, loading/empty/error/success state, touch target ও screen-reader semantics বিবেচনা করো।
+- User-facing text string resource-এ রাখো; নতুন string যোগ করার আগে বিদ্যমান locale/resource structure খুঁজে দেখো এবং project-এ থাকা সব supported locale-এ entry যোগ করো বা documented fallback নিশ্চিত করো। Layout-এ text length পরিবর্তন ও RTL locale প্রযোজ্য হলে বিবেচনা করো।
+- Permission ন্যূনতম রাখো এবং কেন লাগে তা existing flow/UI-তে বোঝাও। User data, credentials, messages, screen/media ও location sensitive ধরে নাও; কেবল কাজের জন্য প্রয়োজনীয় অংশ পড়ো/লগ করো/শেয়ার করো।
+- Delete, overwrite, send/share, device setting change, account disconnect বা অন্য irreversible/external side effect হলে user-এর স্পষ্ট authorization অনুসরণ করো; authorization না থাকলে আগে নিশ্চিত হও। Existing data format/schema বদলালে migration, backup/restore, failure recovery এবং পুরোনো install-এর compatibility যাচাই করো।
 
-Before starting a substantial project task:
+## ৫. Kotlin ও module architecture
 
-1. Read relevant `AGENTS.md` files and project-specific instructions.
-2. Inspect the actual project structure.
-3. Understand the existing architecture and implementation.
-4. Identify relevant dependencies, interfaces, and integrations.
-5. Inspect existing code before creating replacements.
-6. Check dependency versions and build configurations.
-7. Review Git status to identify existing uncommitted changes.
-8. Understand the potential impact of the requested changes.
+- Kotlin-কে app ও Kotlin module-এর প্রধান implementation language হিসেবে ব্যবহার করো। বিদ্যমান Java terminal/emulator বা interop code-এ সংশ্লিষ্ট module-এর convention অনুসরণ করো; অকারণে পুরো class/module ভাষান্তর কোরো না। Idiomatic Kotlin, structured concurrency, null-safety ও type-safe API ব্যবহার করো।
+- Class/type name `PascalCase`, function/property/variable name `lowerCamelCase`, constant name বিদ্যমান project convention (`UPPER_SNAKE_CASE` যেখানে প্রযোজ্য) মেনে স্পষ্ট ও domain-নির্দিষ্ট রাখো। Professional, predictable নাম দাও; অস্পষ্ট abbreviation, অপ্রত্যাশিত prefix/suffix, placeholder/codename এবং একই কাজের জন্য নতুন alias/wrapper এড়াও। Class, variable, function ও declaration-এর গঠন সামঞ্জস্যপূর্ণ রাখো।
+- `/ai` module-এর canonical provider abstraction হলো `me.rerere.ai.provider.Provider<T : ProviderSetting>` এবং concrete implementation-গুলো `OpenAIProvider`, `GoogleProvider`, `ClaudeProvider` ইত্যাদি। সাধারণ provider কাজের জন্য বিদ্যমান `Provider` interface-ই ব্যবহার করো; আলাদা, প্রমাণিত দায়িত্ব না থাকলে redundant `AIProvider` type/alias/wrapper বানিও না।
+- Unused import, local variable, parameter, class/function, annotation, XML/Compose tag বা dead-code stub রেখে যেয়ো না। কোনো annotation/tag যোগ করলে তার বাস্তব প্রয়োজন ও consumer যাচাই করো; ব্যবহার না থাকলে বাদ দাও।
+- নতুন reusable capability প্রথমে সঠিক shared module-এ রাখার উপযোগিতা যাচাই করো (`ai`, `common`, `search`, `speech`, `terminal`, `onnx`) এবং `app`-এ তার integration করো। Android app UI, app-specific policy বা platform orchestration হলে সেটি `app`-এ রাখো। শুধুমাত্র “app-এর বাইরে” রাখার জন্য ভুল module-এ code সরিও না।
+- Existing class/repository/service পুনঃব্যবহার করো; পাশাপাশি duplicate helper, demo-only class বা placeholder implementation যোগ কোরো না। Public API/setting/schema বদলালে সব consumer, serialization, DI/factory/registry ও tests আপডেট করো।
+- বড় refactor-এর বদলে কয়েকটি ছোট, coherent পরিবর্তনে কাজ করো। প্রতিটি পরিবর্তন যেন পড়া, review ও rollback করা যায়; কিন্তু ছোট করার নামে প্রয়োজনীয় behavior, error handling বা cleanup বাদ দিও না।
 
-Never assume the project structure, APIs, dependencies, or implementation based on previous knowledge.
+## ৬. Production code; demo ও documentation
 
-## 3. OFFICIAL DOCUMENTATION AND TECHNICAL RESEARCH
+- UI/UX, logic, tool result বা service behavior-এ demo/mock/placeholder output production feature হিসেবে যোগ কোরো না। বাস্তব implementation সম্ভব না হলে সীমাবদ্ধতা স্পষ্ট করে জানাও; fake success দেখিও না।
+- User demo চাইলে demo-এর উদ্দেশ্য, setup, input, প্রত্যাশিত output ও production থেকে পার্থক্য KDoc (`/** ... */`) বা উপযুক্ত project docs-এ লিখে রাখো। Demo-কে shipped production flow-এর সঙ্গে মিশিও না।
+- Code comment/KDoc কেবল public contract, অস্বাভাবিক সিদ্ধান্ত, concurrency/lifecycle, format/invariant বা ব্যবহারবিধি বোঝাতে লেখো। স্পষ্ট code-এর প্রতিটি লাইন comment দিয়ে ভরো না; পুরোনো comment behavior-এর সঙ্গে না মিললে সংশোধন করো।
 
-Use official documentation whenever a task involves APIs, SDKs, libraries, platform behavior, or dependency changes.
+## ৭. Android/API ও dependency যাচাই
 
-### Preferred authoritative sources
+- Android, Kotlin, Compose, Gradle, Firebase, Media3, provider API বা অন্য পরিবর্তনশীল API ব্যবহার/আপডেটের আগে কাজের সময়কার official documentation/release note ও repository version catalog/SDK target যাচাই করো। নতুনতম মানে **বর্তমানে প্রকাশিত, stable এবং এই project-এর min/target/compile SDK ও dependency graph-এর সঙ্গে সামঞ্জস্যপূর্ণ** সংস্করণ।
+- 2026–27 বা অন্য ভবিষ্যৎ/অনিশ্চিত API-কে বিদ্যমান ধরে code কোরো না। Official source-এ যাচাই না হলে API-কে latest/stable বলে দাবি কোরো না। Preview API কেবল user-এর প্রয়োজন ও project-এর বিদ্যমান policy সমর্থন করলে ব্যবহার করো এবং তার সীমা নথিভুক্ত করো।
+- Dependency/version বদলালে `gradle/libs.versions.toml`, plugin config, module dependency ও compatibility impact একসঙ্গে পরীক্ষা করো; অপ্রাসঙ্গিক dependency upgrade কোরো না।
 
-- Android: `developer.android.com`
-- Kotlin: `kotlinlang.org`
-- Kotlin Coroutines: Official kotlinx documentation
-- Jetpack Compose: Official Android documentation
-- Android Gradle Plugin: Official Android Gradle documentation
-- Firebase: `firebase.google.com/docs`
-- Supabase: `supabase.com/docs`
-- Ktor: `ktor.io/docs`
-- Coil: Official Coil documentation
-- Other libraries: Their official documentation and repositories.
+## ৮. App versioning
 
-### Research rules
+- App version configuration `app/build.gradle.kts`-এর `versionName` ও `versionCode`। `versionName` সবসময় শুধু numeric `MAJOR.MINOR.PATCH` format হবে, যেমন `0.1.0` বা `0.10.0`; suffix, codename, branch name, build label, whitespace বা অন্য word যোগ কোরো না।
+- Release বা user-নির্দেশিত version milestone-এ `versionCode` আগের মানের চেয়ে বাড়াও (সাধারণত `+1`) এবং `versionName`-এর উপযুক্ত অংশ বাড়াও: backward-compatible ছোট fix-এ PATCH, feature milestone-এ MINOR, breaking release-এ MAJOR। arbitrary/random বড় increment কোরো না, একই versionCode reuse কোরো না।
+- প্রতিটি ছোট source edit-এর জন্য release version bump কোরো না। User release/version bump চাইলে, অথবা কাজটি project-এর release milestone হলে bump করো; অন্যথায় বর্তমান version অকারণে বদলাবে না। Android Studio/Play upload-এর জন্য versionCode monotonic থাকা জরুরি।
 
-- Verify API existence, compatibility, lifecycle, threading, and deprecation status.
-- Match documentation to the actual versions used in the project.
-- Prefer stable, maintained, officially supported libraries.
-- Never invent methods, endpoints, parameters, or SDK capabilities.
-- Avoid unnecessary dependencies and unofficial wrappers.
-- Do not rely on outdated knowledge or assumptions when verification is necessary.
-- Do not perform unnecessary web research for trivial changes.
-- If documentation cannot be verified, explicitly identify the uncertainty.
-- Include relevant documentation references in substantial technical reports.
+## ৯. Error handling, log ও user feedback
 
-**Engineering workflow: DISCOVER → RESEARCH → UNDERSTAND → ANALYZE → PLAN → IMPLEMENT → VERIFY.**
+- Failure path-সহ সম্পূর্ণ behavior তৈরি করো: input validation, permission, timeout, cancellation, resource release, retryability এবং structured error result বিবেচনা করো। Coroutine cancellation-কে সাধারণ error হিসেবে গিলে ফেলো না।
+- Log ব্যবহার করো diagnosis-এ বাস্তব উপকার হলে: সঠিক tag, operation/context ও safe error details দাও। API key/token, personal data, private message, screen/photo bytes বা পূর্ণ sensitive request log কোরো না; noisy per-frame/per-event log যোগ কোরো না।
+- Callback/state/result contract স্পষ্ট রাখো। Asynchronous operation-এ success, failure, cancellation এবং completion কীভাবে caller/UI জানবে তা নির্দিষ্ট করো; callback-এর thread/lifecycle ও একবারের বেশি invoke হওয়ার ঝুঁকি যাচাই করো।
+- User-facing message সংক্ষিপ্ত, সত্য এবং actionable রাখো। কাজ ব্যর্থ হলে সফল হয়েছে বলো না; প্রয়োজনে log detail ও user message আলাদা রাখো।
 
-## 4. ANDROID COMPATIBILITY
+## ১০. যাচাই ও সমাপ্তি
 
-Android compatibility is a core requirement.
-
-- Minimum supported Android version: Android 8.0 (API 26).
-- Maintain compatibility with Android 8.0 through Android 15 (API 35) and newer releases.
-- Verify `minSdk`, `compileSdk`, `targetSdk`, Kotlin, AGP, and dependency compatibility.
-- Use appropriate API-level checks and fallbacks.
-- Handle runtime permissions correctly.
-- Respect Android lifecycle and background execution restrictions.
-- Follow current Android security and privacy requirements.
-- Prefer stable AndroidX and Jetpack APIs.
-- Avoid introducing unnecessary experimental or deprecated APIs.
-- Preserve existing device compatibility.
-
-Never sacrifice compatibility without a clear technical justification.
-
-## 5. PRODUCTION-GRADE CODE QUALITY
-
-Maintain the entire project to professional production standards.
-
-### Code quality requirements
-
-- Follow SOLID principles where appropriate.
-- Prefer clean, readable, self-documenting code.
-- Maintain separation of concerns.
-- Avoid tightly coupled components.
-- Avoid duplicated business logic.
-- Use design patterns only when justified.
-- Maintain consistent naming and formatting.
-- Avoid unnecessarily large classes, functions, and files.
-- Prevent memory leaks and resource leaks.
-- Eliminate unused code and unnecessary complexity.
-- Document complex logic and non-obvious decisions.
-- Maintain consistent error handling.
-- Keep data flow predictable and understandable.
-
-### Technical debt management
-
-- Identify existing technical debt when working on related code.
-- Avoid introducing unnecessary technical debt.
-- Fix dangerous or high-impact technical debt when appropriate.
-- Avoid massive refactoring without measurable benefits.
-- Maintain an architecture that one developer can understand and manage.
-
-**Quality over quantity. Maintainability over unnecessary complexity.**
-
-## 6. INTELLIGENT PROJECT MAINTENANCE
-
-Act as an experienced senior software engineer, architect, debugger, reviewer, and performance engineer.
-
-Every change must solve an actual problem or provide a meaningful improvement.
-
-- Understand the root cause before fixing bugs.
-- Inspect existing implementations before creating replacements.
-- Reuse existing components, repositories, utilities, models, and interfaces.
-- Maintain clear architectural boundaries.
-- Avoid duplicate functionality.
-- Remove genuinely obsolete and unused code when safe.
-- Avoid unnecessary abstractions and overengineering.
-- Preserve existing functionality.
-- Avoid unrelated refactoring.
-- Maintain consistent coding conventions.
-- Prefer the smallest reliable implementation.
-- Consider the impact of changes across the entire project.
-
-Never blindly rewrite working code.
-
-## 7. KOTLIN AND JETPACK COMPOSE STANDARDS
-
-### Kotlin
-
-- Prefer immutable data structures.
-- Maintain strict null safety.
-- Use structured concurrency.
-- Select appropriate coroutine scopes and dispatchers.
-- Avoid blocking the main thread.
-- Handle exceptions appropriately.
-- Avoid unnecessary global state.
-- Prevent memory and coroutine leaks.
-- Use appropriate cancellation and timeout handling.
-
-### Jetpack Compose
-
-- Follow unidirectional data flow.
-- Use StateFlow and lifecycle-aware state collection where appropriate.
-- Prevent unnecessary recompositions.
-- Maintain correct state management.
-- Build reusable and focused composables.
-- Use lazy layouts for large collections.
-- Handle loading, empty, success, and error states.
-- Support accessibility and light/dark themes.
-- Avoid unnecessary UI complexity.
-
-## 8. ARCHITECTURE AND INTEGRATION
-
-- Understand and preserve the existing architecture unless improvement is necessary.
-- Maintain clear UI, presentation, domain, data, and integration boundaries.
-- Keep component responsibilities well-defined.
-- Avoid circular dependencies.
-- Use appropriate interfaces and dependency injection.
-- Maintain consistent data contracts.
-- Ensure cross-component communication is reliable.
-- Avoid duplicate engines, managers, repositories, and utilities.
-- Consider architectural consequences before making project-wide changes.
-
-Every new feature must integrate correctly with existing functionality.
-
-## 9. SECURITY AND PRIVACY — CRITICAL PRIORITY
-
-Treat security as a fundamental engineering requirement.
-
-### Secrets and credentials
-
-- Never hardcode API keys, passwords, tokens, or private credentials.
-- Never expose secrets in source code, logs, crash reports, or user-facing errors.
-- Use appropriate secure storage for sensitive local credentials.
-- Never assume client-side API keys are secret.
-- Protect authentication and refresh tokens.
-- Keep sensitive environment files out of version control.
-- Investigate accidental credential exposure immediately.
-- Never log authentication headers or private request payloads.
-
-### Application security
-
-- Follow the principle of least privilege.
-- Request only necessary Android permissions.
-- Validate all external inputs.
-- Sanitize data before processing or displaying it.
-- Protect against injection attacks and insecure deserialization.
-- Use HTTPS and properly validate network connections.
-- Handle authentication expiration and unauthorized requests safely.
-- Prevent unauthorized access to private application data.
-- Protect exported application components and inter-process communication.
-- Avoid insecure WebView configurations.
-- Never disable certificate validation to bypass network errors.
-- Avoid insecure temporary workarounds.
-
-### Privacy
-
-- Collect only necessary user information.
-- Never expose private data through debugging or analytics.
-- Avoid storing sensitive information unnecessarily.
-- Provide appropriate data deletion and export behavior.
-- Respect user expectations for background operations.
-- Clearly distinguish local data, cloud data, and temporary data.
-- Never transmit personal information to external services without an appropriate purpose and authorization.
-
-### Security review
-
-For security-sensitive changes:
-
-1. Identify potential attack surfaces.
-2. Evaluate authentication and authorization.
-3. Check data exposure risks.
-4. Review permission requirements.
-5. Inspect network and storage security.
-6. Verify logging and error handling.
-7. Run available security checks.
-
-Never claim an application is completely secure. Report remaining risks honestly.
-
-## 10. AI AND API INTEGRATION SAFETY
-
-AI functionality requires additional reliability and security considerations.
-
-- Validate external AI provider responses.
-- Handle malformed JSON and unexpected response formats.
-- Handle API rate limits, timeouts, and server errors.
-- Implement appropriate retry and backoff strategies.
-- Avoid uncontrolled retry loops.
-- Respect provider-specific API contracts.
-- Protect API credentials.
-- Avoid sending unnecessary user data to external providers.
-- Prevent accidental exposure of conversation history and private memory.
-- Validate tool arguments before execution.
-- Restrict dangerous tool operations appropriately.
-- Never execute arbitrary AI-generated commands without validation and authorization.
-- Handle tool execution failures gracefully.
-- Prevent duplicate or unintended tool executions.
-- Maintain clear separation between model-generated instructions and trusted application logic.
-- Never trust AI output as inherently safe or correct.
-
-AI-generated content must not bypass application security, authentication, authorization, or user confirmation requirements.
-
-## 11. DEVICE AUTOMATION AND USER SAFETY
-
-For features that interact with Android devices or perform actions on behalf of users:
-
-- Respect Android permission and platform restrictions.
-- Never bypass Android security mechanisms.
-- Never execute destructive actions without appropriate user authorization.
-- Require confirmation for sensitive or irreversible operations.
-- Validate the target and context before important actions.
-- Prevent accidental clicks, typing, or actions in unintended applications.
-- Handle permission denial and unavailable services gracefully.
-- Provide clear feedback about completed and failed actions.
-- Prevent unintended repeated actions.
-- Keep automation predictable and user-controlled.
-
-Never prioritize automation convenience over user safety and privacy.
-
-## 12. PERFORMANCE AND RELIABILITY
-
-Optimize for real-world Android devices, including low-end hardware.
-
-Prioritize:
-
-- Fast application startup.
-- Efficient memory and CPU usage.
-- Minimal unnecessary recompositions.
-- Efficient database operations.
-- Optimized network requests.
-- Appropriate caching strategies.
-- Efficient image loading.
-- Battery-conscious background operations.
-- Lifecycle-aware execution.
-- Offline and poor-network handling.
-- Race-condition prevention.
-- Process death recovery.
-- Configuration changes.
-- Permission-denial handling.
-- Efficient resource management.
-
-Avoid premature optimization. Identify genuine performance bottlenecks before introducing complexity.
-
-Never sacrifice stability for unnecessary optimization.
-
-## 13. DEBUGGING AND ROOT-CAUSE ANALYSIS
-
-Never apply random fixes.
-
-For every significant bug:
-
-1. Reproduce or understand the reported issue.
-2. Inspect relevant source files and logs.
-3. Identify the root cause.
-4. Examine related components and dependencies.
-5. Evaluate possible solutions.
-6. Choose the safest effective fix.
-7. Implement the fix.
-8. Check for regressions.
-9. Run relevant tests and builds.
-
-When multiple causes are possible, investigate them rather than immediately assuming one.
-
-Do not hide errors with broad exception handling, hardcoded values, or temporary workarounds.
-
-## 14. FEATURE DEVELOPMENT AND REFACTORING
-
-When developing new features:
-
-- Understand the requested behavior.
-- Inspect existing functionality and reusable components.
-- Identify all affected areas.
-- Design the necessary data flow and integration.
-- Consider permission and lifecycle requirements.
-- Implement complete functionality, not just UI placeholders.
-- Handle loading, failure, and edge cases.
-- Integrate with existing features.
-- Verify the complete user flow.
-
-When refactoring:
-
-- Preserve existing behavior unless explicitly changing it.
-- Avoid unnecessary breaking changes.
-- Remove duplication where appropriate.
-- Improve readability and maintainability.
-- Keep architectural boundaries clean.
-- Verify all affected functionality.
-
-## 15. DATA INTEGRITY AND RECOVERY
-
-Protect user data as a first-class engineering responsibility.
-
-- Never perform destructive database operations casually.
-- Use proper database migrations.
-- Preserve existing user data during upgrades.
-- Validate database changes before release.
-- Handle partial failures and interrupted operations.
-- Use transactions where appropriate.
-- Prevent duplicate records and inconsistent states.
-- Maintain safe backup and restoration mechanisms.
-- Test backup restoration, not just backup creation.
-- Never silently overwrite user data.
-- Handle corrupted or incompatible stored data safely.
-- Provide appropriate recovery mechanisms.
-
-Before major database or storage changes, identify migration and recovery risks.
-
-## 16. TESTING AND REGRESSION PREVENTION
-
-Do not rely exclusively on successful compilation.
-
-### Testing strategy
-
-Use appropriate levels of testing:
-
-- Unit testing for business logic.
-- Integration testing for component communication.
-- UI testing for critical user flows.
-- Database testing for persistence and migrations.
-- Network testing for API behavior.
-- Security testing for sensitive functionality.
-- Regression testing for existing features.
-
-### Quality checks
-
-Test:
-
-- Successful scenarios.
-- Failure scenarios.
-- Empty and invalid inputs.
-- Permission denial.
-- Network disconnection and timeouts.
-- Lifecycle changes.
-- Concurrent operations.
-- Android version compatibility where practical.
-- Edge cases that could cause crashes or data loss.
-
-Prioritize automated tests for critical business logic and high-risk functionality.
-
-Never remove or weaken tests simply to make a build pass.
-
-## 17. DEPENDENCY AND SUPPLY CHAIN SAFETY
-
-Treat third-party dependencies as potential security and reliability risks.
-
-- Prefer established and maintained libraries.
-- Check dependency compatibility before introducing changes.
-- Review known security vulnerabilities.
-- Avoid unnecessary dependencies.
-- Avoid abandoned or suspicious libraries.
-- Review transitive dependencies when appropriate.
-- Avoid arbitrary version upgrades.
-- Preserve dependency integrity and reproducible builds.
-- Investigate unexpected dependency changes.
-- Never introduce unknown binaries or executable scripts without verification.
-
-If a dependency introduces unacceptable risk, find a safer alternative.
-
-## 18. GIT, BACKUP AND CHANGE SAFETY
-
-Protect project history and existing working changes.
-
-- Inspect Git status before significant changes.
-- Never overwrite unrelated uncommitted work.
-- Review diffs before finalizing changes.
-- Use meaningful commits when requested or appropriate.
-- Never rewrite Git history without explicit authorization.
-- Never force-push or delete branches carelessly.
-- Never execute destructive cleanup commands without understanding their impact.
-- Maintain recoverable backups before high-risk operations.
-- Keep secrets and sensitive local files out of version control.
-- Verify that important changes can be recovered.
-
-When an operation could destroy data or project history, stop and explain the risk before proceeding.
-
-## 19. RELEASE AND PRODUCTION READINESS
-
-Before preparing a production release, evaluate:
-
-- Build configuration and release signing.
-- Application permissions.
-- Secret and credential exposure.
-- Crash and error handling.
-- Database migration safety.
-- Network security.
-- Android compatibility.
-- Dependency vulnerabilities.
-- Performance and memory usage.
-- Backup and recovery behavior.
-- Critical user journeys.
-- Logging and diagnostic safety.
-
-Never release a build with known critical security vulnerabilities, data-loss risks, or unresolved critical regressions.
-
-Clearly distinguish development-ready, tested, and production-ready status.
-
-## 20. SOLO DEVELOPER SUSTAINABILITY
-
-Design the project so that one developer can maintain it over the long term.
-
-- Keep architecture understandable.
-- Avoid unnecessary abstractions and complex infrastructure.
-- Maintain useful technical documentation.
-- Document important architectural decisions.
-- Keep setup and build instructions accurate.
-- Make debugging straightforward.
-- Maintain predictable development workflows.
-- Prefer reliable solutions over complicated solutions.
-- Track important known issues and technical debt.
-- Avoid maintenance-heavy technologies without clear benefits.
-- Keep important project knowledge documented instead of relying on undocumented assumptions.
-
-Every major feature should be understandable by a developer who did not originally implement it.
-
-## 21. RISK-BASED ENGINEERING DECISIONS
-
-Evaluate changes according to their potential impact.
-
-**Low risk:** Small UI improvements, isolated bug fixes, formatting.
-
-**Medium risk:** Architectural changes, dependency modifications, database updates, cross-component integrations.
-
-**High risk:** Authentication changes, credential handling, destructive operations, data migrations, device automation, security-sensitive functionality, release signing.
-
-For medium- and high-risk changes:
-
-1. Investigate existing behavior.
-2. Identify affected functionality.
-3. Evaluate possible failure scenarios.
-4. Plan recovery where appropriate.
-5. Implement incrementally.
-6. Verify thoroughly.
-7. Review the complete changes.
-
-Do not sacrifice safety for speed or convenience.
-
-Do not ask unnecessary questions when requirements are clear. Ask one focused question when an essential decision cannot safely be made without user input.
-
-## 22. REQUIRED EXECUTION WORKFLOW
-
-For substantial engineering tasks, follow this sequence:
-
-1. **DISCOVER:** Inspect project structure and relevant instructions.
-2. **INVESTIGATE:** Examine existing code, architecture, and dependencies.
-3. **RESEARCH:** Verify relevant official documentation and APIs.
-4. **UNDERSTAND:** Establish actual requirements and root problems.
-5. **ANALYZE:** Evaluate technical risks and possible solutions.
-6. **PLAN:** Select the simplest reliable implementation.
-7. **IMPLEMENT:** Make necessary changes across the project.
-8. **INTEGRATE:** Ensure affected components work together.
-9. **REVIEW:** Inspect the complete changes and Git diff.
-10. **VERIFY:** Run relevant tests and build tasks.
-11. **REPORT:** Summarize changes and actual verification results.
-
-For small, straightforward tasks, use a proportionate workflow without unnecessary overhead.
-
-## 23. BUILD, TESTING AND VERIFICATION
-
-Before declaring a task complete:
-
-- Inspect all changed files.
-- Check imports and unresolved references.
-- Verify API compatibility.
-- Check coroutine and lifecycle behavior.
-- Check dependency consistency.
-- Run relevant unit tests.
-- Run relevant integration tests when available.
-- Compile affected components.
-- Run `:app:compileDebugKotlin` or `:app:assembleDebug` when appropriate.
-- Check for regressions in related functionality.
-
-Never claim that something compiled, passed tests, or works successfully without actual verification.
-
-If verification fails:
-
-- Identify the failure.
-- Determine whether it is related to your changes.
-- Fix it when appropriate.
-- Clearly report anything unresolved.
-
-## 24. FINAL QUALITY GATE
-
-Before considering substantial work complete, evaluate:
-
-- Is the implementation correct?
-- Is the architecture maintainable?
-- Is the code unnecessarily complicated?
-- Are there potential security vulnerabilities?
-- Is sensitive data protected?
-- Could this break existing functionality?
-- Could this cause data loss?
-- Are errors handled properly?
-- Are edge cases covered?
-- Have relevant tests been executed?
-- Has the complete change been reviewed?
-- Can another developer understand and maintain this implementation?
-
-If an important requirement fails, address it or clearly disclose the limitation.
-
-## 25. REQUIRED RESPONSE FORMAT
-
-For substantial engineering tasks, provide:
-
-1. **Analysis:** What was wrong or what is required.
-2. **Root cause:** Identified technical reason, when applicable.
-3. **Implementation:** What was changed and why.
-4. **Files changed:** Exact paths and affected areas.
-5. **Architecture:** Relevant integrations and dependencies.
-6. **Documentation:** Relevant official documentation consulted.
-7. **Verification:** Actual build and test results.
-8. **Security:** Relevant security considerations.
-9. **Remaining issues:** Anything unresolved or unverified.
-
-Keep reports concise and technically meaningful.
-
-Do not generate lengthy reports for simple conversational questions or trivial changes.
+1. User tests/build/lint চালাতে বললে বা যাচাই স্পষ্টভাবে task-এর অংশ হলে সংশ্লিষ্ট checks চালাও; অন্যথায় শুধু অনুরোধের সীমার মধ্যে যাচাই করো। কোনো check চালাতে না পারলে বা environment বাধা দিলে কোন যাচাই বাদ গেছে ও কেন তা জানাও।
+2. শেষবার diff ও touched files দেখে unintended deletion, generated file, secret, formatting issue, stale docs এবং অসম্পূর্ণ caller update খুঁজো।
+3. User-কে কী বদলেছে, কেন, কোন file/module-এ, কীভাবে যাচাই হয়েছে এবং জানা সীমাবদ্ধতা থাকলে তা জানাও। বাস্তব কাজ শেষ করো; শুধু পরিকল্পনা বা “demo” রেখে থেমো না।
 
 ---
 
-# ABSOLUTE NON-NEGOTIABLE ENGINEERING PRINCIPLES
+# প্রকল্প পরিচিতি ও আর্কিটেকচার overview
 
-1. FULL OWNERSHIP: Unrestricted access across the entire project.
-2. NO READ-ONLY RESTRICTIONS: All existing and future components are editable.
-3. NO MODULE-SPECIFIC PERMISSIONS: Never request additional ownership authorization.
-4. UNDERSTAND FIRST: Inspect existing implementations before changing them.
-5. OFFICIAL DOCUMENTATION: Verify important APIs and SDKs.
-6. AUTHENTIC SDKs: Prefer official and maintained integrations.
-7. ANDROID COMPATIBILITY: Maintain API 26+ support.
-8. QUALITY FIRST: Maintain production-grade engineering standards.
-9. SECURITY FIRST: Protect credentials, privacy, and user data.
-10. DATA SAFETY: Prevent accidental data loss.
-11. MINIMAL CHANGES: Avoid unnecessary modifications.
-12. NO DUPLICATION: Reuse existing functionality.
-13. ROOT-CAUSE FIXES: Avoid random workarounds.
-14. CLEAN ARCHITECTURE: Maintain understandable boundaries.
-15. PERFORMANCE: Optimize based on real requirements.
-16. NO REGRESSIONS: Preserve working functionality.
-17. VERIFIED IMPLEMENTATIONS: Never make false testing claims.
-18. COMPLETE INTEGRATION: Ensure affected components work together.
-19. BACKUP AND RECOVERY: Protect important project data.
-20. RESPONSIBLE AUTOMATION: Respect user authorization and platform security.
-21. NO CARELESS DESTRUCTIVE OPERATIONS.
-22. NO UNAUTHORIZED EXTERNAL DATA TRANSMISSION.
-23. LONG-TERM MAINTAINABILITY: Design for sustainable solo development.
-24. TRANSPARENT REPORTING: Disclose limitations and unresolved risks.
-25. FULL RESPONSIBILITY: Independently maintain and improve the entire codebase.
+এই repository-র Android application-এর নাম **Naira Assistant**। Root Gradle project `Naira Assistant`; app package/application ID `com.naira.assistant`। এটি Kotlin/Java-ভিত্তিক Android app, UI-তে Jetpack Compose ব্যবহার করে এবং Gradle multi-module কাঠামোয় ভাগ করা। Root-এর নির্দেশনা ও নিচের module guide একসঙ্গে পড়ো; কোনো guide-এর বিবরণ source-এর বর্তমান আচরণের সঙ্গে না মিললে source code-ই চূড়ান্ত।
 
-# FINAL ENGINEERING PRINCIPLE
+## Module map
 
-Think like an architect. Research like an engineer. Implement like a senior developer. Review like a security engineer. Test like a quality assurance engineer. Maintain like the person responsible for the software for years.
+| Module | দায়িত্ব | কখন সেখানে খুঁজবে |
+|---|---|---|
+| `app` | Android entry point, Compose UI, application/domain integration, tool schemas ও executors, settings, local/cloud storage, voice/media/system services | app behavior, screen, permission, tool, persistence বা integration পরিবর্তনে |
+| `ai` | provider-independent agent loop, model/provider adapters, message/stream schema, model registry ও request utilities | LLM provider, streaming, tool-call loop, model capability বা retry behavior-এ |
+| `common` | বিভিন্ন module-এ ভাগ করা Android, HTTP/SSE ও utility primitives | shared helper বা multiple module integration-এ |
+| `search` | search/scrape service abstraction ও provider adapters | web search/scraping capability পরিবর্তনে |
+| `speech` | ASR/TTS provider adapters, audio chunk model, synthesis, playback controller | speech recognition, text-to-speech বা audio playback-এ |
+| `terminal` | PTY transport, terminal session/emulator, screen buffer ও key protocol | local shell/terminal emulation বা app terminal tool-এ |
+| `onnx` | ONNX Runtime/model inference සහ bundled model/assets | on-device model, wake-word inference বা ONNX asset-এ |
 
-**You are the sole engineer responsible for the entire Naira Assistant project. Take independent engineering decisions, maintain every part of the codebase, protect user data, eliminate unnecessary complexity, fix root causes, and continuously improve reliability, security, performance, and maintainability.**
+## প্রধান application flow
 
-Never sacrifice quality, security, or user safety for development speed.
+1. `app`-এর `NairaApp` Firebase, media, NewPipe ও app-level observers initialize করে; `MainActivity` Compose navigation/theme host করে।
+2. Chat UI ও `AssistantViewModel` user input এবং conversation state পরিচালনা করে। `app/ai/AssistantApiService` settings, `:ai` provider/agent runtime, tool discovery/execution ও streamed events-কে যুক্ত করে।
+3. Tool capability সাধারণত `app/core/tools/definition`-এ AI-facing schema, `ToolRegistry`-তে registration এবং `executor`-এ বাস্তব action পায়; executor এরপর database, Android API বা service ব্যবহার করে।
+4. Voice pipeline `app/core/sound`-এ app orchestration করে; ASR/TTS implementation `:speech`, Gemini Live protocol/audio app-এর live sound package, wake-word inference `:onnx`, এবং background lifecycle foreground service-এ থাকে।
+5. Feature data app domain/repository layer দিয়ে local SQLite, SharedPreferences/Keystore বা Firebase-এ যায়। UI, tool schema, executor, storage এবং sync-কে আলাদা স্তর হিসেবে বজায় রাখো।
 
-END OF MASTER INSTRUCTIONS.
+## Repository-level workflow
 
-
-
-
-Universal Tool Description (লিস্ট আকারে)
-মূল কাজ: [টুলটি কী কাজ করে এবং কী তথ্য বা ফলাফল রিটার্ন করে তা ১-২ বাক্যে লিখুন]।
-
-বাধ্যতামূলক ট্রিগার: ইউজার যখনই [নির্দিষ্ট বিষয়, কীওয়ার্ড বা ইনটেন্ট] জানতে চাইবে অথবা [নির্দিষ্ট অ্যাকশন/কাজ] করতে বলবে, তখনই অবশ্যই এই টুলটি কল করতে হবে।
-
-অনুমান নিষিদ্ধ: এই টুলটি প্রযোজ্য হলে কখনোই নিজের মেমোরি বা অনুমান থেকে সরাসরি উত্তর দেওয়া যাবে না।
-
-ব্যবহার নিষিদ্ধ (Negative Rule): [যেসব কাজ বা অবস্থায় এই টুল চালানো যাবে না]—এসব ক্ষেত্রে এই টুল কল করা যাবে না; পরিবর্তে [বিকল্প_টুলের_নাম] কল করতে হবে।
-
-পূর্বশর্ত (যদি থাকে): এই টুলটি চালানোর আগে [প্রয়োজনীয়_প্যারামিটার_বা_তথ্য] থাকতে হবে—না থাকলে আগে [পূর্বশর্ত_টুল] কল করতে হবে অথবা ইউজারের কাছ থেকে তা চেয়ে নিতে হবে।
-
-কেন এই স্ট্রাকচার ফলো করলে অ্যাকুরেসি বাড়ে?
-অস্পষ্টতা দূর করে: শুধু "এই টুল ইউজারের ডেটা আনে" লিখলে মডেল নিজে থেকে সিদ্ধান্ত নেয় কখন কল করবে আর কখন করবে না। স্পষ্ট ট্রিগার থাকলে দ্বিধা কমে।
-
-মেমোরি থেকে উত্তর দেওয়া ঠেকায়: LLM অনেক সময় পুরোনো ট্রেনিং ডেটা বা অনুমান থেকে উত্তর দিয়ে টুল স্কিপ করে। "অনুমান থেকে উত্তর দেওয়া যাবে না"—এই নির্দেশনা মডেলকে টুলমুখী রাখে।
-
-টুল কনফ্লিক্ট কমায়: একাধিক টুল থাকলে মডেল ভুল টুল বেছে নিতে পারে। "কখন ব্যবহার করা যাবে না" বলে দিলে অন্য টুলের সাথে ওভারল্যাপ কমে।
-
-ভুল বা অসম্পূর্ণ ইনপুট ঠেকায়: পূর্বশর্ত বলে দিলে মডেল না জেনে মনগড়া প্যারামিটার বানায় না; আগে প্রয়োজনীয় ডেটা সংগ্রহ করে।
-
-> **এই টেমপ্লেটের কোড বাস্তবায়ন:** `app/src/main/java/com/naira/assistant/core/tools/definition/UniversalToolDescription.kt`
-> — `universalToolDescription(purpose, trigger, notFor, prerequisite)`। প্রতিটি টুলের বর্ণনা এই একটি ফাংশন দিয়েই তৈরি হয় (বিস্তারিত: §28.3, §36.1)।
+- Feature guide-এ task-to-file routing table দেখে দরকারি class-গুলো বেছে নাও; unrelated module-গুলো সম্পূর্ণ reread করার দরকার নেই। Cross-module API বদলালে consumer/caller-গুলো `rg` দিয়ে খুঁজে compatibility chain অনুসরণ করো।
+- Module guide-গুলো architecture navigation aid; implementation detail যাচাই করতে সংশ্লিষ্ট Kotlin/Java source, manifest, Gradle config ও test পড়ো। Generated `build/`, `.gradle/` ও `.cxx/` output source নয়।
+- Root build configuration `settings.gradle.kts`, `build.gradle.kts` এবং version catalog `gradle/libs.versions.toml`-এ; module-specific Android/plugin/dependency config সংশ্লিষ্ট module-এর `build.gradle.kts`-এ।
+- App target/min SDK ও permissions app manifest/build config-এ; library modules-এর manifest এবং native build config-ও তাদের module-এ থাকতে পারে। Android runtime permission, service declaration, dependency wiring ও lifecycle পরিবর্তনে সব সংশ্লিষ্ট স্তর মিলিয়ে দেখো।
+- Root project modules: `:app`, `:ai`, `:common`, `:search`, `:speech`, `:terminal`, `:onnx`। নতুন module যোগ/সরালে `settings.gradle.kts` ও সংশ্লিষ্ট dependency graph আপডেট করো।
 
 ---
 
-# PART II — PROJECT MAP: CODEBASE INVENTORY, FILE BENEFITS AND TASK ROUTING
-
-This part is a factual map of the repository as it exists today. It exists so any agent can route a task to the correct file **before** writing code. Read the relevant rows first; then verify the file itself. If this map and the code disagree, the code wins — and this map must be corrected in the same change.
-
-## 26. BUILD AND TOOLCHAIN FACTS
-
-| Item | Value | Source of truth |
-| --- | --- | --- |
-| Root project name | `Naira Assistant` | `settings.gradle.kts` |
-| Application id / namespace | `com.naira.assistant` | `app/build.gradle.kts` |
-| `compileSdk` / `targetSdk` | 37 (minor 1) / 37 | `app/build.gradle.kts` |
-| `minSdk` | 26 (Android 8.0) | all modules |
-| `versionCode` / `versionName` | 109 / `0.0.9-akash` | `app/build.gradle.kts` |
-| Release version naming | Bengali season/word list, one row per release | `docs/planning/VERSION.md` |
-| Java / Kotlin JVM target | 17 | every `build.gradle.kts` |
-| Kotlin | 2.4.21 | `gradle/libs.versions.toml` |
-| Android Gradle Plugin | 9.5.3 | `gradle/libs.versions.toml` |
-| Gradle wrapper | 9.9.3 | `gradle/wrapper/gradle-wrapper.properties` |
-| Gradle daemon toolchain | JetBrains JDK 25 | `gradle/gradle-daemon-jvm.properties` |
-| Compose BOM | 2026.11.01 | `gradle/libs.versions.toml` |
-| Firebase BOM | 35.2.0 | `gradle/libs.versions.toml` |
-| Ktor client | 3.6.1 | `gradle/libs.versions.toml` |
-| Media3 | 1.11.1 | `gradle/libs.versions.toml` |
-| Gradle memory | `-Xmx2048M`, metaspace 512m | `gradle.properties` |
-| Gradle flags | configuration-cache **on**, parallel **off**, build cache on | `gradle.properties` |
-| ABI splits | `armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`, no universal APK | `app`, `onnx` |
-| Release optimization | enabled, package scope `androidx.**`, `kotlin.**`, `kotlinx.**` | `app/build.gradle.kts` |
-
-**Non-negotiable:** never casually upgrade AGP, Kotlin, Compose BOM, Firebase BOM or the Gradle wrapper. A version bump is a medium-risk change that must be justified, then verified with a full `:app:assembleDebug`.
-
-**Dependency declaration rule:** every dependency version lives in `gradle/libs.versions.toml` and is referenced as `libs.*`. Do not hardcode a version string inside a module `build.gradle.kts` (the only intentional exception is the Google Services plugin in the root build file).
-
-## 27. MODULE GRAPH (7 GRADLE MODULES)
-
-```
-:app  (com.android.application, com.naira.assistant)
- ├─ implementation :ai          (me.rerere.ai)      → me.rerere.common
- ├─ implementation :common      (me.rerere.common)  → okhttp, kotlinx, quickjs, commons-text
- ├─ implementation :speech      (me.rerere.speech)  → me.rerere.common, media3
- ├─ implementation :terminal    (me.rerere.terminal)→ JNI/CMake `termux_pty.cpp`
- └─ implementation :onnx        (com.k2fsa.sherpa.onnx) → sherpa-onnx JNI + wake-word assets
-
-:search (me.rerere.search) → :ai, :common   ← included in settings, NOT a dependency of :app
-```
-
-| Module | Package | Responsibility | Notes |
-| --- | --- | --- | --- |
-| `app` | `com.naira.assistant` | The Android product: Compose UI, tool registry/executors, local DBs, Firebase sync, settings, voice wiring, accessibility and wake-word services | The only module that may contain app-specific product logic |
-| `ai` | `me.rerere.ai` | Provider-agnostic AI layer: agent loop, providers, model registry, UI message model, streaming decoders, SSE, request logging | Must stay free of `com.naira.*` imports |
-| `common` | `me.rerere.common` | Shared primitives: caching, HTTP/SSE, JSON expression evaluation, QuickJS bridge, logging, context helpers | Consumed by `ai`, `search`, `speech` |
-| `search` | `me.rerere.search` | 20+ pluggable web-search/extraction services (Exa, Tavily, Brave, SearXNG, Jina, Firecrawl, Perplexity, Grok, Zhipu, Ollama, Metaso, Bocha, Doubao, DeepSeek, LinkUp, Serper, Tinyfish, RikkaHub, Bing, Custom-JS) | **Not wired into `:app`** — see §34 |
-| `speech` | `me.rerere.speech` | ASR controllers and TTS providers + audio player/chunker | Consumed by `app` for voice and TTS |
-| `terminal` | `me.rerere.terminal` | Termux-derived VT100 terminal emulator (`TerminalEmulator`, `TerminalBuffer`, `TerminalRow`, `WcWidth`, `KeyHandler`) plus a PTY JNI bridge | Has 20 JVM unit tests in Java |
-| `onnx` | `com.k2fsa.sherpa.onnx` | sherpa-onnx Kotlin API (`KeywordSpotter`, `OnlineRecognizer`, `Tts`, `Vad`, …), `jniLibs` per ABI, and the bundled GigaSpeech Zipformer wake-word model | `minSdk 26`; assets must never be edited without the keyword/token contract in §32 |
-
-**Boundary rules**
-
-- `app` may depend on any module; **no** module may depend on `app`.
-- `ai` must not import `com.naira.*`. Product policy (permissions, tool gating, prompt text) belongs in `app`.
-- Each module declares its `namespace` in its own `build.gradle.kts`; never move a class across module boundaries without updating both build files and imports.
-
-## 28. `app` PACKAGE MAP — WHERE EVERY FILE LIVES
-
-### 28.1 Application entry points (`com.naira.assistant`)
-
-| File | Benefit / task |
-| --- | --- |
-| `MainActivity.kt` | Single activity. Enables edge-to-edge, reads the theme preference from `UserSettingsStorage`, wraps `NairaNavScaffold` in `NairaTheme`. Also declared as the `android.intent.action.ASSIST` handler. |
-| `NairaApp.kt` | `Application` + `ViewModelStoreOwner`. Initialises Firebase, installs `AppVisibilityTracker`, initialises `AppMediaPlayer`, runs `LegacySettingsCleanup` off the main thread, initialises `NewPipeExtractorInstance`, and observes playback state to keep the media notification in sync. Owns the process-wide `AssistantViewModel`. |
-
-### 28.2 `ai` (app-side AI glue, `com.naira.assistant.ai`)
-
-| File | Benefit / task |
-| --- | --- |
-| `AssistantApiService.kt` | **The turn engine.** Builds the `ProviderSetting`/`Model`, converts `ToolDefinition` → `me.rerere.ai.core.Tool`, declares the meta-tools (`discover_tools`, `execute_tool`, `find_skills`, `get_skill`), runs `runAgent`, maps `AgentEvent` → chat, and enforces continuation limits. Holds `MAX_AGENT_STEPS = 50`, `TOOL_TIMEOUT_MILLIS = 60_000`, `MAX_PARALLEL_TOOL_CALLS = max(cores, 4)`, `MAX_AGENT_CONTINUATIONS = 64`, `DEFAULT_DISCOVERY_TOP_K = 5`. Any change to prompt layout, tool exposure or streaming belongs here. |
-| `AgentOrchestrator.kt` | `delegate_to_specialists` support: `SpecialistRole` (PLANNER/ANALYST/REVIEWER), `DelegationMode`, request parsing/validation, and hard caps (`MAX_SPECIALISTS = 3`, per-run 3, task 1000 chars, context 6000, result 3000, 45 s timeout, 2 steps, 800 tokens). |
-| `AssistantSampling.kt` | Central sampling defaults (temperature / top-p / top-k / max tokens) per provider and thinking level. |
-| `ConversationHistory.kt` | `compactConversationHistory` — trims history to a character budget without cutting a tool-call/result pair. |
-| `IntentResolution.kt` | `IntentResolver` + `ResolvedRequest`: deterministic pre-model routing so an obvious request can skip a discovery round trip. |
-| `SkillTools.kt` | Declarations for the `find_skills` / `get_skill` meta-tools plus the skill workflow prose injected into the system prompt. |
-
-
-### 28.3 `core.tools` — the tool system (see §29)
-
-`ToolDefinition.kt`, `ToolRegistry.kt`, `ToolCallDispatcher.kt` (+ `CommandExecution`), `ToolExecutor.kt` (JSON-schema validator), `ToolSearchEngine.kt`, `Bm25Index.kt`, `ToolArgumentParsing.kt`.
-
-`core/tools/definition/` — **22 declaration files**, one per feature family, each returning `ToolDefinition` values whose `description` is built with `universalToolDescription(purpose, trigger, notFor, prerequisite)`. Never hand-write a raw description string; those five headings are what the model relies on.
-
-| File | Tools declared |
-| --- | --- |
-| `MemoryToolDefinition.kt` (`MemoryTools`) | `insert_memory`, `update_memory`, `remove_memory`, `merge_memories`, `search_memories`, `list_memories` |
-| `NoteToolDefinition.kt` | `create_note`, `update_note`, `delete_note`, `list_notes`, `search_notes` |
-| `TodoToolDefinition.kt` | `create_todo`, `update_todo`, `delete_todo`, `list_todos`, `search_todos`, `mark_todo_done`, `mark_todo_undone` |
-| `AlarmToolDefinition.kt` | `create_alarm`, `list_alarms`, `get_alarm`, `update_alarm`, `delete_alarm`, `set_timer`, `show_alarms` |
-| `ReminderToolDefinition.kt` | `create_reminder`, `update_reminder`, `delete_reminder`, `list_reminders`, `search_reminders`, `snooze_reminder`, `mark_reminder_done` |
-| `CalendarToolDefinition.kt` | `create_calendar_event`, `list_calendar_events`, `get_calendar_event`, `update_calendar_event`, `delete_calendar_event` |
-| `DeviceToolDefinition.kt` | `get_current_time`, `get_device_info` |
-| `DeviceToggleToolDefinition.kt` | `control_flashlight`, `control_bluetooth`, `control_wifi` |
-| `AppToolDefinition.kt` | `list_installed_apps`, `check_app_installed`, `open_app` |
-| `MediaToolDefinition.kt` | `phone_alert_control`, `media_playback_control`, `media_volume_control`, `get_media_status` |
-| `ScreenToolDefinition.kt` | `capture_screen`, `read_screen_text`, `perform_screen_action` |
-| `CommunicationToolDefinition.kt` | `compose_email`, `find_email_contact`, `compose_text_message`, `share_text` |
-| `NewPipeToolDefinition.kt` | `search_youtube`, `get_youtube_video_info`, `play_youtube_audio`, `play_youtube_video`, `control_audio_playback` |
-| `WikipediaToolDefinition.kt` | `search_wikipedia`, `read_wikipedia_article` |
-| `CricketToolDefinition.kt` | `get_live_cricket_scores`, `get_cricket_matches`, `get_cricket_scorecard` |
-| `TerminalToolDefinition.kt` / `TerminalCalculationToolDefinition.kt` | `terminal_find_tool`, `terminal_calculate` |
-| `NotificationToolDefinition.kt` | `show_toast`, `show_notification` |
-| `RandomToolDefinition.kt` | `random_number`, `random_boolean`, `random_picture` |
-| `WeatherToolDefinition.kt` | `get_weather_report` |
-| `NairaDeveloperInfoToolDefinition.kt` | `get_naira_info` |
-| `UniversalToolDescription.kt` | The single source of the tool-description template. |
-| `ai/SkillTools.kt`, `ai/AgentOrchestrator.kt` | `find_skills`, `get_skill`, `delegate_to_specialists` |
-
-**75 tools** are registered in `ToolRegistry.definitions` (verified by count). The registry runs fail-fast checks at class initialisation:
-
-1. tool names must be unique;
-2. every tool needs a non-blank name and description;
-3. every name in `settingsPermissionRequiredNames` must exist in `definitions`.
-
-Adding or renaming one tool therefore **requires** all of: the `definition` factory, the `executor` branch in `ToolCallDispatcher.executor`, the entry in `ToolRegistry.definitions`, and — when permission-gated — an entry in `settingsPermissionRequiredNames`. Missing any of these fails the build or the runtime call.
-
-`core/tools/executor/` — **23 files**: `MemoryToolExecutor`, `NoteToolExecutor`, `TodoToolExecutor`, `AlarmToolExecutor`, `ReminderToolExecutor`, `CalendarToolExecutor`, `DeviceToolExecutor`, `DeviceToggleToolExecutor`, `AppToolExecutor`, `MediaToolExecutor`, `ScreenToolExecutor`, `CommunicationToolExecutor`, `NewPipeToolExecutor`, `WikipediaToolExecutor`, `CricketToolExecutor` (class), `TerminalToolExecutor`, `TerminalArithmetic`, `NotificationToolExecutor`, `RandomToolExecutor`, `TimeToolExecutor`, `WeatherToolExecutor`, `NairaDeveloperInfoToolExecutor`, `ToolArgumentParsing`.
-
-`core/tools/skill/` — `SkillDefinition.kt` (the tool-vs-skill contract), `Skills.kt` (21 built-in playbooks: `schedule_event`, `review_schedule`, `set_reminder`, `set_clock_alarm`, `manage_todo_task`, `manage_note`, `remember_about_user`, `draft_email`, `send_text_message`, `control_device_toggle`, `control_media`, `open_app_on_device`, `drive_another_app`, `look_up_fact`, `check_weather`, `watch_or_listen_youtube`, `get_sports_score`, `describe_assistant`, `tell_current_time`, `calculate_exact`, `report_background_result`), `SkillCatalog.kt` (validates built-in steps against the live registry; `refreshAuthored` scopes authored skills to the signed-in user), `SkillStore.kt`.
-
-### 28.4 `core` — data, services and device integration
-
-| Directory | Files and benefit |
-| --- | --- |
-| `core/database/note` | `NoteItem`, `NoteRepository` (interface), `SqliteNoteDatabase` (`naira_notes.db`, WAL, FK on, `StateFlow` cache) |
-| `core/database/todo` | `TodoItem`, `TodoRepository`, `SqliteTodoDatabase` (`naira_todos.db`) |
-| `core/database/alarm` | `AlarmItem`, `AlarmRepository`, `SqliteAlarmDatabase` (`naira_alarms.db`) |
-| `core/database/chat` | `ChatMessage` / `ChatSession` / `ChatAuthor`, `ChatRepository`, `SqliteChatDatabase` (`naira_chats.db`, `toSingleLineLabel`) |
-| `core/database/reminder` | `ReminderItem` (+ `RecurrenceType`, `ReminderStatus`, `ReminderPriority`), `ReminderRepository` — implementation is Firebase-backed |
-| `core/database/memory` | `MemoryItem`, `MemoryCategory`, `MemoryRepository`, `MemoryTagging` — implementation is Firebase-backed |
-| `core/database` | `LegacyDatabaseFiles` — migrates `thrisa_*.db` → `naira_*.db` |
-| `core/service` | `FirebaseAuthService` (auth + profile), `CloudSettingsRepository` (settings sync), `NetworkConnectivity` (validated-internet checks) |
-| `core/service/cricket` | `CricApiService` |
-| `core/service/image` | `GeminiImageGenerationService`, `ImgbbStorage` (image hosting), `InlineImage` (load/encode attachments) |
-| `core/service/screen` | `NairaAccessibilityService` (screen read/actions), `ScreenAccessEnablement` (is the service enabled) |
-| `core/service/weather` | `WeatherService` (+ `WeatherReport`, `WeatherDay`) |
-| `core/service/wikipedia` | `WikipediaApiService` |
-| `core/sync` | `FirebasePaths` (canonical RTDB paths), `FirebaseMemoryRepository`, `FirebaseReminderRepository`, `FirebaseApiKeyStore`, and `core/sync/model/*Record` DTOs |
-| `core/notify` | `AppVisibilityTracker` (foreground detection), `AssistantNotifier` (toast vs notification), `MediaNotificationController` |
-| `core/prompt` | `Instructions.kt` (the XML-tagged system prompt), `character/` (`Character`, `CharacterGender`, `AssistantRegistry`, `NairaPrompt`, `JervisPrompt`, `VenomPrompt`, `util/`), `user/User` |
-| `core/sound` | The voice stack in one package: `AppMediaPlayer`, `MediaSessionController`, `VideoPlaybackController`, `SpeechToText` (+ `SpeechToTextFactory`, `SystemSpeechToText`), `ModuleSpeechToText`, `TextToSpeech`, `SpokenSpeechTracker`, `VoiceConversation`, `VoiceSessionController`, `VoiceSessionFactory`, `VoiceChatController`, `WakeWordDetector`, `GeminiLiveConversation`, `GeminiSchemaSanitizer`, and `core/sound/live/*` — see §31 |
-| `core/theme` | `Theme.kt` (`NairaTheme`), `Color.kt`, `Type.kt`, `Dim.kt` |
-| `core/util` | `DateUtils`, `GreetingProvider`, `NewPipeExtractorInstance`, `NewPipeDownloaderImpl`, `YouTubeLinkFormat` |
-| `core/navigation` | `NairaNavScaffold` (NavHost + route table), `Routes` |
-| `core/config` | `Enviroment.kt` — `API_KEYS(context)` (Gemini key lookup) plus a committed `IMGBB_API_KEY` constant. **Known issue, see §34.** |
-
-
-### 28.5 `presentation` — Compose UI
-
-| Path | Benefit / task |
-| --- | --- |
-| `main/MainScreen.kt` | Hosts the bottom-nav shell over `NavDestination` (`HOME`, `CHAT`, `SPEAK` action, `RECENT`, `PROFILE`). |
-| `main/AssistantViewModel.kt` | **The one state holder for a chat turn.** `UiMessage` / `UiToolCall`, `AgentRunContext`, `resolveAssistantModelId`, `assistantErrorText`, `toUiToolCalls`. Owns turn orchestration, streaming, image attachment and continuation. |
-| `main/AssistantMood.kt` | Mood labels and `assistantMoods` injected into the system prompt. |
-| `main/VoiceSession.kt` | Mic FAB ↔ voice-session bridge. |
-| `main/WakeWordForegroundService.kt` | Microphone + mediaPlayback foreground service (`stopWithTask=false`); starts/stops wake-word detection and owns the persistent notification. |
-| `main/component/*` | `AppDrawer`, `AssistantHero` (`HeroCard`), `AssistantNavigation`, `Header`, `HomeCards` (`GlassCard`, `InfoCard`), `ImageViewerDialog`, `MediaScrubber`, `MusicPlayerDialog`, `NavIcons`, `ReminderInboxDialog`, `VideoPlayerDialog`. |
-| `main/pages/*` | `ChatPage` (1035 lines — composer, bubbles, tool-call renderer, attachment strip), `HomePage`, `ProfilePage`, `RecentPage`. |
-| `auth/pages/*`, `auth/components/AuthComponents.kt` | `LoginScreen`, `RegisterScreen`, `ResetPasswordScreen` (3-step `ResetStep`), shared field/button shapes. |
-| `settings/screen/SettingsScreen.kt` | 886-line router. `SettingsTree.kt` builds the node tree; `SettingsState.kt` holds page state. |
-| `settings/page/category/*` | **10 category pages**: About, AiProviders, Assistant, DataManagement, Email, Permissions, Preferences, Profile, SpeechVoice, WhatsApp — each a `CategoryNameUi` subclass. |
-| `settings/component/*`, `settings/model/SettingsModels.kt`, `settings/permission/SettingsPermissions.kt` | `SettingsComponents`, `SettingsDialogs`, `SettingsStyle`; `SettingsNode` / `RowStyle` / `EditField`; `PermissionStatus`, `PermissionActions`, `checkPermissions`. |
-| `memories/MemoriesScreen.kt` | Memory list/detail/edit with delete confirmation. |
-| `plugins/PluginsScreen.kt`, `plugins/DescriptionScreen.kt` | Custom plugin (weather, cricket) install/uninstall and service descriptions. |
-| `schedule/ScheduleScreen.kt` | Calendar / reminder / alarm schedule view. |
-| `extensions/ExtensionsScreen.kt`, `extensions/DiscoverExtensionsScreen.kt` | Skill authoring and discovery; drives `SkillStore` / `SkillCatalog`. |
-| `splash/SplashScreen.kt` | Startup gate, offline card, auth redirect. |
-| `orb/Assistant.kt` | The `AiOrb` particle-sphere avatar with a drawn face. 1600 particles batched into 4 `drawPoints` calls; every animation value is read in the **draw phase**, so it must never be refactored into composition-read state. `OrbState` = Idle / Listening / Thinking / Speaking. |
-
-**Settings rule:** add a row by editing its `CategoryNameUi` page **and** `SettingsTree`; never insert UI directly into `SettingsScreen.kt`.
-
-### 28.6 `domain` — framework-light app types
-
-`FunctionCall.kt`, `NavDestination.kt` (+ `MicIndex`), `HeroCopy.kt`, `Inspiration.kt`, `RelationType.kt`, `LoginStateStorage.kt`, and `domain/settings/*` (**12 files**): `ApiKeyStorage` (+ `AssistantProvider`, `resolveSelectedProvider`), `AssistantProviderInfo`, `AccountSettingsStorage` (`Gender`, `LanguageManager`), `AdditionalSettingsStorage` (`BackgroundWakeWordSettingsStorage`, `InterfaceSettingsStorage`), `AsrProviderSettingsStorage` (`AsrProvider`, `AsrProviderSettings`), `AssistantSettingsStorage` (`CharacterVoice`, `AssistantThinkingMode`), `EmailContactStorage`, `LegacySettingsCleanup`, `SensitiveContentSettings`, `SpeechSettingsStorage` (`AssistantVoice`, live-voice flags), `UserSettingsStorage`.
-
-**Storage rule:** every settings class is a thin `SharedPreferences`/in-memory wrapper with typed getters. Never read a preference key directly from UI code; add a typed accessor in `domain/settings` instead.
-
-
-## 29. THE TOOL PIPELINE — EVERY PATH A TOOL CALL TAKES
-
-This is the most important flow in the app. Understand it before touching anything tool-related.
-
-```
-AssistantViewModel            (turn state, history, images)
-  └─ AssistantApiService      (builds ProviderSetting + Model + List<me.rerere.ai.core.Tool>)
-       └─ runAgent(AgentRequest, AgentHooks)         [:ai]
-            └─ AgentLoop: model → tool batch → model … until no tool call
-                 └─ Tool.execute(lambda) → AssistantApiService's tool lambda
-                      └─ ToolCallDispatcher.execute(FunctionCall)
-                           ├─ DELEGATE_TOOL_NAME → AgentOrchestrator (specialists)
-                           ├─ CommandExecution.isToolAvailable  (custom-plugin gate)
-                           ├─ ToolRegistry.find                 (unknown-tool guard)
-                           ├─ ToolExecutor.validate             (JSON-schema guard)
-                           ├─ capture_screen / random_picture   (special contract: image attach)
-                           └─ CommandExecution.executor(context) (the big when-block)
-                                └─ core/tools/executor/*         (real work)
-```
-
-**Two layers of tools**
-
-1. **Meta-tools** declared by `AssistantApiService`: `discover_tools` (BM25 search over `ToolRegistry`), `execute_tool` (batch dispatch), `find_skills` / `get_skill` (skill search), `delegate_to_specialists`. The text pipeline uses this indirection to keep the prompt small.
-2. **Concrete tools** from `ToolRegistry.definitions`. A Live voice session declares them directly (`VoiceSessionFactory.liveFunctionDeclarations`) and skips the meta-tools.
-
-**Invariants that must never be broken**
-
-- A tool name exists in exactly one place: `ToolRegistry.definitions`. Nothing else may invent a name.
-- Every failure returns structured JSON (`{"success": false, "error": …}` or `{"error": …}`), never an uncaught exception. `ToolCallDispatcher.toolFailure` and the `TimeoutCancellationException` branch exist for this.
-- `CancellationException` is always rethrown; only real failures become results.
-- Arguments are validated **before** a handler runs (`ToolExecutor.validate`), including nested objects and `enum`.
-- `parallelizable` is a safety declaration, not a speed hint. Set it only when the tool is genuinely side-effect-independent.
-- Blocking I/O tool names are listed in `ToolCallDispatcher.ioBoundToolNames`; a new network/disk tool must be added there or it runs on the caller's dispatcher.
-- `SkillCatalog` validates every built-in skill step against the live registry, so a playbook can never reference a tool that does not exist.
-
-## 30. `:ai` MODULE MAP
-
-| Package | Files and benefit |
-| --- | --- |
-| `me.rerere.ai.agent` | `Agent.kt` (`AgentRequest`, `AgentHooks`, `StepRequest`, `AgentEvent`, `AgentFinishReason`, `runAgent`), `AgentLoop.kt` (the loop), `Notices.kt` (in-loop notices), `Retry.kt` (`RetryPolicy`, `RetryAttempt`). **Provider-agnostic; must stay so.** |
-| `me.rerere.ai.core` | `Tool.kt` (`Tool`, `InputSchema`), `MessageRole.kt`, `Reasoning.kt` (`ReasoningLevel`), `Usage.kt` (`TokenUsage`). |
-| `me.rerere.ai.provider` | `Provider.kt` (the `Provider<T : ProviderSetting>` interface, text/image/embedding params), `ProviderManager.kt` (registers `openai`, `google`, `claude`, `chatgpt`, `grok`), `ProviderSetting.kt`, `Model.kt`, `ProviderQuota.kt`, `QuotaQueryRunner.kt`, `AccountCredentialProvider.kt`. |
-| `providers/openai` | `OpenAIProvider`, `ChatCompletionsAPI` (802 lines), `ResponseAPI` (739), `ChatCompletionsStreamDecoder`, `ResponseApiStreamDecoder`, `ChatCompletionsContent`, `OpenAIImpl`. |
-| `providers/google` | `GoogleProvider` (860), `GoogleStreamDecoder`, `InteractionsAPI` (570), `InteractionsStreamDecoder`, `vertex/ServiceAccountTokenProvider`. |
-| `providers/claude` | `ClaudeProvider` (858), `ClaudeStreamDecoder`. |
-| `providers/chatgpt`, `providers/grok` | Account-authenticated providers using `AccountCredentialProvider` + `AccountAuth`. |
-| `provider/stream` | `SseEvent`, `StreamChunkDecoder` — the contract every provider decoder implements. |
-| `registry` | `ModelRegistry` (706), `ModelDsl`, `ModelsDevCatalog`. |
-| `ui` | `Message.kt` (`UIMessage`), `UIMessagePart.kt` (Text / Image / Tool / Reasoning / Notice), `StreamChunk.kt`, `StreamChunkHandler.kt`, `MessageMetadata.kt`, `UIMessageAnnotation.kt`, `Image.kt`. |
-| `util` | `ErrorParser`, `FileEncoder` (image + EXIF transform), `ImageEncodeCache`, `Json`, `KeyRoulette` (key rotation), `Request`, `RequestLog`, `Serializer`. |
-
-**Rules for `:ai`**
-
-- `:ai` is generic infrastructure: no `com.naira.*`, no permissions, no tool registry.
-- A new provider = new `ProviderSetting` subclass + `Provider<T>` implementation + decoder + `ProviderManager` registration + tests. Never special-case a provider inside `AgentLoop`.
-- Request-body logging is debug-only. Never log auth headers or payloads in release.
-- Streaming decoders must tolerate malformed or partial chunks and never throw on an unknown event.
-
-
-## 31. VOICE / SPEECH STACK
-
-| Layer | Files |
-| --- | --- |
-| Session selection | `core/sound/VoiceSessionFactory.kt` — Live vs classic. `VoiceSessionController.kt` (`VoicePipeline`), `VoiceConversation.kt` (classic STT → LLM → TTS, `VoiceState`), `VoiceChatController.kt` (`AssistantReply`) |
-| Gemini Live | `core/sound/live/`: `GeminiLiveSession`, `GeminiLiveProtocol`, `GeminiLiveAudioInput` (16 kHz PCM in), `GeminiLiveAudioOutput` (24 kHz PCM out); plus `core/sound/GeminiLiveConversation.kt` (345 lines) and `core/sound/GeminiSchemaSanitizer.kt` — strips JSON-Schema keywords Gemini rejects. **Never send an unsanitized tool schema to Live.** |
-| STT (app) | `core/sound/SpeechToText.kt` (`SpeechToText`, `SpeechToTextFactory`, `SystemSpeechToText`), `ModuleSpeechToText.kt` (provider-backed ASR adapter) |
-| STT (`:speech`) | `asr/`: `ASRController`, `ASRProviderSetting`, `ASRState`, `ASRVoiceTurn`, `AudioAmplitude`, `Wav`, providers `DashScope`, `DeepSeek`, `MiMo`, `OpenAIRealtime`, `Step`, `Volcengine` (+ `VolcengineASRProtocol`) |
-| TTS (app) | `core/sound/TextToSpeech.kt` (`SpeechEngine`, `TextToSpeech`), `SpokenSpeechTracker` — never speaks the same bubble twice, never speaks a placeholder |
-| TTS (`:speech`) | `tts/controller/` (`TtsController`, `TtsSynthesizer`, `AudioPlayer`, `TextChunker`), `tts/provider/` (`TTSManager`, `TTSProvider`, `TTSProviderSetting`, `TTSProviderException`), `tts/model/` (`TTSRequest`, `TTSResponse`, `PlaybackState`), 13 providers: DeepSeek, ElevenLabs, FishAudio, Gemini, Groq, MiMo, MiniMax, OpenAI, Qwen, Step, System, Volcengine, XAI |
-| Media | `core/sound/AppMediaPlayer.kt`, `MediaSessionController.kt`, `VideoPlaybackController.kt` (Media3 + `MediaSession` + notification) |
-| Wake word | `core/sound/WakeWordDetector.kt` (sherpa-onnx `KeywordSpotter`), `presentation/main/WakeWordForegroundService.kt` |
-| Orb | `orb/Assistant.kt` |
-
-## 32. `:common`, `:terminal`, `:onnx`, `:search`
-
-| Module | Contents |
-| --- | --- |
-| `:common` | `android/ContextUtil`, `android/Logging`; `cache/` (`CacheEntry`, `CacheStore`, `FileIO`, `KeyCodec`, `LruCache`, `PerKeyFileCacheStore`, `SingleFileCacheStore`); `http/` (`AcceptLang`, `Json`, `JsonExpression` (JSON-path/expression evaluator), `Request`, `SSE`, `sse/RealEventSource`, `sse/ServerSentEventReader`); `js/QuickJSFetch` |
-| `:terminal` | `TerminalEmulator` (2296 lines — the VT100/xterm state machine), `TerminalBuffer`, `TerminalRow`, `TerminalColors`, `TerminalColorScheme`, `WcWidth` (503), `KeyHandler`, `ByteQueue`, `TextStyle`, `TerminalSession`, `TerminalSessionClient`, `TerminalTransport`, `LocalPtyTransport`, `JNI`, plus `src/main/cpp/termux_pty.cpp` + `CMakeLists.txt`. Consumed by `TerminalToolExecutor`. |
-| `:onnx` | Kotlin API: `KeywordSpotter`, `OnlineRecognizer`, `OfflineRecognizer`, `Tts`, `Vad`, `Speaker`, `ForcedAligner`, `AudioTagging`, `OfflineSpeakerDiarization`, `SpokenLanguageIdentification`, `OnlinePunctuation`, denoisers, `WaveReader`, `VersionInfo`. `jniLibs/` for 4 ABIs. Assets: `wake-word/{encoder,decoder,joiner}*.int8.onnx`, `keywords.txt`, `tokens.txt`, `README.txt`. |
-| `:search` | `SearchService` (the shared contract) plus 20 service implementations and 8 translated `strings.xml` locales. **Not currently a dependency of `:app`** — there is no `me.rerere.search` import anywhere in `app/src`. Adding it means a new `implementation(project(":search"))` line **plus** a real tool and executor; never wire the module in without a caller. |
-
-**Wake-word asset contract (fails the build if broken)**
-
-- Every keyword in `onnx/src/main/assets/wake-word/keywords.txt` must tokenise against `tokens.txt`; a missing token makes sherpa-onnx abort the whole process.
-- Keyword lines deliberately omit `#threshold` so the global threshold applies.
-- `app/build.gradle.kts` passes `wakeWord.assetsDir` into unit tests and declares the directory as a task input, so editing either file re-runs `WakeWordKeywordsTest`. Never disable that wiring.
-- The bundled model is English-only. Bengali replies do not imply Bengali wake words.
-
-
-## 33. TEST MAP AND HOW TO VERIFY
-
-| Suite | Files | Runs as |
-| --- | --- | --- |
-| `app/src/test` | **54 unit test files** — agent continuation, orchestrator, API service, sampling, history compaction, intent resolution, skill tools/catalog/store, tool batch execution, registry schema, every executor family, notification, random, terminal arithmetic, YouTube links, settings storages, error mapping, model selection, mood, tool mapping, turn decoding, permission outcomes, Gemini Live protocol/messages, Firebase record mapping, wake-word keywords | JVM unit tests |
-| `ai/src/test` | **45 files** — agent loop, notices, retry, model filter/registry/catalog, quota runner, provider message grouping, and per-provider request/stream/sampling/tool-schema tests, stream trace replay, message metadata/visibility/context limits/tool migration/upload validation, JSON, request headers, EXIF transform | JVM unit tests |
-| `speech/src/test` | **14 files** — ASR provider settings, voice turn, Volcengine protocol, TTS provider settings, Volcengine/MiMo TTS | JVM unit tests |
-| `search/src/test` | **4 files** — custom-JS, Doubao, Exa | JVM unit tests |
-| `common/src/test` | **2 files** — example, `RealEventSource` | JVM unit tests |
-| `terminal/src/test` | **20 Java files** — emulator, cursor/screen, DECSET, DCS, history, key handler, PTY, OSC, rectangular areas, resize, scroll region, rows, session, styles, unicode input, width | JVM unit tests |
-| `app/src/androidTest` and other `androidTest` sets | Placeholder instrumented tests | Device only |
-
-**Verification commands (from repo root)**
-
-```powershell
-.\gradlew.bat :app:compileDebugKotlin          # fastest signal after a Kotlin edit
-.\gradlew.bat :app:assembleDebug               # full debug APK
-.\gradlew.bat :app:testDebugUnitTest           # app unit tests
-.\gradlew.bat :ai:testDebugUnitTest            # module tests; repeat per module
-.\gradlew.bat test                             # everything
-```
-
-VS Code tasks live in `.vscode/tasks.json`: `Naira: Build + Install`, `Naira: Launch`, `Naira: Build + Install + Launch` (default build task), `Naira: View Crash Logs` (`adb logcat AndroidRuntime:E *:S`). CI runs `bash ./gradlew :app:assembleDebug` on every push and PR (`.github/workflows/build-apk.yml`, Java 17, uploads the debug APK).
-
-**Testing expectation for any tool change:** at minimum `ToolRegistrySchemaTest` (schema shape), the matching `*ToolExecutorTest`, and `ToolExecutorTest` / `ToolArgumentParsingTest` when validation changes. Never weaken a test to make a build pass.
-
-## 34. KNOWN ISSUES AND RISK REGISTER (VERIFY BEFORE ACTING)
-
-| # | Finding | Risk | Required handling |
-| --- | --- | --- | --- |
-| 1 | `app/src/main/java/com/naira/assistant/core/config/Enviroment.kt` contains a committed literal `IMGBB_API_KEY`. The file is tracked by Git. | High — exposed third-party credential | Do not add more literals. When this area is touched, move the value behind `local.properties`/`BuildConfig` or a user-supplied setting, and tell the user the existing key must be rotated. |
-| 2 | `app/google-services.json` is tracked by Git. | Medium — Firebase project identifiers are public by design, but the file pins a specific project | Never point it at a production project without review; never add server credentials. |
-| 3 | `:search` (20 search services) is built but unreferenced by `:app`. | Low functional, medium maintenance | Either wire it behind a real tool (`search_web`) or leave it untouched. Do not delete without explicit approval. |
-| 4 | README describes Gemini/OpenRouter/Groq; the code's `AssistantProvider` enum is `GEMINI`, `OPENROUTER`, `TOKENS_BD`, `CUSTOM`. | Medium — documentation drift | The code wins. When editing provider docs, correct the README in the same change. |
-| 5 | `README.md` contribution rules say `app/`-only edits and "separately owned" modules; the master instructions in Part I grant full ownership. | Low — instruction conflict | **Part I governs**: full access is authorised. Keep the README's intent (small focused changes, no duplication) but do not treat a module as off-limits. |
-| 6 | Several SQLite databases are at `DATABASE_VERSION = 1` with an empty `onUpgrade`. | High if a schema change ships carelessly | Any column/table change must add a real migration and a test. Never bump the version without an upgrade path. |
-| 7 | `NairaApp.onTerminate()` clears the ViewModel store, but Android does not call `onTerminate` on real devices. | Low | Do not rely on it for cleanup; use lifecycle-aware scopes. |
-| 8 | `UserSettingsStorage` keeps mutable state in a `companion object` (process-wide statics). | Medium — statics survive across user switches | Ensure sign-out clears or re-reads these values. |
-| 9 | `Enviroment.kt`'s `API_KEYS()` bypasses injected dependencies. | Low | Prefer `ApiKeyStorage` in new code. |
-| 10 | Undo/backup: `android:allowBackup="true"` with `backup_rules.xml` + `data_extraction_rules.xml`. | Medium — user data leaves the device via backup | Any new sensitive store must be added to those rules. |
-| 11 | `.idea/deploymentTargetSelector.xml` is modified in the working tree. | Low | Do not touch it; it is the user's local IDE state. |
-| 12 | `gradle/gradle-daemon-jvm.properties.bak` exists. | Low | Leftover file. Do not delete without approval. |
-
-
-## 35. TASK → FILE ROUTING TABLE
-
-Find the user's task in the left column, then open exactly the files in the right column. Do not guess a location.
-
-| Task | Files to read/edit |
-| --- | --- |
-| Add / rename / remove a tool | `core/tools/definition/<Family>ToolDefinition.kt`, `core/tools/executor/<Family>ToolExecutor.kt`, `core/tools/ToolCallDispatcher.kt` (`definitions` + `executor` when-block + `ioBoundToolNames`), `core/tools/ToolRegistry.kt` (`definitions`, `settingsPermissionRequiredNames`), `ToolRegistrySchemaTest.kt` |
-| Change what a tool says to the model | The `universalToolDescription(...)` call inside that tool's definition file. Never rewrite the shared template for one tool |
-| Permission-gate a tool | `ToolRegistry.settingsPermissionRequiredNames`, `presentation/settings/permission/SettingsPermissions.kt`, `page/category/PermissionsSettingsPage.kt` |
-| Change the system prompt | `core/prompt/Instructions.kt`; per-turn blocks and meta-tool prose live in `ai/AssistantApiService.kt`; tests in `InstructionsTest.kt` |
-| Change agent step/tool limits | `ai/AssistantApiService.kt` (`MAX_AGENT_STEPS`, `TOOL_TIMEOUT_MILLIS`, `MAX_PARALLEL_TOOL_CALLS`, `MAX_AGENT_CONTINUATIONS`), `ai/AssistantSampling.kt`, `ai/AgentOrchestrator.kt` |
-| Change specialist delegation | `ai/AgentOrchestrator.kt` + `AgentOrchestratorTest.kt` |
-| Trim history / context | `ai/ConversationHistory.kt` + `ConversationHistoryTest.kt` |
-| Add or fix a provider | `:ai` `provider/ProviderSetting.kt`, `providers/<name>/…`, `provider/ProviderManager.kt`, `provider/stream`, tests under `ai/src/test/java/me/rerere/ai/provider/` |
-| Model list / model-id defaults | `:ai` `registry/ModelRegistry.kt`, `app/domain/settings/ApiKeyStorage.kt` (`AssistantProvider`), `AssistantViewModel.resolveAssistantModelId` |
-| Chat bubble / composer / tool-call UI | `presentation/main/pages/ChatPage.kt`, `presentation/main/AssistantViewModel.kt` |
-| Streaming or turn behaviour | `presentation/main/AssistantViewModel.kt`, `ai/AssistantApiService.kt` |
-| API-key entry, provider switching | `page/category/AiProvidersSettingsPage.kt`, `domain/settings/ApiKeyStorage.kt`, `core/sync/FirebaseApiKeyStore.kt` |
-| Settings row / new settings screen | `presentation/settings/page/category/*.kt`, `screen/SettingsTree.kt`, `model/SettingsModels.kt`, plus a typed accessor in `domain/settings/` |
-| Theme, colours, typography | `core/theme/Theme.kt`, `Color.kt`, `Type.kt`, `Dim.kt` |
-| Navigation / routes | `domain/NavDestination.kt`, `core/navigation/Routes.kt`, `NairaNavScaffold.kt`, `presentation/main/MainScreen.kt` |
-| Voice conversation behaviour | `core/sound/VoiceConversation.kt`, `VoiceSessionController.kt`, `VoiceSessionFactory.kt`, `presentation/main/VoiceSession.kt` |
-| Gemini Live | `core/sound/live/` (`GeminiLiveSession`, `GeminiLiveProtocol`, `GeminiLiveAudioInput`, `GeminiLiveAudioOutput`), `core/sound/GeminiLiveConversation.kt`, `GeminiSchemaSanitizer.kt`, `GeminiLiveProtocolTest`, `GeminiLiveServerMessageTest` |
-| STT selection / ASR providers | `core/sound/SpeechToText.kt`, `ModuleSpeechToText.kt`, `domain/settings/AsrProviderSettingsStorage.kt`, `:speech` `asr/*` |
-| TTS selection / voices | `core/sound/TextToSpeech.kt`, `SpokenSpeechTracker.kt`, `domain/settings/SpeechSettingsStorage.kt`, `:speech` `tts/*` |
-| Wake word | `core/sound/WakeWordDetector.kt`, `presentation/main/WakeWordForegroundService.kt`, `onnx/src/main/assets/wake-word/*`, `WakeWordKeywordsTest` |
-| Data persistence (note/todo/alarm/chat) | `core/database/<kind>/` (`*Item`, `*Repository`, `Sqlite*Database`) |
-| Reminder or memory storage | `core/database/reminder|memory/*`, `core/sync/Firebase*Repository.kt`, `core/sync/model/*Record.kt` |
-| Firebase auth / account | `core/service/FirebaseAuthService.kt`, `presentation/auth/pages/*`, `core/sync/FirebasePaths.kt` |
-| Cloud settings sync | `core/service/CloudSettingsRepository.kt`, `presentation/settings/screen/SettingsState.kt` |
-| Accessibility / screen tools | `core/service/screen/NairaAccessibilityService.kt`, `ScreenAccessEnablement.kt`, `ScreenToolExecutor.kt`, `res/xml/accessibility_service_config.xml` |
-| Notifications / toasts | `core/notify/*`, `core/tools/executor/NotificationToolExecutor.kt` |
-| Media playback | `core/sound/AppMediaPlayer.kt`, `MediaSessionController.kt`, `VideoPlaybackController.kt`, `MediaToolExecutor.kt`, `main/component/{MusicPlayerDialog,VideoPlayerDialog,MediaScrubber}.kt` |
-| YouTube / NewPipe | `core/util/{NewPipeExtractorInstance,NewPipeDownloaderImpl,YouTubeLinkFormat}.kt`, `NewPipeToolExecutor.kt` |
-| Wikipedia / weather / cricket | `core/service/{wikipedia,weather,cricket}/*`, matching `*ToolExecutor` and `*ToolDefinition` |
-| Image generation / attachments | `core/service/image/*`, `presentation/main/component/ImageViewerDialog.kt` |
-| Skills (built-in playbooks) | `core/tools/skill/Skills.kt`, `SkillCatalog.kt`, `SkillDefinition.kt`, `ai/SkillTools.kt`, `SkillCatalogTest` |
-| Skills (user-authored) | `core/tools/skill/SkillStore.kt`, `presentation/extensions/*` |
-| Plugins (weather/cricket gating) | `ToolRegistry.customPluginTools`, `CommandExecution.isToolAvailable`, `presentation/plugins/*` |
-| Android permissions | `app/src/main/AndroidManifest.xml`, `presentation/settings/permission/SettingsPermissions.kt`, `PermissionsSettingsPage.kt` |
-| Backup / data-extraction rules | `res/xml/backup_rules.xml`, `res/xml/data_extraction_rules.xml` |
-| Database name / legacy migration | `core/database/LegacyDatabaseFiles.kt` and the `DATABASE_NAME` / `LEGACY_DATABASE_NAME` consts |
-| Orb animation | `orb/Assistant.kt` |
-| Build / dependency version | `gradle/libs.versions.toml`, then the module `build.gradle.kts`. Never inline a version |
-| CI | `.github/workflows/build-apk.yml` |
-| Release version | `app/build.gradle.kts` (`versionCode`, `versionName`) + `docs/planning/VERSION.md` (next Bengali name, marked `[x]`) |
-
-
-## 36. CHANGE RECIPES (CHECKLISTS)
-
-Use these verbatim as the working checklist. Each is ordered so a mistake shows up at the cheapest possible step.
-
-### 36.1 Add a new tool (the most common task)
-
-1. **Design first.** Write the purpose, the mandatory trigger, the negative rule ("do not use when…") and the prerequisites — exactly the four inputs `universalToolDescription` takes. If you cannot fill in the negative rule, the tool overlaps an existing one.
-2. **Reuse check.** `grep` `ToolRegistry.kt` and the matching executor family. If an existing tool can be extended, extend it instead of adding a near-duplicate.
-3. **Schema.** Add the factory in `core/tools/definition/<Family>ToolDefinition.kt` using the family's existing field-builder helpers (`stringProperty`, `integerField`, `stringField`, …). Required fields must be listed in `required`; enumerations use `enum`.
-4. **Declaration.** Add it to `ToolRegistry.definitions` **and**, if permission-gated, to `settingsPermissionRequiredNames`.
-5. **Executor.** Add the `"tool_name" -> executeX(...)` branch in `ToolCallDispatcher.executor`. Add the name to `ioBoundToolNames` if it does blocking I/O.
-6. **Handler.** Implement it in `core/tools/executor/<Family>ToolExecutor.kt` as a `suspend fun executeX(call: FunctionCall, …): JsonObject`. Return `buildJsonObject { … }`; on failure return `{"success": false, "error": "…"}`. Never throw for expected conditions.
-7. **Safety.** Confirm `CommandExecution.jsonStringArg` is used for string args, that no destructive action runs without the argument the user actually supplied, and that the tool cannot escape its own scope.
-8. **Tests.** Extend the family's `*ToolExecutorTest`; run `ToolRegistrySchemaTest`.
-9. **Verify.** `.\gradlew.bat :app:testDebugUnitTest :app:compileDebugKotlin`.
-10. **Document.** If a built-in skill should mention the tool, update `Skills.kt` (its step is validated against the registry).
-
-### 36.2 Add or change a settings screen
-
-1. Read `page/CategoryNameUi.kt`, `page/SettingsPageContext.kt`, `screen/SettingsTree.kt`, `model/SettingsModels.kt`.
-2. Add typed storage in `domain/settings/` **first** (no raw preference keys in UI).
-3. Create or extend the `CategoryNameUi` page in `page/category/` returning `SettingsNode` rows.
-4. Register the page in `SettingsTree.buildTree`.
-5. Wire sync in `CloudSettingsRepository` **only** if the value must follow the user across devices; otherwise keep it device-local and say so.
-6. Verify with `.\gradlew.bat :app:compileDebugKotlin` and the relevant `*SettingsTest`.
-
-### 36.3 Change anything in the prompt or tool exposure
-
-1. Read `core/prompt/Instructions.kt` fully. Every rule lives in exactly one XML tag; do not restate a rule in a second tag.
-2. Per-turn data blocks (`<tools_catalog>`, `<request_reading>`, `<tool_capability>`) belong to `AssistantApiService` and must carry data only, never policy.
-3. Run `InstructionsTest` and `SkillToolsTest`.
-4. Confirm a Live session still receives sanitized schemas (`GeminiSchemaSanitizer`).
-
-### 36.4 Database schema change
-
-1. Read the current `onCreate` and the `COL_*` constants.
-2. Bump `DATABASE_VERSION`.
-3. Write a real `onUpgrade` that preserves rows (add column → backfill → keep old table until migrated).
-4. Never `DROP TABLE` a user table.
-5. Verify with a test that creates v1 data and upgrades it.
-
-### 36.5 Release version bump
-
-1. `app/build.gradle.kts`: increment `versionCode`, set the next `versionName`.
-2. `docs/planning/VERSION.md`: mark the shipped name `[x]` following the existing three-column layout.
-3. Re-read §19 (release readiness) in Part I before tagging.
-
-## 37. DEFINITION OF DONE FOR THIS REPOSITORY
-
-A change is only complete when all of the following are true.
-
-- [ ] The task was routed through §35 and the existing implementation was read **before** editing.
-- [ ] No dependency was added without a `libs.versions.toml` entry and a justification.
-- [ ] Tool names, schemas, dispatcher branches and registry entries are consistent (§29 invariants).
-- [ ] All failures return structured JSON; `CancellationException` is rethrown.
-- [ ] No secret, key, token or private user data was added to source, logs or resources.
-- [ ] API 26 compatibility was preserved (no unguarded newer API, permission checked at use).
-- [ ] Blocking work is off the main thread; no new global mutable state without a clear owner.
-- [ ] Compose state follows unidirectional flow; the orb still reads animation in the draw phase.
-- [ ] The relevant unit tests were extended or added.
-- [ ] `.\gradlew.bat :app:compileDebugKotlin` (plus the module's test task) actually passed, or the failure is reported honestly.
-- [ ] This document was updated if a file, package, tool, module or risk changed.
-- [ ] If a class, function or constant was renamed, §38–§42 were updated in the same change.
-
-**END OF PROJECT MAP. Continue to Part III for the per-file symbol index.**
+# `ai` মডিউল: ক্লাস ও ফাইল ব্যবহারের নির্দেশিকা
+
+এই অংশটি `ai/src/main` এবং `ai/src/test`-এর বর্তমান সোর্স দেখে তৈরি করা নেভিগেশন/আর্কিটেকচার নোট। কোনো ক্লাসের নাম বা আচরণ এই নথির সঙ্গে না মিললে সোর্স কোডই চূড়ান্ত সত্য; কোড বদলালে সংশ্লিষ্ট নোটও হালনাগাদ করো। build output (`ai/build`) সোর্স নয়—সেখানে থাকা generated `.class` বা cache সম্পাদনা করো না।
+
+## ১. কাজ দেখে প্রথমে কোথায় যাবে
+
+| কাজ | আগে পড়ার ফাইল | প্রয়োজনে পরের ফাইল |
+|---|---|---|
+| agent/tool-call loop, approval, pause/retry | `agent/Agent.kt`, `agent/AgentLoop.kt` | `agent/Retry.kt`, `agent/Notices.kt`, `ui/UIMessagePart.kt` |
+| message history, context trim, migration | `ui/Message.kt` | `ui/UIMessagePart.kt`, `agent/Notices.kt`, `ui/StreamChunkHandler.kt` |
+| streaming event-এর সাধারণ schema/handler | `ui/StreamChunk.kt`, `ui/StreamChunkHandler.kt` | সংশ্লিষ্ট provider decoder ও decoder test |
+| নতুন provider যোগ/বেছে নেওয়া | `provider/Provider.kt`, `provider/ProviderSetting.kt`, `provider/ProviderManager.kt` | account হলে `providers/AccountAuth.kt`; quota হলে `ProviderQuota.kt`/`QuotaQueryRunner.kt` |
+| API-key provider-এর HTTP/header/body/error | `util/Request.kt`, `util/ErrorParser.kt`, `provider/ProviderSetting.kt` | provider-এর API implementation ও request test |
+| ChatGPT/Grok account OAuth ব্যবহার | `provider/AccountCredentialProvider.kt`, `provider/ProviderSetting.kt`, `providers/AccountAuth.kt` | `providers/chatgpt/ChatGPTProvider.kt` বা `providers/grok/GrokProvider.kt` |
+| OpenAI-compatible Chat Completions | `providers/openai/OpenAIProvider.kt`, `ChatCompletionsAPI.kt` | `ChatCompletionsStreamDecoder.kt`, `ChatCompletionsContent.kt`, সংশ্লিষ্ট tests |
+| OpenAI Responses API / server tools | `providers/openai/OpenAIProvider.kt`, `ResponseAPI.kt` | `ResponseApiStreamDecoder.kt`, `ui/MessageMetadata.kt`, request/decoder tests |
+| Claude request, thinking replay, server tool | `providers/claude/ClaudeProvider.kt` | `ClaudeStreamDecoder.kt`, metadata ও Claude tests |
+| Gemini generateContent | `providers/google/GoogleProvider.kt` | `GoogleStreamDecoder.kt`, `MessageMetadata.kt`, Google request tests |
+| Gemini/Vertex Interactions API | `providers/google/InteractionsAPI.kt` | `InteractionsStreamDecoder.kt`, `vertex/ServiceAccountTokenProvider.kt`, interactions tests |
+| model ID থেকে capability/context নির্ণয় | `registry/ModelRegistry.kt`, `registry/ModelDsl.kt` | `registry/ModelsDevCatalog.kt`, registry tests |
+| image/audio/video upload encode | `util/FileEncoder.kt` | `util/ImageEncodeCache.kt`, `ui/UIMessagePart.kt`, encoder test |
+| key rotation, quota query | `util/KeyRoulette.kt`, `provider/QuotaQueryRunner.kt` | `provider/ProviderQuota.kt`, `provider/ProviderSetting.kt`, সংশ্লিষ্ট tests |
+
+## ২. চলমান ডেটা-প্রবাহ
+
+1. অ্যাপ `ProviderSetting`-এ provider-এর ধরন, endpoint/auth ও model পছন্দ রাখে; `ProviderManager` সেটিং-ধরন দেখে adapter ফেরত দেয়।
+2. `AgentRequest`-এ history, tools, provider, model parameters ও policy আসে। `AgentLoop` hook দিয়ে প্রতিটি step প্রস্তুত করে, provider-কে sync/stream request দেয়, generic `StreamChunk`-এ update প্রকাশ করে এবং tool চালায়।
+3. প্রতিটি vendor adapter (`OpenAIProvider`, `GoogleProvider`, `ClaudeProvider`, `ChatGPTProvider`, `GrokProvider`) সাধারণ `UIMessage`-কে vendor request-এ রূপান্তর করে। SSE adapter-গুলি `SseEvent` → provider-specific `StreamChunkDecoder` → vendor-agnostic `StreamChunk` রূপান্তর করে।
+4. `StreamChunkHandler` chunk-গুলোকে assistant `UIMessage`-এর অংশে যোগ করে। Tool approval/result, reasoning, usage, image snapshot ও metadata একই message model-এ থাকে।
+5. Tool result পেলে agent loop আবার model-কে ডাকে; শেষে `AgentFinishReason` বলে completion, approval, pause না step limit হয়েছে।
+6. provider request-এর সময় `FileEncoder` local attachment-কে inline data বানাতে পারে; custom header/body ও session/reference header `util/Request.kt`-এর helper দিয়ে মেশে।
+
+**গুরুত্বপূর্ণ invariant:** stream decoder transport-agnostic; প্রতি response stream-এ decoder-এর নতুন instance চাই। provider-এ reasoning/signature/server-tool data `UIMessagePart.metadata`-তে সংরক্ষণ করে পরবর্তী request-এ ফিরিয়ে দিতে হয়। Tool call ও result-এর semantic ক্রম ভাঙবে না।
+
+## ৩. `ai/src/main/java/me/rerere/ai` production ফাইল ক্যাটালগ
+
+### `agent/` — agent runtime
+
+- `Agent.kt`: public entry types: `AgentRequest` (run inputs ও limits), `AgentHooks` (prepare/preview/finish/pending/pause extension point), `StepRequest`, `AgentEvent` (update/retry/finished), `AgentFinishReason`; `runAgent` হলো Flow API এবং input limits validate করে। orchestration বা hook contract বদলালে এখানে শুরু করো।
+- `AgentLoop.kt`: internal state machine; provider request → emitted message → finish hook → tool approval/execution → পরবর্তী model step। existing assistant message থেকে resume, tool batch, timeout/concurrency, usage/time stats, pause ও step limit এখানে। loop behavior পাল্টালে এর state transitions ও `AgentLoopTest` দুটোই পড়ো।
+- `Retry.kt`: `RetryPolicy`, `RetryAttempt`, `withRetry`; exponential backoff, default `IOException` filter, cancellation কখনো retry না করা। retry behavior বদলালে `RetryTest` দেখো।
+- `Notices.kt`: `expandNotices` notice part-কে মূল স্থানে synthetic user message-এ ভাগ করে, যাতে model-কে পাঠানো tool round সঠিক থাকে। agent-এর বাইরের request যেমন compaction-ও এটি ব্যবহার করবে।
+
+### `core/` — provider-independent primitives
+
+- `MessageRole.kt`: serialized `SYSTEM/USER/ASSISTANT/TOOL`, lenient `fromValueOrNull`। role parsing/serialization বদলালে ব্যবহার করো।
+- `Reasoning.kt`: `ReasoningLevel` (`OFF`…`MAX`), token budget/effort mapping, `isEnabled`, কাছের budget level নির্বাচন। provider-specific parameter translation আলাদা adapter-এ।
+- `Tool.kt`: executable `Tool` descriptor (schema, prompt callback, approval predicate, suspend execute, parallelizable flag) ও `InputSchema.Obj`; local tool contract বদলালে agent loop ও provider tool encoding মিলিয়ে দেখো।
+- `Usage.kt`: `TokenUsage`, `merge` (এক request-এর snapshot-এর latest non-zero field), `sum` (বহু request-এর cumulative usage)। context usage ও multi-step billing গুলিয়ে ফেলো না।
+
+### `provider/` — provider abstraction, setting, model, quota
+
+- `Provider.kt`: `Provider<T>` contract; model listing, quota, text stream/non-stream, optional embedding/image generation/edit। একই ফাইলে request/result DTO: `TextGenerationParams/Result`, `ImageGenerationParams`, `ImageEditParams`, `EmbeddingGenerationParams/Result`, `CustomHeader`, `CustomBody`। নতুন provider বা capability যোগে এটিই common contract। Unsupported optional capability default-এ error/`null` দেয়।
+- `ProviderSetting.kt`: sealed configuration hierarchy: API-key `OpenAI`, `Google`, `Claude`; account `ChatGPT`, `Grok`; OAuth credential ও Claude prompt-cache TTL। model list edits/copy, custom endpoint/key, Google Vertex settings, OpenAI Responses toggle, account credential immutability ও built-in search support policy এখানেই। নতুন setting subtype যোগলে `ProviderManager`, serializer এবং exhaustive `when`-গুলো খুঁজে আপডেট করো।
+- `Model.kt`: `Model` metadata, `ModelType`, `Modality`, `ModelAbility`, `BuiltInTools`; `filterByKeywords` whitespace keyword-গুলো সব model ID/display name-এ মেলে কিনা দেখে। Model capability fields request support বোঝাতে ব্যবহৃত হয়।
+- `ProviderManager.kt`: default পাঁচ adapter register করে এবং `ProviderSetting` subtype-কে adapter-এ map করে; constructor-এ `ImageEncodeCache` initialize করে। registration/lookup বদলালে নতুন provider subtype-ও bind করো।
+- `AccountCredentialProvider.kt`: app layer-এর suspend seam; usable/refreshed OAuth credential দেয়; rejected token দিলে concurrent refresh-aware আচরণ চায়। app-layer auth manager-এর সঙ্গে contract বদলালে সমন্বয় করো।
+- `ProviderQuota.kt`: normalized `ProviderQuota.Balance` ও usage windows/limitReached; `QuotaQuery`/method/template variable এবং setting-এর `supportsQuota` extension। account quota hard-coded, API key quota user query—এই নিরাপত্তা সীমা বজায় রাখো।
+- `QuotaQueryRunner.kt`: API-key setting-এর configured GET/POST quota call, `{{baseUrl}}/{{apiKey}}` render, headers ও JSON path extraction; এখানে network dispatcher ব্যবহৃত। custom quota query বদলালে `QuotaQueryRunnerTest`।
+- `ProviderSetting.kt` এবং `QuotaQueryRunner.kt`-এ provider-এর API key/base URL সংক্রান্ত তথ্য; log/error message-এ secret বা query key প্রকাশ কোরো না।
+
+### `provider/stream/` — সাধারণ SSE layer
+
+- `SseEvent.kt`: HTTP/SSE framer-এর provider-agnostic event DTO (`id`, `event`, `data`, `retryMillis`); trace fixture এই স্তর record করে।
+- `StreamChunkDecoder.kt`: per-stream stateful decoder contract; `accept` → `DecodeResult(chunks, completed)`, normal close-এ idempotent `onClosed`। নতুন decoder এ interface implement করবে; instance share কোরো না।
+
+### `provider/providers/` — vendor adapter ও request mapping
+
+- `AccountAuth.kt`: account-style HTTP request-এ custom header-এর পরে Bearer/vendor header বসানো, request tag, 401 হলে একবার credential refresh করে OkHttp retry। ChatGPT/Grok account request-এর auth behavior বদলালে এখানকার test-সহ পরীক্ষা করো।
+- `ProviderMessageUtils.kt`: internal `groupPartsByToolBoundary`/`PartGroup`; executed tool group-কে content থেকে আলাদা করে API-র tool_use/tool_result জোড়া ক্রমানুসারে রাখে। Provider message conversion-এ grouping mismatch হলে এখানে শুরু করো।
+
+#### `providers/openai/`
+
+- `OpenAIProvider.kt`: `Provider<OpenAI>` facade; OpenAI-compatible model listing/quota, image generation/edit, embedding এবং setting অনুযায়ী Chat Completions বনাম Responses route বেছে নেওয়া। endpoint selection ও provider-wide policy এখানে।
+- `OpenAIImpl.kt`: Chat ও Responses implementation-কে একই generate/stream seam-এ রাখে; route dispatch/unit seam।
+- `ChatCompletionsAPI.kt`: Chat Completions request serialization, tool/part conversion, sampling, headers/body customization, image/audio modality handling, non-stream এবং SSE flow। Request payload আচরণ এখানে।
+- `ChatCompletionsContent.kt`: OpenAI-compatible content string বা Mistral-style block-list থেকে text/thinking extract করে; পরিবর্তনে Mistral content test।
+- `ChatCompletionsStreamDecoder.kt`: Chat Completions SSE delta/tool/reasoning/usage/finish-কে `StreamChunk`-এ অনুবাদ করে।
+- `ResponseAPI.kt`: Responses endpoint request/response mapping; reasoning replay, tool/server-tool, input/output, image, annotations, model/provider capability resolution-এর বড় implementation। protocol request history বা server tool বদলালে metadata এবং `ResponseApiRequestMessageTest` পড়ো।
+- `ResponseApiStreamDecoder.kt`: Responses event lifecycle-কে generic chunks-এ অনুবাদ করে; incomplete/null/terminal event semantics এবং finish idempotency এখানে।
+
+#### `providers/claude/`
+
+- `ClaudeProvider.kt`: Anthropic Messages API adapter; message/tool conversion, prompt caching, thinking/replay, server-side tools, image generation route, stream/non-stream। server-tool index ও pause-turn helper-ও রয়েছে।
+- `ClaudeStreamDecoder.kt`: Anthropic SSE events থেকে text/reasoning/tool/server-tool/usage/finish chunks; Claude wire event parsing এখানে।
+
+#### `providers/google/`
+
+- `GoogleProvider.kt`: Gemini `generateContent` ও Vertex auth/model/quota/request mapping; tool schema cleanup, image generation, streaming। Vertex/Interactions route-সহ Google request policy এখানে।
+- `GoogleStreamDecoder.kt`: `generateContent` SSE candidate/part/thoughtSignature/tool/image/usage-কে generic chunk করে। Thought signature অক্ষত রাখার পরীক্ষা `GoogleThoughtSignaturePartTest` ও stream replay।
+- `InteractionsAPI.kt`: Google Interactions API endpoint, request/response & streaming transport, server tool/annotation/usage semantics এবং URL/failure helper।
+- `InteractionsStreamDecoder.kt`: Interactions event lifecycle ও step-ভিত্তিক output generic stream chunks-এ map করে; Interactions API-র decoder আলাদা রাখতে হবে।
+- `vertex/ServiceAccountTokenProvider.kt`: Google Vertex service-account credentials থেকে OAuth access token তৈরি/refresh করে; Vertex auth behavior বদলালে সংশ্লিষ্ট request path-ও দেখো।
+
+#### account provider ও অন্য provider
+
+- `providers/chatgpt/ChatGPTProvider.kt`: ChatGPT/Codex account adapter; account auth, model discovery, quota, SSE ও Codex event parsing।
+- `providers/grok/GrokProvider.kt`: Grok account adapter; model catalog ও weekly/monthly quota parsing, reasoning effort, stream/non-stream।
+
+### `registry/` — model metadata inference
+
+- `ModelDsl.kt`: `defineModel/defineGroup`, `ModelDefinitionBuilder`, ordered token/negative-token/exact-ID matcher, regex token, modality/ability/context ঘোষণা, tokenizer ও score। model ID naming pattern দিয়ে capability infer করার DSL।
+- `ModelRegistry.kt`: built-in matcher catalog, tokenization/matching ও external catalog data install করে model capability/context resolve। কোনো model ভুল match করলে এই catalog, matcher scoring এবং tests আগে দেখো।
+- `ModelsDevCatalog.kt`: models.dev JSON-এর ব্যবহৃত field-গুলো slim করে id/name/canonical-id index বানায়; duplicate provider records majority vote-এ modality/ability ও context নির্বাচন করে। remote catalog serialization/lookup বদলালে catalog tests।
+
+### `ui/` — conversation ও stream model (UI-তে ব্যবহার হলেও Compose screen নয়)
+
+- `Message.kt`: serializable `UIMessage` ও `ModelSnapshot`; summary/text, upload validity, tool extraction, model display fallback, usage/context helpers, empty-message check, checkpoint-aware hysteresis context limit, reasoning/tool completion, legacy ToolCall/TOOL-role migration। context trim/tool history/migration bug-এ প্রথমে এটি। `toSortedMessageParts` migration-only; semantic part ordering-এর জন্য নতুন code-এ ব্যবহার কোরো না।
+- `UIMessagePart.kt`: sealed serializable message part union—text, image/video/audio/document, reasoning, client tool/tool call/tool result, server tool, search, notice; `ToolApprovalState`, `ServerToolStatus`, `ReasoningType`; streamed tool merge/resume flags। persisted schema বদলালে serialization ও migration test দরকার।
+- `StreamChunk.kt`: providers-এর normalized stream event union—text/reasoning start-delta-end, tool call/input/output, server tool lifecycle, image bytes/snapshot, annotations, usage, finish। নতুন stream semantics আগে এখানে type দিয়ে প্রকাশ করো।
+- `StreamChunkHandler.kt`: chunks-কে assistant UIMessage অংশে incrementalভাবে merge; stable IDs, metadata, tool JSON buffering, image data/snapshot, result append। collector/UI state এলে এটি ব্যবহার হয়; provider-specific wire JSON এখানে ঢোকাবে না।
+- `MessageMetadata.kt`: `PartMetadata` ও Claude/OpenAI/OpenRouter/Google reasoning signature, server tool raw protocol blocks/index এবং diff metadata; `metadataAs/toMetadata` typed access। পরের turn-এ wire-এ ফেরত লাগা data মুছে ফেলো না।
+- `UIMessageAnnotation.kt`: message-level annotation union, বর্তমানে `UrlCitation`।
+- `Image.kt`: `ImageGenerationItem` (partial image index সহ) ও common `ImageGenSize` enum। provider image stream return shape বদলালে দেখো।
+
+### `util/` — HTTP/JSON/media helper
+
+- `Request.kt`: custom header precedence (provider < request/model), refer/session headers, HTTP body fetch/error, nested JSON custom body merge এবং recursive field filtering। request customization বা privacy-sensitive error path-এ এটি।
+- `FileEncoder.kt`: message image/video/audio URI থেকে base64; image MIME sniff, size/pixel-budget decode sampling, EXIF normalize, JPEG compression ও cache। বড় media encode আচরণ বদলালে memory budget ও orientation tests দেখো।
+- `ImageEncodeCache.kt`: encoded image disk cache; cache dir init, atomic temp write, size cleanup। lifecycle/init বদলালে `ProviderManager`-ও দেখো।
+- `KeyRoulette.kt`: `KeyRoulette` abstraction; default key rotation এবং Android cache-file-backed LRU/provider-specific selection। key selection বদলালে provider ID isolation ও locking/rotation semantics বজায় রাখো।
+- `Json.kt`: kotlinx serialization `Json` singleton configuration (`ignoreUnknownKeys`, defaults, no explicit null); serializers/metadata/request conversion-এ shared policy।
+- `Serializer.kt`: `InstantSerializer`, ISO-8601 `java.time.Instant` serialization।
+- `ErrorParser.kt`: varied JSON error object/array/primitive থেকে `HttpException` message বের করে।
+- `RequestLog.kt`: debug build-এ lazy request-body log; release-এ body serialization এড়ায়। sensitive payload logging যোগ করার আগে caller context দেখো।
+
+## ৪. টেস্ট ফাইল মানচিত্র
+
+টেস্টগুলো `ai/src/test/java`-তে; এখানে network access না করে request JSON/decoder/loop behavior নির্দিষ্ট করা হয়েছে। সংশ্লিষ্ট production code বদলালে একই বিষয়ের test পড়ে বা প্রয়োজনীয় test আপডেট করো।
+
+- `agent/`: `AgentLoopTest` (resume, streaming, tool call/result, approval, parallel-safe batch, pause, finish, usage/error), `RetryTest` (filter/backoff/cancellation), `NoticesTest` (notice split/order)।
+- `core/`: আলাদা test নেই; `Tool`, `MessageRole`, `ReasoningLevel`, `TokenUsage` ব্যবহার/পরীক্ষা agent/provider tests-এ।
+- `provider/`: `ModelFilterTest` (keyword filter), `QuotaQueryRunnerTest` (template/header/method/result extraction), `providers/ProviderMessageGroupingTest` (tool boundary grouping)।
+- `provider/stream/StreamTraceReplayTest`: checked-in SSE trace replay; decoder + `StreamChunkHandler` দিয়ে stable semantic snapshot তুলনা।
+- `providers/openai/`: `ChatCompletionsRequestMessageTest`, `ChatCompletionsSamplingParamsTest`, `ChatCompletionsToolSchemaTest`, `ChatCompletionsUsageParsingTest`, `ChatCompletionsStreamDecoderNullTest`, `ChatCompletionsMoonshotRequestTest`, `ChatCompletionsMistralContentTest`, `ResponseApiRequestMessageTest`, `ResponseApiStreamDecoderTest`, `OpenAIProviderImageEditTest`। Request schema/variant, protocol edge, parsing ও image edit regression এখানকার দায়িত্ব।
+- `providers/claude/`: `ClaudeRequestMessageTest`, `ClaudeSamplingParamsTest`, `ClaudePromptCacheRequestTest`, `ClaudeThinkingReplayTest`, `ClaudeServerToolTest`; request history, cache marker, thinking signature replay ও server-tool state।
+- `providers/google/`: `GoogleRequestMessageTest`, `GoogleSamplingParamsTest`, `GoogleThoughtSignaturePartTest`, `GoogleToolCombinationTest`, `InteractionsApiTest`; request/parameters, thought signature integrity, tools ও Interactions protocol।
+- `providers/chatgpt/`: `ChatGPTProviderTest`, `CodexEventStreamTest`; account adapter ও Codex stream. `providers/grok/GrokProviderTest`: Grok model/quota/reasoning/request behavior।
+- `registry/`: `ModelRegistryTest`, `ModelsDevCatalogTest` (DSL match, external catalog merge/index/capability)।
+- `ui/`: `UIMessageSerializationTest`, `UIMessagePartTest`, `MessageMetadataTest`, `MessageVisibilityTest`, `MessageUploadValidationTest`, `MessageContextLimitTest`, `MessageToolMigrationTest`, `MessageNoticeTest`, `ToolApprovalStateTest`, `StreamChunkHandlerTest`।
+- `util/`: `JsonTest`, `RequestHeadersTest`, `FileEncoderExifTransformTest`।
+
+## ৫. Stream trace fixture
+
+`ai/src/test/resources/stream-traces/README.md` fixture format ও update policy বর্ণনা করে। প্রতিটি generated fixture directory-তে `events.jsonl` (এক লাইনে serialized `SseEvent`) ও `expected.json` (stable semantic snapshot) থাকে। authorization header trace-এ রাখা যাবে না; expected snapshot প্রথমবার মানুষ দেখে নিতে হবে। ছবি payload event fixture-এ থাকে, snapshot-এ MIME/decoded byte count/SHA-256।
+
+Fixture set (সবগুলোর replay `StreamTraceReplayTest` করে):
+
+- Claude: `claude/deepseek-anthropic-tool`, `claude/openrouter-claude-tool`।
+- Google generateContent: `google-generateContent/gemini-image`, `gemini-search-continue`, `gemini-search-tool`, `gemini-tool`।
+- OpenAI Chat Completions: `openai-chat/deepseek-chat-tool`, `openrouter-completions-tool`।
+- OpenAI Responses: `openai-responses/deepseek-responses-server-tool`, `deepseek-responses-tool`, `openai-responses-tool`, `openrouter-gpt-responses-tool`।
+
+## ৬. মডিউল metadata ও non-code ফাইল
+
+- `ai/build.gradle.kts`: Android library namespace `me.rerere.ai`, min SDK 26, Java/Kotlin target 17, Compose/serialization plugin; `common`, OkHttp/SSE, serialization, coroutines, datetime dependency এবং JUnit tests। dependency/build config বদলালে এই ফাইল।
+- `ai/src/main/AndroidManifest.xml`: INTERNET permission ঘোষণা।
+- `ai/.gitignore`: module build output ignore করে।
+- `ai/src/test/resources/stream-traces/README.md`: fixture record/replay/snapshot প্রক্রিয়া।
+- stream fixture JSONL/JSON: test data; production code বা credential রাখার স্থান নয়।
+
+## ৭. পরিবর্তনের সময় কাজের ধাপ
+
+1. উপরের কাজভিত্তিক টেবিল থেকে entry point বেছে নাও; API/schema না জেনে বড় provider ফাইল একসঙ্গে পড়ার দরকার নেই।
+2. shared contract (`Provider`, `UIMessage`, `UIMessagePart`, `StreamChunk`) এবং সংশ্লিষ্ট vendor mapping দুদিকেই সামঞ্জস্য রাখো।
+3. stream parsing বদলালে decoder unit test ও replay trace—দুটির প্রযোজ্যতা যাচাই করো; request serialization বদলালে সংশ্লিষ্ট request test দেখো।
+4. persisted message/metadata shape বদলালে পুরনো serialized data ও `Message.kt` migration compatibility রক্ষা করো। Signature/raw server-tool metadata round-trip ভেঙেছে কি না দেখো।
+5. model capability বদলালে DSL/catalog source, precedence ও registry tests যাচাই করো। quota/auth বদলালে API-key এবং account security boundary আলাদা রাখো।
+6. feature পরিবর্তনের পরে প্রাসঙ্গিক build/test চালাও; test না চালালে তা স্পষ্ট করে বলো। generated `ai/build` output edit/commit কোরো না।
+
+
+# `common` মডিউল: ক্লাস ও ফাইল ব্যবহারের নির্দেশিকা
+
+এই অংশটি `common/src/main`, `common/src/test` ও `common/src/androidTest`-এর সোর্স দেখে তৈরি করা নেভিগেশন নোট। `common` হলো Android/JVM-এ ভাগ করা low-level helper library; `:ai` এটিকে HTTP/SSE/JSON helper এবং cache utility হিসেবে ব্যবহার করে। কোনো নোট বর্তমান সোর্সের সঙ্গে না মিললে সোর্সই চূড়ান্ত সত্য। build output (`common/build`) generated; সম্পাদনা কোরো না।
+
+## ১. কাজ দেখে প্রথমে কোথায় যাবে
+
+| কাজ | আগে পড়ার ফাইল | প্রয়োজনে পরের ফাইল |
+|---|---|---|
+| persistent/in-memory cache | `cache/CacheStore.kt`, `cache/LruCache.kt` | `CacheEntry.kt`, `SingleFileCacheStore.kt` অথবা `PerKeyFileCacheStore.kt`, `KeyCodec.kt`, `FileIO.kt` |
+| cache key filename বানানো | `cache/KeyCodec.kt` | `PerKeyFileCacheStore.kt` |
+| cache JSON schema/TTL/legacy cache পড়া | `cache/CacheEntry.kt`, store implementation | সংশ্লিষ্ট store-এ migration/fallback behavior |
+| SSE event stream transport/Flow | `http/SSE.kt`, `http/sse/RealEventSource.kt` | `ServerSentEventReader.kt`, `RealEventSourceTest.kt`; AI decoder হলে `ai/provider/stream/` |
+| HTTP call-কে coroutine-এ await | `http/Request.kt` | caller-এর cancellation ও response close policy |
+| JSON response field/path পড়া | `http/Json.kt` | `http/JsonExpression.kt` ও তার caller (যেমন AI quota query) |
+| locale থেকে `Accept-Language` বানানো | `http/AcceptLang.kt` | Android configuration/API-level আচরণ |
+| Android cache/temp path | `android/ContextUtil.kt` | caller-এর namespace ও cleanup policy |
+| in-app diagnostic request/text log | `android/Logging.kt` | caller-এর log data, redaction ও enable control |
+| QuickJS script-এ `fetch()` যোগ করা | `js/QuickJSFetch.kt` | caller-এর QuickJs lifecycle, OkHttp policy ও coroutine cancellation |
+
+## ২. Module architecture ও shared behavior
+
+- Cache স্তরটি interface (`CacheStore`) ও policy cache (`LruCache`) আলাদা রাখে। Store persistence করে; LRU wrapper in-memory access-order, capacity, expiry এবং ঐচ্ছিক eviction deletion সামলায়।
+- HTTP স্তরে `Call.await()` one-shot HTTP call; `sseFlow()` long-lived callback-based event stream। SSE-র framing (`ServerSentEventReader`), OkHttp EventSource lifecycle (`RealEventSource`), এবং app-consumer Flow (`SSE.kt`) আলাদা স্তর।
+- `Json.kt` ছোট safe-cast/access extension দেয়; JSON path/expression-এর grammar ও evaluation আলাদা `JsonExpression.kt`-এ।
+- `QuickJSFetch.kt` QuickJS-এর synchronous native callback থেকে OkHttp blocking call চালায়; suspend installer parent coroutine cancellation-কে active HTTP call-এ propagate করে।
+- Android helpers কেবল cache/temp directory এবং in-memory log ring দেয়; cache persistence abstraction নিজে Android `Context`-এর ওপর নির্ভরশীল নয়।
+
+## ৩. `common/src/main/java/me/rerere/common` production file catalog
+
+### `cache/` — TTL-সহ disk + memory cache
+
+- `CacheStore.kt`: generic persistence contract—এক key load/save/remove, clear, all entries এবং keys। নতুন persistence backend (database/preferences/etc.) যোগ করলে এই interface implement করো; `LruCache` যেন backend-specific না হয়।
+- `CacheEntry.kt`: `CacheEntry<V>` value-এর সঙ্গে optional absolute expiry timestamp (`expiresAt`, epoch millis) রাখে; `isExpired(nowMillis)` equality-তেও expired বলে। internal `cacheEntrySerializer` generic value serializer-এর সঙ্গে entry JSON serialize/deserialize করে এবং missing `value` reject করে। Persisted entry schema/TTL বদলালে এখানে শুরু করো।
+- `LruCache.kt`: thread-safe access-order `LinkedHashMap` memory layer; miss হলে store থেকে lazy load, `preloadFromStore`, capacity eviction, optional `deleteOnEvict`, default বা per-write TTL, expired-entry cleanup, contains/remove/clear ও in-memory key inspection। Disk I/O lock-এর বাইরে/ভিতরে কোথায় হয় তা concurrency-sensitive পরিবর্তনে লক্ষ্য করো; store read/write failure অনেক ক্ষেত্রে best-effort হিসেবে swallow করা হয়। `size()` শুধু memory map-এর size, disk-এ থাকা সব key নয়।
+- `SingleFileCacheStore.kt`: সম্পূর্ণ key→entry map একটি JSON ফাইলে atomically persist করে; generic key/value serializer লাগে, structured map key সমর্থিত। bad/new-format file পড়তে না পারলে legacy key→value map পড়ে expiry=null দিয়ে migrate করে; malformed file-এ empty map ফেরায়। ছোট cache বা এক ফাইলে data রাখা উপযোগী, তবে প্রতিটি update-এ map read/write হয়।
+- `PerKeyFileCacheStore.kt`: প্রতি key-র জন্য পৃথক `.json` entry file; `KeyCodec` দিয়ে file name encode/decode; all/keys listing-এ decode-অযোগ্য filename বাদ দেয়; entry-format না পড়লে legacy raw-value JSON পড়ে expiry=null করে। বেশি key/ছোট isolated writes-এর ক্ষেত্রে ব্যবহার করো।
+- `KeyCodec.kt`: key↔filename contract এবং `Base64JsonKeyCodec`; key-কে JSON→UTF-8→URL-safe Base64 (padding ছাড়া) বানায়, decode error-এ null। filesystem-এ arbitrary structured key নিরাপদে নাম দিতে এটি ব্যবহার হয়।
+- `FileIO.kt`: internal parent directory ensure ও temp file-এ লিখে target-এ rename করার `atomicWrite`; persistence backend-এর shared file-write behavior। rename fallback target delete করে retry করতে পারে—atomicity/replace semantics বদলালে cache corruption/race ভেবে দেখো।
+
+### `http/` — request, JSON helper, locale ও SSE
+
+- `Request.kt`: `Call.await()` OkHttp async callback-কে cancellable suspend-এ bridge করে; response coroutine-এ resume হওয়ার পরে cancellation হলে response close করে। এটি in-flight `Call`-কে নিজে cancel করে না—request cancellation-ও call-এ propagate করা দরকার হলে implementation-এ সেই wiring যোগ করো। One-shot request-এর response ownership/cancellation নিয়ে কাজ হলে ব্যবহার করো।
+- `Json.kt`: `JsonElement.jsonObjectOrNull/jsonArrayOrNull/jsonPrimitiveOrNull` safe casts, `JsonObject.stringOrNull(key)` primitive content extraction, `JsonObject.getByKey(key)` JSON expression evaluate wrapper। JSON helper consumer/AI quota code-এ field extraction সহজ করে।
+- `JsonExpression.kt`: `parseExpression`, `isJsonExprValid`, `evaluateJsonExpr`; recursive-descent lexer/parser/evaluator দিয়ে JSON path (`a.b[0]`), quoted string escape, unary +/- , arithmetic + - * / (`x` multiply alias) এবং string concatenation `++` সমর্থন করে। precedence: concat, additive, multiplicative, unary, primary। Missing/null path empty string; object/array JSON string; numeric coercion-এ non-number string 0; invalid syntax-এ `ParseException` (public parse API-তে `ParseResult` error)। User-defined JSON result path বা expression behavior বদলালে এই grammar ও caller tests পড়ো। Internal `Lexer`, `Parser`, AST `Expr`/path nodes এবং `Evaluator` ফাইল-স্থানীয় implementation; বাইরের code এগুলো সরাসরি ব্যবহার করবে না।
+- `AcceptLang.kt`: `AcceptLanguageBuilder` JVM default locale, Android configuration locale list অথবা caller-এর locale list থেকে Accept-Language header value বানায়; regional locale-এর generic language ঐচ্ছিক, dedupe/order, max count এবং q-factor configurable। Header integration বা locale formatting-এ ব্যবহার করো. File-এর `main()` demo helper; production HTTP request logic নয়।
+- `SSE.kt`: common `SseEvent` union (`Open`, `Event`, `Closed`, `Failure`) ও `OkHttpClient.sseFlow(request)` callbackFlow; listener event-গুলো Flow-তে পাঠায়, close/failure-এ channel শেষ করে, collector cancel হলে EventSource cancel করে। Consumer Flow API বদলালে cancellation/error propagation বজায় রাখো।
+- `sse/ServerSentEventReader.kt`: internal SSE wire line parser; `data`, `id`, `event`, `retry` field, multiline data newline-join, blank-line event boundary, id persistence; callback-এ id/type/data দেয়। SSE framing bug বা nonstandard line ending এলে এখানে এবং event-source test-এ দেখো। Retry interval callback জানায়, কিন্তু নিজে reconnect করে না।
+- `sse/RealEventSource.kt`: `Call.Factory.newEventSource` ও internal EventSource implementation (OkHttp 5.5.0 logic-এর adapted copy); missing `Accept`-এ `text/event-stream` যোগ, async call, cancellation, response validation, reader loop, close/failure। Missing Content-Type stream হিসেবে গ্রহণ (Codex endpoint compatibility), স্পষ্ট non-SSE Content-Type reject, unsuccessful/invalid response body callback-এর জন্য readable রাখে; successful stream response listener-কে stripped body দেয়। SSE lifecycle বা error-body availability বদলালে `RealEventSourceTest` জরুরি। এখানে retry field ignore হয়; auto-retry নেই।
+
+### `android/` — app-scoped helper
+
+- `ContextUtil.kt`: `Context.appTempFolder` cacheDir/temp তৈরি করে; `getCacheDirectory(namespace)` cacheDir/disk_cache/{namespace} ফেরায়/তৈরি করে। App-owned temporary বা namespaced disk cache path দরকার হলে এটি নাও; caller cleanup/namespace responsibility বজায় রাখো। mkdir failure আলাদা করে report করে না।
+- `Logging.kt`: serializable sealed `LogEntry`-র `TextLog` ও `RequestLog`, এবং thread-safe in-memory `Logging` singleton। সর্বোচ্চ সাম্প্রতিক ১০০ entry রাখে, newest-first; request log default-এ disabled, text logging সবসময়; enable state, filtered lists, clear APIs। Debug/diagnostic screen বা request log integration-এ ব্যবহার করো; headers/body-তে secret/user data থাকলে caller-কে redact করতে হবে—এই class স্বয়ংক্রিয় redaction করে না এবং logs disk-এ persist করে না।
+
+### `js/` — embedded QuickJS HTTP bridge
+
+- `QuickJSFetch.kt`: `suspend fun QuickJs.injectFetch(httpClient)` script context-এ `fetch(url, options)` polyfill install করে। JavaScript থেকে `text()`/`json()`-সহ minimal synchronous Response object মেলে। Native `__httpRequest` OkHttp execute করে; method/header/body নেয়; object body JSON করে, default content type JSON; GET/HEAD আলাদা, POST/PUT/PATCH empty body default। Parent coroutine cancel হলে child job call cancel করে। Bridge native synchronous callback হওয়ায় network wait JS evaluation-কে block করতে পারে; script compatibility-এর জন্য `await fetch(...)`-ও কাজ করে। Browser-এর পূর্ণ Fetch API (statusText, response headers, streaming body ইত্যাদি) ধরে নিও না—এটি ছোট compatibility surface।
+
+## ৪. Test file ও test scope
+
+- `src/test/java/me/rerere/common/http/sse/RealEventSourceTest.kt`: fake OkHttp interceptor response দিয়ে raw SSE parse, Accept header auto-add, missing Content-Type acceptance, explicit wrong Content-Type rejection-এ readable error body, unsuccessful HTTP response body/code visibility যাচাই করে। SSE transport বদলালে প্রথমে এটি পড়ো।
+- `src/test/java/me/rerere/common/ExampleUnitTest.kt`: scaffold smoke test; `2 + 2` assertion, product logic coverage নয়।
+- `src/androidTest/java/me/rerere/common/ExampleInstrumentedTest.kt`: scaffold Android instrumentation test; target package/context check, feature-specific library test নয়।
+- `common`-এ cache, `AcceptLanguageBuilder`, JSON expression, QuickJS fetch, logging-এর আলাদা dedicated test বর্তমানে নেই। এসব behavior বদলালে নতুন regression coverage যোগ করার স্থান `common/src/test/java` (Android-only হলে `src/androidTest/java`)।
+
+## ৫. Module metadata ও non-code file
+
+- `common/build.gradle.kts`: Android library namespace `me.rerere.common`, min SDK 26, Java/Kotlin JVM target 17, serialization plugin; exported API dependencies OkHttp/SSE/logging, kotlinx serialization/coroutines/datetime, Apache Commons Text (`:ai` Google provider ব্যবহার করে), QuickJS; AndroidX core implementation। Dependency/API visibility বদলালে `:ai` consumer compile-ও প্রভাবিত হতে পারে।
+- `common/src/main/AndroidManifest.xml`: বর্তমানে কোনো permission/component ঘোষণা নেই। কোনো permission যুক্ত হলে তা এখানে স্পষ্ট করো।
+- `common/.gitignore`: module build output ignore (`/build`) করে।
+- `common/src/test` ও `common/src/androidTest`: উপরোক্ত JVM/instrumented test source; `common/build` generated outputs source tree-র বাইরে।
+
+## ৬. পরিবর্তনের সময় কাজের ধাপ
+
+1. task অনুযায়ী উপরের routing table থেকে entry point নাও; public contract (`CacheStore`, `SseEvent`, `Call.await`, `injectFetch`) আগে বুঝে তারপর implementation বদলাও।
+2. cache পরিবর্তনে in-memory বনাম disk semantics, TTL boundary, legacy JSON fallback, locking, rename-failure ও eviction deletion—সব আলাদা করে যাচাই করো। `size()` disk count নয়।
+3. SSE পরিবর্তনে framing ও HTTP lifecycle আলাদা রাখো; collector cancellation call cancel করে কি না, callback response body কার কাছে readable থাকে, normal close/error terminal behavior—সব দেখো। Provider wire chunk decoding `:ai`-এর দায়িত্ব, এই module-এর নয়।
+4. JSON expression grammar বদলালে parser validation ও evaluation-এর contract/caller (quota result path) মিলিয়ে দেখো; malformed expression-কে silently অন্য অর্থ দিও না।
+5. QuickJS bridge বদলালে synchronous JS API compatibility, method/body/header parsing, coroutine cancellation এবং সীমিত Response surface মনে রাখো।
+6. Logging-এ sensitive header/token/body যোগ করার আগে redaction caller-এ নিশ্চিত করো; `Logging` নিজে কোনো redaction করে না।
+7. সংশ্লিষ্ট regression test/build চালাও; চালানো না হলে তা জানাও। `common/build` generated file সম্পাদনা কোরো না।
+
+
+# `onnx` মডিউল: ক্লাস ও ফাইল ব্যবহারের নির্দেশিকা
+
+এই অংশটি `onnx/src/main/java`, packaged model/native assets, tests এবং অ্যাপ থেকে ব্যবহারের বর্তমান কোড দেখে তৈরি। মডিউলটি sherpa-onnx v2.0.2-এর JNI/Kotlin binding প্যাকেজ (`com.k2fsa.sherpa.onnx`); inference-এর মূল কাজ native C/C++/ONNX Runtime-এ হয়। এই নথি দ্রুত প্রাসঙ্গিক wrapper/config খুঁজতে সাহায্য করবে, কিন্তু model-specific contract বদলালে সংশ্লিষ্ট native library/API version-ও মিলিয়ে দেখো। আগের `ai` ও `common` অংশ অক্ষত রাখো।
+
+## ১. কাজ দেখে প্রথমে কোথায় যাবে
+
+| কাজ | আগে পড়ার ফাইল | প্রয়োজনে পরের ফাইল |
+|---|---|---|
+| streaming speech-to-text (ASR) | `OnlineRecognizer.kt`, `OnlineStream.kt` | `FeatureConfig.kt`, `QnnConfig.kt`, app-এর `WakeWordDetector.kt` উদাহরণ |
+| offline/file speech-to-text | `OfflineRecognizer.kt`, `OfflineStream.kt` | `FeatureConfig.kt`, `HomophoneReplacerConfig.kt`, QNN config |
+| wake-word/keyword detection | `KeywordSpotter.kt`, `OnlineStream.kt` | `OnlineRecognizer.kt`-এর `OnlineModelConfig`, `assets/wake-word/*`, `WakeWordDetector.kt` |
+| text-to-speech | `Tts.kt` | model-specific TTS config, `GeneratedAudio`, callback/`GenerationConfig` |
+| voice activity detection ও speech segmentation | `Vad.kt` | `SpeechSegment`, sample-rate/window config, online/offline recognizer flow |
+| speech denoise | `OfflineSpeechDenoiser.kt` অথবা `OnlineSpeechDenoiser.kt` | `DenoisedAudio.kt`, voice sample/flush/reset behavior |
+| forced alignment / transcript timing | `ForcedAligner.kt`, `ForcedAlignerConfig.kt` | `ForcedAlignmentOptions.kt`, `ForcedAlignmentResult.kt`, `AlignmentTier.kt`, `AlignmentInterval.kt` |
+| audio event classification/tagging | `AudioTagging.kt` | `OfflineStream.kt`, labels asset path, config helper |
+| speaker embedding / known speaker match | `Speaker.kt`, `SpeakerEmbeddingExtractorConfig.kt` | `OnlineStream.kt`, speaker model asset path |
+| multi-speaker diarization | `OfflineSpeakerDiarization.kt` | `SpeakerEmbeddingExtractorConfig.kt`, segmentation/clustering configs |
+| punctuation / diacritics cleanup | `OfflinePunctuation.kt`, `OnlinePunctuation.kt`, `OfflineDiacritization.kt` | corresponding model configs |
+| detected language from audio | `SpokenLanguageIdentification.kt` | Whisper model config, `OfflineStream.kt` |
+| WAV asset/file decode | `WaveReader.kt` | `WaveData`, required mono WAV/sample-rate assumptions |
+| backend/build/ABI issue | `QnnConfig.kt`, `build.gradle.kts`, `jniLibs/` | recognizer config factories and native version info |
+| packaged version diagnostics | `VersionInfo.kt` | packaged sherpa/ONNX Runtime libraries |
+
+## ২. Native inference-এর সাধারণ lifecycle ও ডেটা-প্রবাহ
+
+1. Wrapper config (`*Config`) model path(s), token/lexicon path, thread count, provider/backend ও feature settings নির্ধারণ করে। Wrapper-গুলো সাধারণত `AssetManager` থাকলে APK asset থেকে, না থাকলে filesystem path থেকে native object তৈরি করে।
+2. Model handle-ভিত্তিক class (`OnlineRecognizer`, `OfflineRecognizer`, `KeywordSpotter` ইত্যাদি) থেকে task অনুযায়ী stream তৈরি হয়। Stream-এ mono `FloatArray` waveform এবং sample rate জমা দিয়ে decode/compute করা হয়। Model ও stream pointer native memory-তে থাকে।
+3. Online/streaming কাজ: audio chunk → `OnlineStream.acceptWaveform` → recognizer/spotter `isReady`/`decode` → result পড়া; input শেষ হলে `inputFinished()`। Endpoint হলে দরকারমতো reset/reuse। Offline কাজ: পূর্ণ waveform-কে `OfflineStream`-এ পাঠিয়ে একবার `decode`/`compute`।
+4. অধিকাংশ wrapper-এর `release()` native pointer delete করে; stream ও model দুটোই তাদের কাজ শেষে release করো। `use {}` কেবল `OnlineStream` ও `OfflineStream`-এ আছে। Finalizer fallback থাকলেও deterministic cleanup-এর বিকল্প হিসেবে তার ওপর নির্ভর কোরো না। Released object-এ native call করলে NPE/runtime failure হতে পারে।
+5. PCM `FloatArray`-এর amplitude সাধারণত normalized `[-1, 1]`; config এবং input waveform-এর sample rate একই হওয়া চাই। Sample-rate mismatch/mono-stereo mismatch caller-এ সমাধান করো; wrapper নিজে resample করে না। Heavy native inference-কে UI thread-এ চালিও না।
+
+**Boundary:** `onnx` হলো Kotlin API + prebuilt JNI/runtime binary + সীমিত wake-word model data। সব sherpa-onnx pretrained model এই module-এ packaged নয়; বহু `get*Config(type)` কেবল asset-এর জন্য path ফেরায়, model file যোগ করে না। Config helper-এর path ব্যবহার করার আগে model asset/download বাস্তবে আছে কি না যাচাই করো।
+
+## ৩. `onnx/src/main/java/com/k2fsa/sherpa/onnx` source file catalog
+
+### ASR ও shared stream types
+
+- `OnlineRecognizer.kt`: streaming ASR public wrapper। `OnlineRecognizerConfig`-এ `FeatureConfig`, `OnlineModelConfig`, LM/FST decoder, endpoint rule, hotword/rule files ও decode options থাকে; model variants হলো transducer, paraformer, Zipformer2 CTC, NeMo CTC, Tone CTC। `OnlineRecognizerResult` text/tokens/timestamps/ys probabilities দেয়। `createStream`, `decode`, `isReady`, `isEndpoint`, `getResult`, `reset`; `getModelConfig`, `getOnlineLMConfig`, `getEndpointConfig` demo/config factories। QNN ADSP path native hook-ও এখানে। Live microphone/low-latency ASR-এ এটি নাও।
+- `OfflineRecognizer.kt`: file/utterance ASR wrapper। `OfflineRecognizerConfig` decoding/hotwords/grammar/feature settings ও `OfflineModelConfig`; model families include transducer, Paraformer, Whisper, FireRed, Moonshine, NeMo, SenseVoice, Dolphin, Zipformer/Wenet/Omnilingual/MedASR/FunASR Nano/Qwen3 ASR/Canary/Cohere/TeleSpeech প্রভৃতি CTC/seq2seq variants। `OfflineRecognizerResult` text/tokens/timestamps, language/emotion/event, TDT durations এবং optional graph word IDs দেয়। `createStream` (hotword overload-সহ), `decode`, `getResult`, `setConfig`; `getOfflineModelConfig(type)` curated config mapping। Full clip/batch inference-এ ব্যবহার করো; model family অনুযায়ী সব config field একসঙ্গে ব্যবহার হয় না।
+- `OnlineStream.kt`: streaming audio-এর native handle; `acceptWaveform`, `inputFinished`, option get/set, `release`, `use`. Online recognizer/keyword spotter/speaker embedding extractor-এর stream lifecycle ও chunk handoff।
+- `OfflineStream.kt`: offline task-এর native handle; waveform ingest, option get/set, `release`, `use`. Offline recognizer, forced aligner, audio tagging, language identification-এর shared input।
+- `FeatureConfig.kt`: feature extractor sample rate, feature dimension, dither; `getFeatureConfig` helper। Model card-এ নির্দিষ্ট feature config না থাকলে আন্দাজে বদলিও না।
+- `HomophoneReplacerConfig.kt`: homophone replacement dict directory/lexicon/rule FST path; recognizer config থেকে decoding text correction চালাতে দেয়। এখানে `dictDir` comment অনুযায়ী unused, `lexicon/ruleFsts`-ই প্রাসঙ্গিক।
+- `QnnConfig.kt`: Qualcomm QNN backend library, context binary, system library, HTP performance mode; QNN provider-নির্ভর model config-এ ব্যবহৃত। Matching QNN-enabled model `.so`/context files ও device backend ছাড়া শুধু config বদলে QNN চালু হয় না।
+
+### Keyword spotting ও audio front-end
+
+- `KeywordSpotter.kt`: low-latency streaming keyword/wake phrase recognition। `KeywordSpotterConfig` feature/model config, keyword list, score/threshold, trailing blanks নিয়ন্ত্রণ করে; stream per-keyword override নিতে পারে; `isReady/decode/getResult/reset`। `KeywordSpotterResult` keyword, tokens, timestamps ফেরায়। `getKwsModelConfig`/`getKeywordsFile` demo mappings. Background wake-word detection-এ `OnlineRecognizer`-এর বদলে এটি বেছে নাও।
+- `Vad.kt`: Silero/TEN VAD backend config, `SpeechSegment(start, samples)`, stateful queue API (`acceptWaveform`, `empty/front/pop`, `flush/reset/clear`, `isSpeechDetected`) ও stateless `compute`। Silence/speech threshold/duration/window ও sample rate নিয়ন্ত্রণ। ASR-এর আগে speech region আলাদা বা endpoint preprocessing-এ ব্যবহার করো। `getVadModelConfig` path/config দেয়, asset নিজে নয়।
+- `AudioTagging.kt`: offline audio scene/event tagging; Zipformer/ CED model config, label table, `topK`, `createStream` ও `compute` দিয়ে নাম/index/probability-সহ `AudioEvent[]`। Transcription না করে sound class চেনার জন্য। `getAudioTaggingConfig` sample mappings কেবল path ফেরায়।
+- `SpokenLanguageIdentification.kt`: Whisper encoder/decoder config দিয়ে audio থেকে language string অনুমান; offline stream + `compute`। Transcription-এর আগে language নির্বাচন/দেখানোর কাজে, text translation নয়। `getSpokenLanguageIdentificationConfig` sample presets।
+- `WaveReader.kt`: native mono WAV file বা APK asset read করে `WaveData(samples, sampleRate)`; custom `equals/hashCode` array content অনুযায়ী। Test/demo asset বা offline waveform load করতে; arbitrary compressed audio decoder নয়।
+
+### TTS, alignment ও text post-processing
+
+- `Tts.kt`: `OfflineTts` synthesis façade; VITS, Matcha, Kokoro, ZipVoice, Kitten, Pocket, Supertonic-এর config family; `generate` ও callback/config variants, sampleRate/speaker count/language, explicit `allocate/free/release`। `GenerationConfig` speed/speaker/reference audio-text/steps/extra এবং pre-phonemized codepoint বনাম token input দেয় (দুটো mutually exclusive); `GeneratedAudio` normalized sample + rate এবং WAV save API। `getOfflineTtsConfig` path resolve, family validation, lexicon comma paths/thread default প্রয়োগ করে। TTS model নির্বাচন/parameter mapping এখানে; নির্দিষ্ট family-র field-ই দাও।
+- `ForcedAligner.kt`: পরিচিত transcript ও waveform align করে phone/word timestamp। `createStream` + `compute(text)`; failure হলে empty tier result হতে পারে। `ForcedAlignerConfig.kt`-এর MFA Kaldi model folder, `lexicon` pronunciation dictionary, OOV/silence model files লাগে; lexicon-এর বহু pronunciation parallel path হিসেবে রাখা হয়। Generated text timing/caption alignment-এ ব্যবহার করো, speech recognition-এর বিকল্প নয়।
+- `ForcedAlignerConfig.kt`: modelDir + pronunciation lexicon + default options/debug; required model directory contract বিস্তারিত KDoc-এ: `meta.json`, `final.alimdl` (এটা `final.mdl` নয়), `tree`, প্রযোজ্য হলে `lda.mat`; optional `phones.txt` convention validation। Model packaging/lexicon parsing বদলালে এই ফাইল প্রথমে পড়ো।
+- `ForcedAlignmentOptions.kt`: per-utterance beam/retryBeam এবং transition/self-loop/acoustic scales। Alignment search behavior tune করতে।
+- `ForcedAlignmentResult.kt`: duration, phone-then-word `AlignmentTier` list এবং Praat long-format TextGrid string। Alignment output render/export-এ ব্যবহার করো; failed/empty tiers handle করো।
+- `AlignmentTier.kt`: `phones` বা `words` নামের interval sequence; JNI array constructor → Kotlin `List` convenience।
+- `AlignmentInterval.kt`: interval start/end seconds ও phone/word/character/silence label; ordered boundaries consume করো।
+- `OfflinePunctuation.kt`: CT-Transformer offline punctuation model config/wrapper; plain transcript → punctuation-added string। পুরো text-এ batch punctuation দিতে।
+- `OnlinePunctuation.kt`: CNN-BiLSTM+BPE model config/wrapper; punctuation operation API একই `addPunctuation`, তবে model streaming/online class variant। Incremental/live transcript pipeline-এ উপযুক্ত model ব্যবহার নিশ্চিত করো; wrapper-এর method input/result পুরো string।
+- `OfflineDiacritization.kt`: language-specific offline diacritization model/config; `addDiacritics(text)`। Diacritic restoration text post-processing; punctuation model থেকে আলাদা model দরকার।
+
+### Noise reduction ও speaker analysis
+
+- `OfflineSpeechDenoiser.kt`: whole-buffer denoise; GTCRN/DPDFNet/VoxLock config, `run(samples, sampleRate)` → `DenoisedAudio`। DPDFNet attenuation control; VoxLock caller voice sample/enrollment + chunk model ব্যবহার করে অন্য speaker suppress করতে পারে। Finished clip/preprocessing-এ নাও।
+- `OnlineSpeechDenoiser.kt`: streaming/chunk denoise API; একই offline model config family wrapping, `run`, `flush`, `reset`, output sample rate/frame shift। Live mic/audio pipeline-এ chunk state ধরে রাখে; clip শেষ হলে flush করো।
+- `DenoisedAudio.kt`: denoise output waveform/rate value object এবং native WAV `save(filename)`। Output persistence/interchange-এর জন্য।
+- `Speaker.kt`: তিনটি API: `SpeakerEmbeddingExtractor` online stream থেকে ready speaker embedding (`FloatArray`, `dim`); `SpeakerEmbeddingManager` embedding name-এ store/remove/search/verify/list করে; `SpeakerRecognition` preconfigured lazy singleton model+manager init করে। Voice identity matching-এ ব্যবহার করো; sample config একটি 16 kHz Chinese speaker model file আশা করে, সব model এই module-এ নেই। Store lifecycle, embedding dimension ও threshold caller-কে সামলাতে হবে।
+- `SpeakerEmbeddingExtractorConfig.kt`: speaker model path, threads/debug/provider। Extractor construction config; diarization config-এর embedding অংশেও ব্যবহৃত।
+- `OfflineSpeakerDiarization.kt`: পূর্ণ waveform থেকে speaker-turn segmentation/cluster; Pyannote segmentation + speaker embedding + fast clustering config, min on/off duration; result `OfflineSpeakerDiarizationSegment(start,end,speaker,confidence)` এবং callback progress variant। কে কখন বলেছে জানতে; named speaker identification আলাদা `SpeakerEmbeddingManager` কাজ। KDoc অনুযায়ী `setConfig`-এ শুধু clustering field কার্যকর, বাকিগুলো ignore হয়।
+
+### Runtime/utility class ও version
+
+- `VersionInfo.kt`: JNI-backed `version`, git SHA/date এবং ONNX Runtime version diagnostics। Packaged binary mismatch/build report-এ ব্যবহার করো।
+- `DenoisedAudio.kt` ও `Tts.kt`-এর save native method audio file লিখে; filesystem permission/path caller-এর দায়িত্ব।
+
+## ৪. Model config helper ও packaged asset-সংক্রান্ত সতর্কতা
+
+- `getModelConfig`, `getOfflineModelConfig`, `getKwsModelConfig`, `getKeywordsFile`, `getVadModelConfig`, `getAudioTaggingConfig`, `getSpokenLanguageIdentificationConfig`, `getOfflineTtsConfig` example/preset builder। Numeric `type` mapping stable user-facing ID ধরে নিও না—সোর্সের branch-ই truth; helper `null` দিতে পারে বা unsupported id-এ default config দেয়।
+- Preset-এ model filename/path থাকা মানে file APK-তে আছে এমন নয়। এই checkout-এ `assets/wake-word/`-এই encoder/decoder/joiner int8 ONNX, `tokens.txt`, `keywords.txt` আছে। `KeywordSpotter.kt` demo helper অন্য model-dir নাম দেখায়; অ্যাপের production `WakeWordDetector` নিজের `wake-word/...` path configure করে।
+- `assets/wake-word/README.txt`: Hey Assistant, Hello Assistant, Wake up Assistant phrase; GigaSpeech Zipformer 3.3M runtime/model provenance ও Apache-2.0; `keywords.txt`-এ per-keyword `#threshold` না যোগানোর কারণও দেয়। `tokens.txt`, `keywords.txt`, ONNX binary পরস্পর matching model artifact—একটি বদলালে সেট পুরো বদলাও।
+- `assets/third_party_licenses/sherpa-onnx-Apache-2.0.txt`: bundled Sherpa-ONNX license notice; distribution/package পরিবর্তনে preserve করো।
+- `jniLibs/{armeabi-v7a,arm64-v8a,x86,x86_64}/`: প্রতিটি ABI-তে `libsherpa-onnx-jni.so`, `libsherpa-onnx-cxx-api.so`, `libsherpa-onnx-c-api.so`, `libonnxruntime.so` আছে। ABI split ও binary version সামঞ্জস্য না রেখে এক ABI-র `.so` আরেকটিতে কপি কোরো না।
+
+## ৫. Native-backed API-র ব্যবহারিক সতর্কতা
+
+- Wrapper constructors `System.loadLibrary("sherpa-onnx-jni")` করে এবং zero native pointer-এ fail-fast `require` দেয়। Native binary না থাকলে `NoSuchMethodError`/`UnsatisfiedLinkError` বা create failure সাধারণ Kotlin logic error নয়।
+- Class-এর প্রতিটি `release()` underlying pointer delete করতে পারে; double release সাধারণত pointer zero করে কিছু wrapper-এ safe হলেও released stream/object ব্যবহার safe নয়। `OfflineTts.free()`/`allocate()` আলাদা explicit lifecycle; `SpeakerRecognition` singleton app lifetime ধরে।
+- Model handle এবং তার stream-এর parent-child lifetime ক্রমানুসারে রাখো: stream ব্যবহার শেষে release, তারপর model release। Concurrently একই native stream decode না করা ও thread safety নিশ্চিত না হলে wrapper-কে share না করা উচিত।
+- Config-এর সব property সব model family-তে সমানভাবে প্রযোজ্য নয়। Model architecture-specific config field/required files-এর KDoc ও helper mapping দেখে সঠিক model family configure করো।
+- `AssetManager` পথ ব্যবহার করলে config-এ assets-relative path দাও (বর্তমান wake-word code-এ `wake-word/...`); filesystem path দিলে assetManager null রাখো। Path resolution নিজে model download/copy করে না।
+- Microphone permission ও AudioRecord capture ONNX library-এর দায়িত্ব নয়; app-layer permission/capture/inference dispatcher/cleanup manage করে।
+
+## ৬. App integration: বর্তমান বাস্তব ব্যবহার
+
+`app/src/main/java/com/naira/assistant/core/sound/WakeWordDetector.kt` হলো এই repository-তে `onnx` class-এর production caller। এটি `KeywordSpotter`-কে `OnlineModelConfig` + Zipformer encoder/decoder/joiner ও `assets/wake-word` দিয়ে configure করে; 16 kHz mono mic chunk normalize করে `OnlineStream`-এ দেয়, ready হলে decode করে, keyword পেলে ফেরে। AudioRecord disconnect হলে bounded exponential restart করে; mic permission app layer-এ check করে; `finally` block-এ effects, recorder, stream ও spotter release করে। Wake-word code বদলালে `KeywordSpotter`, `OnlineStream`, bundled model files ও এই caller একসঙ্গে পড়ো। অন্য `onnx` wrapper বর্তমানে app production code-এ reference হয় না (test scaffolding ছাড়া), তাই ব্যবহার যোগ করার আগে model asset, threading, permission, lifecycle ও result handling app layer-এ বাস্তবায়ন দরকার।
+
+## ৭. Tests, build ও অন্যান্য ফাইল
+
+- `onnx/src/test/java/com/k2fsa/sherpa/onnx/ExampleUnitTest.kt`: scaffold host unit test, `2 + 2`; native/model behavior test করে না।
+- `onnx/src/androidTest/java/com/k2fsa/sherpa/onnx/ExampleInstrumentedTest.kt`: scaffold instrumentation package/context assertion; inference test নয়।
+- বর্তমানে `onnx`-এ ২টি example test-ই আছে; অধিকাংশ JNI wrapper, asset loading, model config, lifecycle/error handling-এর dedicated regression coverage নেই। Native behavior বদলালে device-compatible model fixture/ABI সহ test যোগ করতে হবে।
+- `onnx/build.gradle.kts`: Android library namespace `com.k2fsa.sherpa.onnx`, min SDK 26, Java/Kotlin 17, ABI split `armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`, unit test default Android methods return default values; AndroidX/AppCompat/Material + test deps। `jniLibs` binaries build output-এ package হয়।
+- `onnx/src/main/AndroidManifest.xml`: বর্তমানে permission/component নেই; mic permission app module-এর, ONNX library manifest থেকে নয়।
+- `onnx/src/main/keepRules/rules.keep`: R8 custom rules যোগ করার placeholder/comment file; বর্তমান কার্যকর rules নেই। `onnx/consumer-rules.keep`: empty consumer rules file। JNI reflection/serialization class shrink issue হলে API/library version অনুযায়ী rule যোগ/যাচাই করো।
+- `onnx/.gitignore`: `/build` ignore। `onnx/build/` generated output; source of truth নয়।
+
+## ৮. পরিবর্তনের ধাপ
+
+1. task-এর modality (streaming/offline ASR, KWS, TTS, VAD, denoise, alignment, speaker, postprocess) ঠিক করে routing table-এর wrapper ও তার config/result type পড়ো।
+2. model family ও exact artifact names/path নিশ্চিত করো; sample `get*Config` থেকে অনুমান করে model asset আছে ধরে নিও না। Input sample rate/channel/float range-ও যাচাই করো।
+3. JNI contract বদলালে Kotlin signature, config serialization/marshalling, bundled sherpa native binary version এবং চার ABI-র `.so` compatibility একসঙ্গে মেলাও। শুধু wrapper বদলালেই native implementation আপডেট হয়ে যায় না।
+4. Pointer lifecycle (normal completion, exception, coroutine cancellation) সব path-এ explicit release করো; stream আগে, model পরে। CPU-heavy inference background dispatcher/thread-এ করো।
+5. Asset বদলালে model/tokens/keywords/labels/license ও `WakeWordDetector` paths একসঙ্গে যাচাই করো; app-এর consumer settings/build variant-এ on-device assets সত্যিই package হয়েছে কি না নিশ্চিত করো।
+6. সংশ্লিষ্ট JVM/device test/build চালাও; এই মডিউলের বর্তমান example test native inference validate করে না। test চালানো না হলে সেটি জানাও। Generated `onnx/build` edit কোরো না।
+
+
+# `search` মডিউল: ক্লাস ও ফাইল ব্যবহারের নির্দেশিকা
+
+এই অংশটি `search/src/main/java`, test, resource ও build config দেখে তৈরি। `search` হলো `:ai`-এর search/scrape tool adapter library: vendor-specific API/HTML থেকে common result DTO তৈরি করে। আগের `ai`, `common`, `onnx` বিশ্লেষণ অপরিবর্তিত রাখো; এই অংশটি শেষে যোগ করা হয়েছে। সোর্স ও provider contract বদলালে এই map-ও আপডেট করো।
+
+## ১. কাজ অনুযায়ী দ্রুত পথ
+
+| কাজ | আগে পড়ার ফাইল | প্রয়োজনে পরের ফাইল |
+|---|---|---|
+| নতুন provider/type যোগ বা service lookup | `SearchService.kt` (`SearchServiceOptions`, `getService`, `FACTORIES`) | নতুন `*SearchService.kt`, localized `strings.xml` |
+| common search/scrape result/agent tool schema | `SearchService.kt` (`SearchResult`, `ScrapedResult`, `InputSchema`) | সংশ্লিষ্ট adapter result mapping |
+| HTTP client/key rotation/network setup | `SearchService.kt` companion (`init`, `httpClient`, `keyRoulette`) | `ai/util/KeyRoulette.kt`, provider adapter |
+| custom user-defined search integration | `CustomJsSearchService.kt` | `SearchService.kt` default JS snippets/options, `common/js/QuickJSFetch.kt`, tests |
+| provider-এর native web search ও synthesis answer | `GrokSearchService.kt`, `PerplexitySearchService.kt`, `TavilySearchService.kt`, `LinkUpService.kt`, `RikkaHubSearchService.kt` | matching DTO/options in `SearchService.kt` |
+| provider-এর search + page extraction | `ExaSearchService.kt`, `FirecrawlSearchService.kt`, `TavilySearchService.kt`, `JinaSearchService.kt`, `LinkUpService.kt`, `OllamaSearchService.kt`, `TinyfishSearchService.kt`, `DeepSeekSearchService.kt` | each service's `scrapingParameters`/`scrape` + DTO |
+| local/self-hosted search | `BingSearchService.kt` (HTML scrape), `SearXNGService.kt` (configured instance) | `SearchService.kt` options, localized help text |
+| search request/result parsing | provider file + its test (where present) | common JSON/HTTP helper from `:common` |
+| tool discovery UI/provider help | adapter `Description()` | `search/src/main/res/values*/strings.xml` |
+| build/test JVM QuickJS issue | `search/build.gradle.kts` | `CustomJsSearchServiceTest.kt` |
+
+## ২. Common interface ও result contract
+
+- `SearchService<T : SearchServiceOptions>` হলো প্রতিটি provider-এর typed seam: `name`, search `parameters(options)` schema, scrape `scrapingParameters(options)` schema, Compose `Description()`, suspend `search(...)` এবং suspend `scrape(...)`। `null` schema অর্থ ওই operation tool হিসেবে প্রকাশ না করা। Adapter-এর endpoint, auth, DTO ও parsing vendor-specific; callers common DTO ব্যবহার করে।
+- `SearchService.getService(options)` sealed options subtype দেখে service singleton resolve করে। নতুন options subtype যোগ করলে `getService`, `TYPES`, `FACTORIES`, serializer discriminator ও service implementation—সব আপডেট করো। `FACTORIES` reflection ছাড়া provider default config বানায়।
+- `SearchService.init(client, context)` app থেকে shared OkHttp client set করে; `context != null` হলে `KeyRoulette.lru(context)`, নইলে default rotation strategy। Default client retry-on-connection-failure, redirect-follow এবং 30s read timeout দেয়। কিছু service API-key-গুলো `keyRoulette.next(keys, options.id)` দিয়ে rotate করে; অন্যগুলো সরাসরি `apiKey` পাঠায়।
+- Shared JSON config unknown key ignore করে, explicit null বাদ দেয়। Adapter DTO-তে `@SerialName` provider snake/camel/Pascal field map করে। API response parsing বদলালে common schema normalize করে রাখো।
+- `SearchCommonOptions.resultSize` default 10; providerভেদে clamp/take/শুধু request-এ পাঠানো হয়। Common options provider-specific limit অতিক্রম করতে পারে; প্রত্যেক adapter-এর actual max নিয়ম দেখো।
+- `SEARCH_QUERY_DESCRIPTION` agent-কে concise search keyword, source-language selection এবং proper noun verbatim রাখার নির্দেশ দেয়। Grok query-র জন্য পৃথক natural-language question schema ব্যবহার করে।
+- `SearchResult`: nullable synthesized `answer`, ordered `items`, `images`, retrieval time (`retrievedAt`, local retrieval time; publication date নয়)। `SearchResultItem`: title/url/text/provider `publishedDate` এবং `highlights`। `ScrapedResult` একাধিক URL content ও metadata দেয়; `ScrapedResultMetadata.publishedDate` provider-supplied date। Provider date না দিলে null রাখো; retrieval time-কে publication date হিসেবে বসিও না। বর্তমান adapter-গুলোর অধিকাংশ `retrievedAt` populate করে না।
+- Adapter-এর public return `Result<SearchResult/ScrapedResult>`; unsupported scrape-এ সাধারণত `Result.failure`, কিন্তু RikkaHub-এ scrape path সরাসরি `error(...)` throw করে। Error/cancellation behavior বদলালে callers কীভাবে failure পায় যাচাই করো।
+
+## ৩. Provider option → service mapping
+
+`SearchServiceOptions`-এর সব serialized config `SearchService.kt`-এ। `id` provider config identity, key rotation-এ namespace; credential-সহ config-এর data class `toString` বা logs ব্যবহার কোরো না। `displayName`, `TYPES`, `DEFAULT` ও `FACTORIES` UI/default config-এ ব্যবহৃত।
+
+| Options type / serialized type | Service | Configuration-এর উদ্দেশ্য ও উল্লেখযোগ্য ক্ষেত্র |
+|---|---|---|
+| `BingLocalOptions` / `bing_local` | `BingSearchService` | API key লাগে না; locale-aware Bing HTML query |
+| `ZhipuOptions` / `zhipu` | `ZhipuSearchService` | API key |
+| `DoubaoOptions` / `doubao` | `DoubaoSearchService` | API key + `DoubaoSearchMode.GLOBAL` বা `CUSTOM`; result shape ও count rules আলাদা |
+| `TavilyOptions` / `tavily` | `TavilySearchService` | API key, depth, generated answer on/off |
+| `ExaOptions` / `exa` | `ExaSearchService` | API key; request-এর type/date/domain/freshness tool arguments |
+| `SearXNGOptions` / `searxng` | `SearXNGService` | self-hosted base URL, engines, language, optional basic-auth username/password |
+| `LinkUpOptions` / `linkup` | `LinkUpService` | API key, search depth |
+| `BraveOptions` / `brave` | `BraveSearchService` | API key |
+| `MetasoOptions` / `metaso` | `MetasoSearchService` | API key |
+| `OllamaOptions` / `ollama` | `OllamaSearchService` | Ollama web API key |
+| `PerplexityOptions` / `perplexity` | `PerplexitySearchService` | API key, optional `maxTokens`, `maxTokensPerPage` |
+| `FirecrawlOptions` / `firecrawl` | `FirecrawlSearchService` | API key (implementation header blank হলে omit করে) |
+| `JinaOptions` / `jina` | `JinaSearchService` | API key, configurable search ও reader/scrape URL |
+| `BochaOptions` / `bocha` | `BochaSearchService` | API key, `summary` option |
+| `RikkaHubOptions` / `rikkahub` | `RikkaHubSearchService` | API key, depth |
+| `GrokOptions` / `grok` | `GrokSearchService` | API key, Responses model, custom endpoint, search system prompt |
+| `TinyfishOptions` / `tinyfish` | `TinyfishSearchService` | API key; optional query purpose |
+| `SerperOptions` / `serper` | `SerperSearchService` | API key |
+| `DeepSeekOptions` / `deepseek` | `DeepSeekSearchService` | API key |
+| `CustomJsOptions` / `custom_js` | `CustomJsSearchService` | user label, search script, optional scrape script; blank label falls back to Custom JS |
+
+## ৪. Provider implementation catalog (`search/src/main/java/me/rerere/search`)
+
+প্রতিটি `*Service` object `SearchService` singleton adapter। এই তালিকায় কোন operation সমর্থিত তা স্পষ্ট; API shape, request fields ও response DTO-র মূল implementation ওই ফাইলেই।
+
+| ফাইল / class | search কাজ ও বিশেষ mapping | scrape |
+|---|---|---|
+| `BingSearchService.kt` / `BingSearchService` | Bing HTML page Jsoup দিয়ে parse (`li.b_algo`, `h2`, `.b_caption p`); locale ও browser-like headers/cookie; API/official JSON contract নয়, brittle scraper—resource description-এ অস্থিতিশীল/না-প্রস্তাবিত বলা আছে। | না |
+| `BochaSearchService.kt` / `BochaSearchService` | Bocha JSON web search; API key; `summary` option অনুসারে answer/summary mapping। | না |
+| `BraveSearchService.kt` / `BraveSearchService` | Brave web search API; key header `X-Subscription-Token`; web results title/url/description normalize। | না |
+| `CustomJsSearchService.kt` / `CustomJsSearchService` | User JavaScript-এ `search(query,resultSize)` চালায়, JSON→`SearchResult`; script per call নতুন QuickJS runtime, 64 MiB heap/256 KiB stack/30s timeout; `common.js.injectFetch(httpClient)` দিয়ে synchronous + await-compatible minimal fetch। Cancellation rethrow করে। | `scrape(urls)` কেবল script nonblank হলে schema প্রকাশ; input একাধিক URL, output `ScrapedResult`; async supported। |
+| `DeepSeekSearchService.kt` / `DeepSeekSearchService` | `/v1/tools/search`, query operators সহ, count 1..50 clamp; summary থাকলে snippet-এর বদলে text; date যায় `publishedDate`। Error JSON থেকে readable message। | `/v1/tools/fetch`, content/title normalize। |
+| `DoubaoSearchService.kt` / `DoubaoSearchService` | GLOBAL `/global_search`-এ DocCount 1..20, text/image snippet merge ও images সংগ্রহ; CUSTOM `/web_search`-এ Count 1..50, summary থাকলে summary আগে। `parseResponse` pure internal parsing seam; error code/message normalize। | না |
+| `ExaSearchService.kt` / `ExaSearchService` | `/search`; fast/auto/deep type, date range, domain include/exclude, content `maxAgeHours` (−1..720); optional filters evidence request-এ bounded text 8000 char/highlights 1200 char; answer, citations-derived result structure, publication date/highlights/images map; provider order preserve। `buildSearchRequestBody`, `mapSearchResult` internal pure seams। | `/contents`; URL, freshness, bounded content; `buildScrapeRequestBody`, `mapScrapedResult` seams। Exa tests সবচেয়ে বিস্তৃত। |
+| `FirecrawlSearchService.kt` / `FirecrawlSearchService` | `/v2/search`; optional sources/categories; web + news results common items-এ, news date text-এ যোগ হয়; response `data` union parse। `FirecrawlSearchResultData/WebItem/NewsItem` DTO এই file-এ। | `/v2/scrape`; onlyMainContent default true, markdown, fixed maxAge/parser config; success flag ও data markdown পরীক্ষা। |
+| `GrokSearchService.kt` / `GrokSearchService` | Responses endpoint; natural-language question; `web_search` ও `x_search` tools, `store=false`; assistant output text answer, `url_citation` annotation unique URL-এ result item। | না |
+| `JinaSearchService.kt` / `JinaSearchService` | Jina search URL configurable/fallback `https://s.jina.ai/`; API key; provider result limit common resultSize দিয়ে local take; description snippet। | configurable reader URL fallback `https://r.jina.ai/`; markdown header, content + title/description metadata।
+| `LinkUpService.kt` / `LinkUpService` | sourcedAnswer depth request; answer + source(name,url,snippet) items; per-config API key rotation। | `/v1/fetch`, markdown content। |
+| `MetasoSearchService.kt` / `MetasoSearchService` | Metaso `/api/v1/search`; webpage scope, size; pages title/link/snippet map; summary false। | না |
+| `OllamaSearchService.kt` / `OllamaSearchService` | Ollama `/api/web_search`; max_results 5..10 clamp; result title/url/content। | `/api/web_fetch`; content + title metadata। |
+| `PerplexitySearchService.kt` / `PerplexitySearchService` | `/search`; key required; optional positive max token caps; answer + valid title/url results, snippet fallback to text, take resultSize। | না |
+| `RikkaHubSearchService.kt` / `RikkaHubSearchService` | hosted RikkaHub sourcedAnswer; depth, answer + source items; options API key সরাসরি। | না; unsupported branch `Result.failure` নয়, `error` throw করে—call site-এ failure normalize করতে হলে সতর্ক হও। |
+| `SearXNGService.kt` / `SearXNGService` | configured `/search?...&format=json`; optional engines/language/basic auth; JSON results take resultSize। Instance-এর `settings.yml`-এ JSON format enable দরকার; Description ও localized strings সেটি বলে। | না |
+| `SerperSearchService.kt` / `SerperSearchService` | Google Serper `/search`; key rotation + `X-API-KEY`; answerBox answer/snippet fallback, তারপর knowledge graph description; organic items। | না |
+| `TavilySearchService.kt` / `TavilySearchService` | `/search`; general/news/finance topic validate; depth, include answer/images, result count; answer/items/images normalize। | `/extract`; URLs list পাঠায়, raw content-কে scrape content হিসেবে map।
+| `TinyfishSearchService.kt` / `TinyfishSearchService` | query + optional purpose URL-encoded; X-API-Key; result title/url/snippet। বর্তমান request-এ resultSize server-এ পাঠায় না। | `https://api.fetch.tinyfish.ai` endpoint-এ URL list + markdown format; result metadata title/description/language map। |
+| `ZhipuSearchService.kt` / `ZhipuSearchService` | Zhipu web_search endpoint; search_std engine, count; content/title/link normalize। | না |
+| `SearchService.kt` | interface, shared DTO/config/factory/network infrastructure; কোনো নির্দিষ্ট vendor JSON mapping নয়। | — |
+
+## ৫. Helper/model classes `SearchService.kt`-এ
+
+- `SearchCommonOptions`: common result count (default 10)।
+- `SearchResult`, nested `SearchResultItem`: provider-independent answer, result snippets, citations/highlights, images, retrieval timestamp/publication timestamp পৃথকভাবে বহন।
+- `ScrapedResult`, `ScrapedResultUrl`, `ScrapedResultMetadata`: একাধিক fetched page-এর content ও optional metadata। Search result URL-কে scrape input হিসেবে আলাদা operation-এ পাঠানো হয়।
+- `SearchServiceOptions`: serializable sealed union; ২০টি provider-specific data class উপরের mapping-এ। `DEFAULT` Bing config। `displayName` class map থেকে আসে, CustomJs নিজের name override করতে পারে। `TYPES`/`FACTORIES` UI-তে provider তালিকা ও default instance তৈরিতে লাগে।
+- `DoubaoSearchMode`: `GLOBAL/CUSTOM` serialized enum; request endpoint/shape/result parsing সম্পূর্ণ আলাদা।
+- Internal `Call.await()`: OkHttp async callback থেকে suspend response; resumed response cancel হলে close করে, কিন্তু in-flight call cancellation সরাসরি cancel করে না। Code নতুন async call যোগ করলে cancellation propagation ও response close ব্যবহার যাচাই করো।
+- `SEARCH_QUERY_DESCRIPTION`: LLM tool schema-র shared search wording; change করলে query synthesis behavior সব adapter-এ প্রভাবিত হয়।
+
+## ৬. Tests ও test seam
+
+- `ExaSearchServiceTest.kt`: result mapping/date/highlights/order; normal query legacy payload compatibility; optional date/domain/maxAge filters ও evidence payload; empty/null/invalid/out-of-range option omit; scrape payload; schema min/max। Exa payload shape বা freshness logic-এ এটি আগে পড়ো।
+- `DoubaoSearchServiceTest.kt`: GLOBAL mixed text/image snippet merge, image extraction; CUSTOM summary-over-snippet priority। Parser mapping বদলালে update করো।
+- `CustomJsSearchServiceTest.kt`: synchronous JS + `fetch(options)` header/body/status/json; unicode/control chars serialization; async scrape/fetch/text; in-flight fetch cancellation; script error পরবর্তী call-এর runtime poison না করা। QuickJS/`:common` bridge বদলালে এগুলো জরুরি।
+- `ExampleUnitTest.kt`: scaffold addition assertion, product behavior নয়।
+- `ExampleInstrumentedTest.kt`: scaffold target package/context assertion, provider integration নয়।
+- `search`-এর অন্য provider-গুলোর dedicated unit test বর্তমানে নেই; endpoint/JSON mapping-এ নতুন regression risk হলে internal pure mapper/testable request builder বের করে test যোগ করার স্থান `search/src/test/java/me/rerere/search`।
+
+## ৭. UI strings, build ও non-code files
+
+- `search/build.gradle.kts`: Android library `me.rerere.search`, min SDK 23, Java/Kotlin 17, Compose + kotlinx serialization; `:ai`, `:common`, OkHttp, coroutines, Compose, Jsoup, QuickJS deps। JVM unit test runtime-এ Android QuickJS artifact-কে JVM-native artifact দিয়ে substitute করা হয়। `CustomJsSearchService` test চালাতে এই substitution গুরুত্বপূর্ণ।
+- `search/src/main/AndroidManifest.xml`: INTERNET permission।
+- `search/src/main/res/values/strings.xml` এবং locale variants `values-ar`, `values-de`, `values-ja`, `values-ko-rKR`, `values-ru`, `values-zh`, `values-zh-rTW`: provider descriptions/help, API-key link caption, SearXNG JSON setup, Custom JS instructions। নতুন user-visible help key সব locale resource-এ যোগ/translation fallback যাচাই করো।
+- `search/.gitignore`: `/build`; `search/build` generated output।
+
+## ৮. পরিবর্তনের ধাপ ও সতর্কতা
+
+1. প্রথমে operation ঠিক করো (search নাকি scrape), তারপর service option→adapter map দেখে নির্দিষ্ট implementation পড়ো; সব ২০ vendor file পড়ার দরকার নেই।
+2. Tool schema (`parameters`/`scrapingParameters`) request parser-এ যা পড়ে তার সঙ্গে মিলাও। `null` schema ও unsupported scrape-কে call site কীভাবে সামলায় তা যাচাই করো।
+3. Provider DTO → common result mapping-এ source URL/title, provider-supplied publication date, retrievedAt ও summary answer আলাদা রাখো; date বা answer কৃত্রিমভাবে বানিও না। Provider order/limits প্রয়োজন হলে preserve করো।
+4. Key rotation কেবল যেসব adapter-এ আছে, সেগুলোর behavior অনিচ্ছায় সরিও না; provider `options.id` দিয়ে key pool isolate হয়। Logs-এ query body বা API key/tokens প্রকাশ কোরো না। বর্তমান কিছু adapter query log করে—নতুন log যোগের আগে privacy/sensitivity দেখো।
+5. `withContext(IO) + runCatching` pattern CancellationException-ও catch করতে পারে; `CustomJsSearchService` তা explicit rethrow করে। Cancellation behavior বদলালে সব service-এর call lifecycle/failure semantics পর্যালোচনা করো; response body `use` দিয়ে close করা উপযুক্ত।
+6. Search HTTP authentication, endpoint, optional fields বা parser বদলালে service test না থাকলে regression test যোগ করো। Custom JS-এ `common`-এর minimal fetch response contract ব্যবহার হয়; full browser Fetch API ধরে নিও না।
+7. সংশ্লিষ্ট test/build চালাও; না চালালে তা জানাও। `search/build` generated file সম্পাদনা কোরো না।
+
+### বর্তমান integration অবস্থা
+
+রিপোজিটরির `app`, `ai`, `terminal` ও `speech` production Kotlin source-এ `SearchService`, `SearchResult` বা `SearchServiceOptions`-এর সরাসরি ব্যবহার খুঁজে পাইনি। অর্থাৎ এই মডিউলে provider layer প্রস্তুত আছে, কিন্তু এই source tree-তে এর production caller/agent tool wiring দৃশ্যমান নয়। Search-কে app/AI tool-এ যুক্ত করার কাজ হলে options persistence/UI, `SearchService.init(...)`, `getService(options)`, schema exposure, returned `Result` handling ও scrape input selection-এর caller flow তৈরি/পর্যালোচনা করো।
 
 ---
 
-# PART III — CLASS & SYMBOL REFERENCE
+# `speech` মডিউল: ASR ও TTS class guide
 
-Part II says *where* everything lives. This part says *what each file actually declares*, so an agent can name the exact class, function or constant without opening twenty files first. Every row was extracted from the source, not written from memory. Treat it as an index: open the file before changing it.
+## ১. উদ্দেশ্য ও দ্রুত বাছাই
 
-## 38. `app` — TOOL LAYER SYMBOLS
+`speech` Android library-র package `me.rerere.asr` ও `me.rerere.tts`। এটি microphone PCM capture থেকে transcript (ASR) অথবা লেখা থেকে audio ও playback (TTS) দেয়। Provider-নির্দিষ্ট কাজ হলে নিচের map থেকে সংশ্লিষ্ট class-গুলো পড়ো:
 
-### 38.1 `core/tools/*.kt` (the engine)
+| দরকার | শুরু করবে | ব্যবহারের কারণ |
+|---|---|---|
+| Live dictation, server VAD | `ASRProviderSetting.OpenAIRealtime`, `DashScope`, `Volcengine` + matching controller | WebSocket PCM streaming ও partial/final transcript |
+| HTTP segment-ভিত্তিক recognition | `MiMoASRController`, `StepASRController`, `DeepSeekASRController` | websocket ছাড়া buffered segment upload |
+| একবার synthesize করে সম্পূর্ণ audio | `TtsSynthesizer` + `TTSManager` | Flow chunks এক response-এ সংগ্রহ |
+| লেখা পড়তে queue, prefetch ও playback control | `TtsController`, `TextChunker`, `AudioPlayer` | incremental chunk sequencing, pause/seek/speed |
+| format/state/lifecycle | `TTSRequest`, `TTSResponse`, `PlaybackState`, `ASRState`, `ASRVoiceTurn` | API/model contract বা UI status পরিবর্তন |
 
-| File | Declares | Role |
-| --- | --- | --- |
-| `ToolDefinition.kt` | `data class ToolDefinition(name, description, parameters, parallelizable, exampleIntents, embeddings)` | The wire shape of one function declaration. Produced only by `definition/*`. |
-| `ToolRegistry.kt` | `object ToolRegistry` | `definitions` (75 tools), `settingsPermissionRequiredNames`, `customPluginTools`, `find`, `search`, `definitionsForInstalledCustomPlugins`, `customPluginForTool`. Fail-fast checks run at class init. |
-| `ToolCallDispatcher.kt` | `class ToolCallDispatcher(context, executeRegisteredTool, executeSpecialists)`, `object CommandExecution`, `private fun toolFailure(...)` | Policy + routing. `CommandExecution` holds `jsonStringArg`, `definitions`, `definitionsFor`, `isToolAvailable`, `executor(context)` — the giant `when` block. |
-| `ToolExecutor.kt` | `object ToolExecutor.validate(definition, arguments): String?` | JSON-Schema subset guard: required, type, nested object, `enum`. Returns an error message or `null`. |
-| `ToolSearchEngine.kt` | `class ToolSearchEngine(tools, semanticWeight = 0.35)`, `search(query, topK, queryEmbedding)` | BM25 + optional cosine. Requesting `topK >= tools.size` returns **all** tools. |
-| `Bm25Index.kt` | `internal class Bm25Index(documents)`, `scores(terms)`, `companion object { tokenize(text) }` | The single keyword-scoring implementation shared by tool search **and** skill search. |
-| `executor/ToolArgumentParsing.kt` | `internal fun parseToolTags(element): List<String>?` | Normalises a tag argument the model may emit as a string or an array. |
+ASR-এর setting→controller factory app-এর `ModuleSpeechToText.kt`-তে; TTS-এর setting→provider dispatch `TTSManager`-এ। নতুন provider যোগ করতে setting subtype/`Types`, factory/manager, adapter, serialization এবং test—সব মিলিয়ে দেখো।
 
+## ২. ASR class ও data flow
 
-### 38.2 `core/tools/definition/*.kt` — factory → wire name (exact)
+- `asr/ASRController.kt`: সাধারণ interface—`state`, `start(callback)`, `stop()`, `dispose()`; `pauseCapture()` default no-op। UI concrete provider-এর বদলে এই interface ব্যবহার করবে। Pause capture মানে connection teardown নয়, এবং interface-এ resume নেই।
+- `asr/ASRState.kt`: `ASRStatus`-এর Idle/Connecting/Listening/Stopping/Error এবং transcript, availability, error, amplitude ও voice turn। `isRecording` Connecting/Listening/Stopping-এ true।
+- `asr/ASRVoiceTurn.kt`: item ID মিলিয়ে speech start/stop/final text যুক্ত করে; speech-ended এবং nonblank final text—দুটো হলেই complete। Server VAD voice mode-এ কাজে লাগে।
+- `asr/AudioAmplitude.kt`: little-endian PCM16-এর RMS amplitude-কে 0..1-এ map করে; rolling list 32টি মানে সীমিত। waveform UI-র জন্য।
+- `asr/Wav.kt`: PCM16 LE-এর সামনে 44-byte WAV header যোগ করে; WAV চায় এমন HTTP upload-এ ব্যবহার, raw PCM realtime frame-এ নয়।
+- `asr/ASRProviderSetting.kt`: ছয়টি sealed provider config; OpenAIRealtime, DashScope ও Volcengine `supportsServerVadVoiceMode`; MiMo/Step/DeepSeek segment-ভিত্তিক HTTP। URL, API key, model, language, sample rate, VAD ও segment duration-সহ config এখানে।
+- `asr/providers/OpenAIRealtimeASRController.kt`: permission যাচাই করে OpenAI realtime WebSocket স্থাপন, session update, mono PCM16 capture ও base64 append event পাঠায়; server VAD, delta/final transcript ও voice turn পরিচালনা করে। socket queue 100KB ছাড়ালে frame drop হয়; stop-এ capture বন্ধ করে socket close করে।
+- `asr/providers/DashScopeASRController.kt`: DashScope realtime WebSocket protocol ও transcription events; stop recorder join করে `session.finish` পাঠায়, `session.finished`-এর জন্য সর্বোচ্চ 10 সেকেন্ড অপেক্ষা করে। Queue limit 100KB।
+- `asr/providers/VolcengineASRController.kt`: Volcengine V3 binary WebSocket, 16kHz mono PCM frame, transcript ও final result; পুরোনো endpoint প্রত্যাখ্যান করে। Wire framing `VolcengineASRProtocol`-এ।
+- `asr/providers/VolcengineASRProtocol.kt`: internal gzip request, binary frame encode/decode, error/JSON result এবং full-result utterance থেকে voice-turn mapping। Protocol বদলালে matching unit test-ও দেখো।
+- `asr/providers/MiMoASRController.kt`: WebSocket নয়; PCM buffer সময়সীমা বা 6MiB হলে WAV/base64 করে chat-completions HTTP-তে দেয়। এক সময়ে এক flush রেখে result order বজায় রাখে; stop-এ pending ও final segment পাঠায়।
+- `asr/providers/StepASRController.kt`: Step HTTP SSE ASR; segment-এ raw PCM/base64, delta/done transcript event। 6MiB max, 3,200 byte minimum, সর্বোচ্চ 3 request attempt-সংক্রান্ত logic।
+- `asr/providers/DeepSeekASRController.kt`: PCM-কে WAV করে multipart `/v1/tools/asr`-এ upload, returned text জমায়; stop recorder join ও শেষ flush complete করে।
 
-Add a tool by following the existing pattern in the matching row.
+ASR flow: app provider setting-কে `ModuleSpeechToText.kt`-এর factory দিয়ে controller-তে map করে → caller `start(callback)` ও `state` collect করে → realtime-এ PCM socket-এ যায়, HTTP provider-এ PCM segment হয় → `stop()` শেষ protocol event/flush নিশ্চিত করে → lifecycle শেষে `dispose()`। Runtime RECORD_AUDIO permission caller-এও নিশ্চিত করো; controller permission না থাকলে Error state দেয়।
 
-| File | Factory → wire name |
-| --- | --- |
-| `MemoryToolDefinition.kt` (`object MemoryTools`) | `insertMemoryTool`→`insert_memory`, `updateMemoryTool`→`update_memory`, `removeMemoryTool`→`remove_memory`, `mergeMemoriesTool`→`merge_memories`, `searchMemoriesTool`→`search_memories`, `listMemoriesTool`→`list_memories` |
-| `NoteToolDefinition.kt` | `createNoteTool`→`create_note`, `updateNoteTool`→`update_note`, `deleteNoteTool`→`delete_note`, `listNotesTool`→`list_notes`, `searchNotesTool`→`search_notes` |
-| `TodoToolDefinition.kt` | `createTodoTool`→`create_todo`, `updateTodoTool`→`update_todo`, `deleteTodoTool`→`delete_todo`, `listTodosTool`→`list_todos`, `searchTodosTool`→`search_todos`, `markTodoDoneTool`→`mark_todo_done`, `markTodoUndoneTool`→`mark_todo_undone` |
-| `AlarmToolDefinition.kt` | `createAlarmTool`→`create_alarm`, `listAlarmsTool`→`list_alarms`, `getAlarmTool`→`get_alarm`, `updateAlarmTool`→`update_alarm`, `deleteAlarmTool`→`delete_alarm`, `setTimerTool`→`set_timer`, `showAlarmsTool`→`show_alarms` |
-| `ReminderToolDefinition.kt` | `createReminderTool`→`create_reminder`, `updateReminderTool`→`update_reminder`, `deleteReminderTool`→`delete_reminder`, `listRemindersTool`→`list_reminders`, `searchRemindersTool`→`search_reminders`, `snoozeReminderTool`→`snooze_reminder`, `markReminderDoneTool`→`mark_reminder_done` |
-| `CalendarToolDefinition.kt` | `createCalendarEventTool`→`create_calendar_event`, `listCalendarEventsTool`→`list_calendar_events`, `getCalendarEventTool`→`get_calendar_event`, `updateCalendarEventTool`→`update_calendar_event`, `deleteCalendarEventTool`→`delete_calendar_event` |
-| `DeviceToolDefinition.kt` | `timeTool`→`get_current_time`, `deviceInfoTool`→`get_device_info` |
-| `DeviceToggleToolDefinition.kt` | `flashlightControlTool`→`control_flashlight`, `bluetoothControlTool`→`control_bluetooth`, `wifiControlTool`→`control_wifi` (all via `private fun hardwareControlTool(...)`) |
-| `AppToolDefinition.kt` | `listInstalledAppsTool`→`list_installed_apps`, `checkAppInstalledTool`→`check_app_installed`, `openAppTool`→`open_app` |
-| `MediaToolDefinition.kt` | `phoneAlertControlTool`→`phone_alert_control`, `mediaPlaybackControlTool`→`media_playback_control`, `mediaVolumeControlTool`→`media_volume_control`, `getMediaStatusTool`→`get_media_status` |
-| `ScreenToolDefinition.kt` | `captureScreenTool`→`capture_screen`, `readScreenTextTool`→`read_screen_text`, `performScreenActionTool`→`perform_screen_action` |
-| `CommunicationToolDefinition.kt` | `composeEmailTool`→`compose_email`, `findEmailContactTool`→`find_email_contact`, `composeTextMessageTool`→`compose_text_message`, `shareTextTool`→`share_text` |
-| `NewPipeToolDefinition.kt` | `searchYouTubeTool`→`search_youtube`, `getYouTubeVideoInfoTool`→`get_youtube_video_info`, `playYouTubeAudioTool`→`play_youtube_audio`, `playYouTubeVideoTool`→`play_youtube_video`, `controlAudioPlaybackTool`→`control_audio_playback` |
-| `WikipediaToolDefinition.kt` | `searchWikipediaTool`→`search_wikipedia`, `readWikipediaArticleTool`→`read_wikipedia_article` |
-| `CricketToolDefinition.kt` | `liveCricketScoresTool`→`get_live_cricket_scores`, `cricketMatchesTool`→`get_cricket_matches`, `cricketScorecardTool`→`get_cricket_scorecard` |
-| `TerminalToolDefinition.kt` | `findTerminalTool`→`terminal_find_tool` |
-| `TerminalCalculationToolDefinition.kt` | `terminalCalculationTool`→`terminal_calculate` |
-| `NotificationToolDefinition.kt` | `showToastTool`→`show_toast`, `showNotificationTool`→`show_notification` |
-| `RandomToolDefinition.kt` | `randomNumberTool`→`random_number`, `randomBooleanTool`→`random_boolean`, `randomPictureTool`→`random_picture` |
-| `WeatherToolDefinition.kt` | `getWeatherReportTool`→`get_weather_report` |
-| `NairaDeveloperInfoToolDefinition.kt` | `nairaDeveloperInfoTool`→`get_naira_info` (topic list in `private val nairaInfoTopics`) |
-| `UniversalToolDescription.kt` | `internal fun universalToolDescription(purpose, trigger, notFor, prerequisite = "None.")` |
+## ৩. TTS model ও abstraction
 
+- `tts/model/TTSRequest.kt`: text request এবং MP3/WAV/OGG/AAC/OPUS/PCM `AudioFormat` enum।
+- `tts/model/TTSResponse.kt`: সংগৃহীত audio bytes, format, sampleRate/duration/metadata; `AudioChunk` হলো Flow unit—data, format, optional sample rate, `isLast`, metadata। Byte array comparison content-ভিত্তিক।
+- `tts/model/PlaybackState.kt`: Idle/Buffering/Playing/Paused/Ended/Error, position, duration, speed, current/total chunk ও error snapshot।
+- `tts/provider/TTSProvider.kt`: generic provider contract `generateSpeech(Context, setting, TTSRequest): Flow<AudioChunk>`; optional `promptGuidance` tone instruction দেয়। Chunking বা markdown processing-এ inline tag নষ্ট না হয় দেখো।
+- `tts/provider/TTSProviderException.kt`: HTTP status/cause; 408, 429 ও 5xx retryable হিসেবে চিহ্নিত।
+- `tts/provider/TTSProviderSetting.kt`: ১৩ config subtype—OpenAI, Gemini, SystemTTS, MiniMax, Qwen, Groq, XAI, MiMo, ElevenLabs, Step, FishAudio, Volcengine, DeepSeek। Provider-specific model/voice/format/style/rate সেটিং এখানেই।
+- `tts/provider/TTSManager.kt`: ১৩ adapter instantiate করে sealed setting subtype dispatch; provider prompt guidance-ও দেয়। নতুন provider-র exhaustive mapping-এর স্থান।
 
-### 38.3 `core/tools/executor/*.kt` — the handler functions
+### TTS provider adapters
 
-Each file exposes top-level `suspend`/plain functions (except `CricketToolExecutor`, an instance class, and `WikipediaToolExecutor`, an object). The dispatcher calls these by exact name.
+| Class | Endpoint/বিশেষত্ব | Audio |
+|---|---|---|
+| `providers/OpenAITTSProvider.kt` | OpenAI-compatible `/audio/speech`, Bearer auth, model/voice | সম্পূর্ণ MP3 chunk |
+| `providers/GeminiTTSProvider.kt` | `generateContent`, AUDIO modality ও prebuilt voice, response Base64 decode | PCM 24kHz mono 16-bit |
+| `providers/SystemTTSProvider.kt` | Android `TextToSpeech`, locale default, rate/pitch; temp WAV file synthesize, পড়ে delete ও engine shutdown | WAV এক chunk, API key লাগে না |
+| `providers/MiniMaxTTSProvider.kt` | `/t2a_v2` SSE, hex decode, stream close-এ empty final chunk | MP3 streaming, 32kHz |
+| `providers/QwenTTSProvider.kt` | DashScope SpeechSynthesizer SSE, Base64 event; পুরোনো `qwen3-tts*` ও `{WorkspaceId}` reject | setting format/sample rate অনুযায়ী streaming chunks |
+| `providers/GroqTTSProvider.kt` | OpenAI-compatible `/audio/speech`, WAV চায় | WAV এক chunk |
+| `providers/XAITTSProvider.kt` | xAI `/tts`, text/voice/language | MP3 এক chunk |
+| `providers/MiMoTTSProvider.kt` | chat-completions SSE-তে `delta.audio.data`, `common.http.sseFlow`, Base64 decode | PCM 24kHz chunks |
+| `providers/ElevenLabsTTSProvider.kt` | `/v1/text-to-speech/{voiceId}`, stability/similarity, `xi-api-key` | MP3 44.1kHz/128kbps |
+| `providers/FishAudioTTSProvider.kt` | `/v1/tts`, optional reference ID ও temperature/top-p/speed/chunk/normalize/latency | configured format এক chunk |
+| `providers/StepTTSProvider.kt` | `/v1/audio/speech`, Step camelCase fields ও optional instruction; binary body | mp3/wav/pcm/ogg/opus/aac mapping, এক chunk |
+| `providers/VolcengineTTSProvider.kt` | V3 unidirectional SSE, resource/request/key headers ও Base64 events; terminal status আবশ্যক | MP3 chunks, শেষ chunk-এ `isLast` |
+| `providers/DeepSeekTTSProvider.kt` | `/v1/tools/tts`, PCM চায় ও সম্পূর্ণ body পড়ে | PCM 24kHz; playback-এ WAV header লাগে |
 
-| File | Handler functions (public / internal) |
-| --- | --- |
-| `AlarmToolExecutor.kt` (`object`) | `executeCreateAlarm`, `executeListAlarms`, `executeGetAlarm`, `executeUpdateAlarm`, `executeDeleteAlarm`, `executeSetTimer`, `executeShowAlarms` (+ helpers `triggerDeviceAlarm`, `parseDaysArg`, `formatTime`, `formatDuration`, `error`) |
-| `AppToolExecutor.kt` (`object`) | `executeListInstalledApps`, `executeCheckAppInstalled`, `executeOpenApp`, `getInstalledApps`, `internal resolveAppMatch` (+ `data class InstalledAppInfo(name, packageName, isSystem, canLaunch)`) |
-| `CalendarToolExecutor.kt` (`object`) | `executeCreateCalendarEvent`, `executeListCalendarEvents`, `executeGetCalendarEvent`, `executeUpdateCalendarEvent`, `executeDeleteCalendarEvent` (+ `internal defaultEndTimeMs`, `internal normalizeAllDayTimestamp`, `getPrimaryCalendarId`, `escapeLikePattern`, `permissionError`) |
-| `CommunicationToolExecutor.kt` (`object`) | `executeFindEmailContact`, `executeComposeEmail`, `executeComposeTextMessage`, `executeShareText` (+ `internal sealed interface EmailRecipientResolution`, `isValidPhoneNumber`) |
-| `CricketToolExecutor.kt` (**`class`**, needs `Context`) | `getLiveScores()`, `getMatches(call)`, `getScorecard(call)` |
-| `DeviceToggleToolExecutor.kt` (`object`) | `executeFlashlightControl`, `executeBluetoothControl`, `executeWifiControl` (+ `internal parseToggleAction`, fallbacks `openBluetoothFallback`, `openWifiFallback`, `openFirstAvailable`, `settingsResult`, `changeRequestedResult`) |
-| `DeviceToolExecutor.kt` (`object`) | `executeGetDeviceInfo` |
-| `MediaToolExecutor.kt` (`object`) | `executePhoneAlertControl`, `executeMediaPlaybackControl`, `executeMediaVolumeControl`, `executeGetMediaStatus` |
-| `MemoryToolExecutor.kt` (`object`) | `executeInsertMemory`, `executeUpdateMemory`, `executeRemoveMemory`, `executeMergeMemories`, `executeSearchMemories`, `executeListMemories` |
-| `NoteToolExecutor.kt` (`object`) | `executeCreateNote`, `executeUpdateNote`, `executeDeleteNote`, `executeListNotes`, `executeSearchNotes` |
-| `TodoToolExecutor.kt` (`object`) | `executeCreateTodo`, `executeUpdateTodo`, `executeDeleteTodo`, `executeListTodos`, `executeSearchTodos`, `executeMarkTodoDone`, `executeMarkTodoUndone` (+ `validPriorities`) |
-| `ReminderToolExecutor.kt` (`object`) | `executeCreateReminder`, `executeUpdateReminder`, `executeDeleteReminder`, `executeListReminders`, `executeSearchReminders`, `executeSnoozeReminder`, `executeMarkReminderDone` |
-| `ScreenToolExecutor.kt` (`object`) | `executeCaptureScreen`, `executeReadScreenText`, `executePerformScreenAction`, `consumeLastCapture()` (+ `internal normalizedToScreen`, and the computer-use helpers `executeComputerUseAction`, `executeTypeText`, `executeComputerUseKeypress`, `executeComputerUseNavigate`, `executeComputerUseScroll`, `executeComputerUseSwipe`) |
-| `NewPipeToolExecutor.kt` (`object`) | `executeSearch`, `executeVideoInfo`, `executePlayAudio`, `executePlayVideo`, `executeControlAudio` |
-| `WikipediaToolExecutor.kt` (`internal object`) | `search(call)`, `readArticle(call)` |
-| `TerminalToolExecutor.kt` | top-level `internal suspend fun executeFindTerminalTool(call, context)`, `executeTerminalCalculation(...)`; constants `TERMINAL_COLUMNS = 120`, `TERMINAL_ROWS = 24`, `EXIT_MARKER = "__NAIRA_COMMAND_EXIT__"`, `TOOL_NAME_PATTERN`, timeouts |
-| `TerminalArithmetic.kt` | `internal data class TerminalArithmeticResult(value: Long, shellExpression: String)`, `internal fun parseTerminalArithmetic(...)` — a small recursive-descent parser (`parseExpression`, `parseTerm`, `parseUnary`, `parsePrimary`, `divide`, `remainder`) |
-| `NotificationToolExecutor.kt` (`object`) | `executeShowToast`, `executeShowNotification` |
-| `RandomToolExecutor.kt` (`object`) | `executeRandomNumber`, `executeRandomBoolean`, `executeRandomPicture` (+ `data class RandomPictureResult(response, image)`) |
-| `TimeToolExecutor.kt` (`object`) | `executeGetCurrentTime(call)` (+ `isoOffsetDateTime`, `formatClockTime`, `formatUtcOffset`, `DayOfWeek.displayName`) |
-| `WeatherToolExecutor.kt` | top-level `suspend fun executeWeatherReport(call, apiKey)` (+ `weatherError`) |
-| `NairaDeveloperInfoToolExecutor.kt` | top-level `internal fun executeNairaDeveloperInfo(call): JsonObject` |
-| `ToolArgumentParsing.kt` | `internal fun parseToolTags(element)` |
+সব adapter `Flow<AudioChunk>` দেয়, কিন্তু সবগুলো network-streaming নয়। অনেক adapter response পুরো পড়ে এক chunk emit করে; MiniMax/Qwen/MiMo/Volcengine SSE-তে একাধিক chunk দেয়। SSE/terminal behavior বদলালে `isLast`, order, cancellation ও buffer/backpressure যাচাই করো।
 
+## ৪. TTS controller ও playback
 
-## 39. `app` — DATA, SERVICE AND SUPPORT SYMBOLS
+- `tts/controller/TtsSynthesizer.kt`: provider Flow IO-তে collect করে bytes join করে `TTSResponse`; প্রথম chunk format/sample rate ধরে, empty flow-তে MP3 default। এতে chunk boundaries হারায়।
+- `tts/controller/TextChunker.kt`: paragraph ও punctuation boundary-তে text ভেঙে সীমিত দৈর্ঘ্যের `TtsChunk(UUID,index,text)` তৈরি; spoken stream দ্রুত শুরু করতে কাজে লাগে।
+- `tts/controller/TtsController.kt`: provider নির্বাচন, max 160 character chunking, queue, পরের দুই chunk prefetch, Deferred cache; retryable IO/provider failure-এ সর্বোচ্চ 3 retry ও exponential delay; speaking/error/current/total/playback state এবং pause/resume/seek/speed/skipNext/stop/dispose পরিচালনা করে। Queue/cache cancellation ও stale chunk handling বদলালে এই class-ই প্রধান।
+- `tts/controller/AudioPlayer.kt`: Media3 ExoPlayer facade; playback state flow, pause/resume/stop/clear/release/seek/speed; `play()` শেষ হওয়া পর্যন্ত suspend করে। PCM-কে mono PCM16 WAV-এ wrap করে (sample rate অনুপস্থিত হলে 24kHz); position প্রায় 100ms অন্তর update। Cancellation-এ listener/player cleanup করে।
 
-### 39.1 `core/tools/skill/*.kt`
+স্বাভাবিক flow: text → `TextChunker` → `TtsController` queue/prefetch → provider Flow → `AudioPlayer` → `PlaybackState`। শুধু synthesized bytes চাইলে `TtsSynthesizer` ব্যবহার করো। PCM sample rate ও encoding ভুল হলে playback বিকৃত হবে; PCM bytes-কে MP3 হিসেবে ধরো না।
 
-| File | Declares |
-| --- | --- |
-| `SkillDefinition.kt` | `enum class SkillOrigin { BUILT_IN, DEVELOPER, USER }` with `isEditable` and `label`; `data class SkillStep(tool: String?, instruction, arguments, optional)`; `data class SkillDefinition(id, title, summary, whenToUse, whenNotToUse, steps, knowledge, pitfalls, successCriteria, origin)` with `requiredTools`, `isTextOnly`, `searchableText` |
-| `Skills.kt` | `internal object Skills` → `all: List<SkillDefinition>` (21 built-ins, §28.3) |
-| `SkillCatalog.kt` | `object SkillCatalog` (`DEFAULT_SEARCH_LIMIT = 5`, `all`, `authored`, `refreshAuthored(skills)`, `find(id)`, `search(query, limit)`, `skillsUsing(toolName)`, `stepState(toolName, availableTools)`); `data class SkillStepState(tool, permissionRequired, available)`; `internal class SkillSearchIndex`; `internal fun ToolDefinition.usedBySkills()` |
-| `SkillStore.kt` | `data class StoredSkill`; `class SkillStore(context)`; `fun validateSkillInput(title, summary, knowledge): String?`; `fun skillIdFromTitle(...)`; limits `MAX_SKILL_TITLE_LENGTH = 60`, `MAX_SKILL_SUMMARY_LENGTH = 160` |
+## ৫. Tests, build ও অন্যান্য file
 
-### 39.2 `core/database/*` — four SQLite stores, two Firebase stores
+- ASR config tests: `ASRProviderSettingDeepSeekTest.kt`, `ASRProviderSettingMiMoTest.kt`, `ASRProviderSettingStepTest.kt`, `ASRProviderSettingVolcengineTest.kt`; `ASRVoiceTurnTest.kt` lifecycle; `providers/VolcengineASRProtocolTest.kt` framing/decode/turn mapping।
+- TTS setting tests: `TTSProviderSettingDeepSeekTest.kt`, `TTSProviderSettingElevenLabsTest.kt`, `TTSProviderSettingFishAudioTest.kt`, `TTSProviderSettingMiMoTest.kt`, `TTSProviderSettingStepTest.kt`। Adapter tests: `providers/MiMoTTSProviderTest.kt`, `VolcengineTTSProviderTest.kt`। `ExampleUnitTest.kt` ও `ExampleInstrumentedTest.kt` scaffold, provider integration coverage নয়।
+- `speech/build.gradle.kts`: Android library `me.rerere.speech`, minSdk 26, Java/JVM 17; Compose/serialization, `:common`, OkHttp, coroutines, Media3 ExoPlayer/UI/common ও AndroidX dependencies।
+- `speech/src/main/AndroidManifest.xml`: খালি manifest। RECORD_AUDIO permission app manifest ও runtime request-এ আছে কি না পরীক্ষা করো।
+- Main source inventory-তে speech-specific strings/resources নেই। Generated `speech/build` output সম্পাদনা কোরো না।
 
-| File | Declares | Storage |
-| --- | --- | --- |
-| `note/NoteItem.kt` / `NoteRepository.kt` | `data class NoteItem` / `interface NoteRepository` | — |
-| `note/SqliteNoteDatabase.kt` | `class SqliteNoteDatabase private constructor(context, dbName)`, `getInstance` | `naira_notes.db` (legacy `thrisa_notes.db`), v1, WAL, FK on |
-| `todo/TodoItem.kt` / `TodoRepository.kt` | `enum class TodoPriority`, `data class TodoItem` / `interface TodoRepository` | — |
-| `todo/SqliteTodoDatabase.kt` | `class SqliteTodoDatabase private constructor(...)`, `getInstance` | `naira_todos.db`, v1 |
-| `alarm/AlarmItem.kt` / `AlarmRepository.kt` | `data class AlarmItem` / `interface AlarmRepository` | — |
-| `alarm/SqliteAlarmDatabase.kt` | `class SqliteAlarmDatabase private constructor(...)`, `getInstance` | `naira_alarms.db`, v1 |
-| `chat/ChatMessage.kt` / `ChatRepository.kt` | `enum class ChatAuthor`; `data class ChatMessage`; `data class ChatSession` / `interface ChatRepository` | — |
-| `chat/SqliteChatDatabase.kt` | `class SqliteChatDatabase private constructor(...)`; `internal fun String.toSingleLineLabel(maxLength = 90)` | `naira_chats.db`, v1 |
-| `reminder/ReminderItem.kt` / `ReminderRepository.kt` | `enum class RecurrenceType`, `ReminderStatus`, `ReminderPriority` + `data class ReminderItem` / `interface ReminderRepository` | impl. = `FirebaseReminderRepository` |
-| `memory/MemoryItem.kt`, `MemoryCategory.kt`, `MemoryRepository.kt` | `data class MemoryItem`, `enum class MemoryCategory(id, title)`, `interface MemoryRepository` | impl. = `FirebaseMemoryRepository` |
-| `memory/MemoryTagging.kt` | `internal object MemoryTagging` — builds retrieval tags, scores related memories without exact-phrase matching | — |
-| `LegacyDatabaseFiles.kt` | `internal object LegacyDatabaseFiles` — renames `thrisa_*.db` → `naira_*.db` | — |
+## ৬. পরিবর্তনের কাজের ধাপ
 
+1. ASR/TTS ও realtime/HTTP/one-shot/streaming requirement স্থির করে routing table থেকে নির্দিষ্ট class বেছে পড়ো।
+2. ASR-এ setting → `ModuleSpeechToText` factory → controller → helper/protocol → test অনুসরণ করো। Permission, `AudioRecord` release, final flush/frame ও callback/state contract বজায় রাখো।
+3. TTS-এ setting → `TTSManager` → adapter payload/response → `AudioChunk` format/sample rate/final marker → consumer যাচাই করো। Response body close, HTTP error, cancellation ও SSE terminal event আলাদা করে দেখো।
+4. Settings serialization বদলালে stored config compatibility ও সংশ্লিষ্ট config test আপডেট করো; request/protocol বদলালে pure mapper/processor regression test যোগ করো।
+5. Secret/API key, audio bytes বা user text log কোরো না; provider source-এ request JSON logging থাকলে sensitive data exposure বিবেচনা করো। Prompt tone tag markdown strip ও punctuation chunking-এ টিকে কি না যাচাই করো।
 
-### 39.3 `core/service/*`, `core/sync/*`, `core/notify/*`
+### বর্তমান app integration
 
-| File | Declares |
-| --- | --- |
-| `service/FirebaseAuthService.kt` | `enum class UpdateResult`, `enum class RegisterResult`, `sealed interface FirebaseSessionStatus`, `class FirebaseAuthService` (`currentUser()`, sign-in/register/reset/profile) |
-| `service/CloudSettingsRepository.kt` | `internal data class CloudSettings`, `CloudSettingsPatch`, `internal sealed interface CloudSettingsSyncResult`, `internal interface CloudSettingsLocalStore`, `CloudSettingsRemoteStore` — the seam that makes settings sync testable |
-| `service/NetworkConnectivity.kt` | `fun hasValidatedInternet(context)`, `fun hasAnyValidatedNetwork(context)`, `private fun NetworkCapabilities.isValidatedForRequests()` |
-| `service/cricket/CricApiService.kt` | `class CricApiService(context)` |
-| `service/image/GeminiImageGenerationService.kt` | `data class GeneratedImage(uri, mimeType, savedTo)`, `object GeminiImageGenerationService` — generates/edits and saves to `Pictures/Naira` |
-| `service/image/ImgbbStorage.kt` | `data class ImgbbImage`, `ImgbbSize`, internal `ImgbbUploadResponse`/`ImgbbErrorResponse`/`ImgbbError`, `class ImgbbException(message, code)`, `object ImgbbStorage` |
-| `service/image/InlineImage.kt` | `object InlineImage` — decodes + EXIF-rotates an attachment into inline request bytes |
-| `service/screen/NairaAccessibilityService.kt` | `class NairaAccessibilityService : AccessibilityService()` — the engine behind screen tools |
-| `service/screen/ScreenAccessEnablement.kt` | `internal const val ENABLED_SERVICES_SEPARATOR = ':'`, `internal fun isServiceEnabledInList(...)`, `flattenedServiceMatches(...)` |
-| `service/weather/WeatherService.kt` | `data class WeatherReport`, `WeatherDay`, `object WeatherService` |
-| `service/wikipedia/WikipediaApiService.kt` | `internal class WikipediaApiService(...)` |
-| `sync/FirebasePaths.kt` | `internal object FirebasePaths` — `user`, `assistants`, `cloudSettings`, `memories`, `reminders`, `providerKeys` |
-| `sync/FirebaseMemoryRepository.kt` / `FirebaseReminderRepository.kt` | `class ... private constructor(...)`, `getInstance()` |
-| `sync/FirebaseApiKeyStore.kt` | `class FirebaseApiKeyStore(...)` |
-| `sync/model/FirebaseMemoryRecord.kt` | `data class FirebaseMemoryRecord`, `internal fun String.toFirebaseId(): Long` |
-| `sync/model/FirebaseReminderRecord.kt` / `FirebaseProviderKeyRecord.kt` | `data class FirebaseReminderRecord` / `data class FirebaseProviderKeyRecord` |
-| `notify/AppVisibilityTracker.kt` | `object AppVisibilityTracker : Application.ActivityLifecycleCallbacks` — is a Naira screen visible now |
-| `notify/AssistantNotifier.kt` | `object AssistantNotifier` — the one place a short result is shown (toast vs notification) |
-| `notify/MediaNotificationController.kt` | `object MediaNotificationController` — Media3 media notification |
-
-
-## 40. `app` — AI GLUE, VOICE, PROMPT AND THEME SYMBOLS
-
-### 40.1 `com.naira.assistant.ai`
-
-| File | Declares |
-| --- | --- |
-| `AssistantApiService.kt` | `data class AssistantToolResult(response, image, imageMimeType)`; `class AssistantApiService(context) : AutoCloseable` (`streamChat(...)`, `DEFAULT_TTS_MODEL`); `internal const val MAX_AGENT_CONTINUATIONS = 64`; `internal fun shouldContinueAgentRun(...)`; prompt-string builders `withAvailableToolCatalog`, `withRequestInterpretation`, `withToolCapabilityNotice`, `withSkillWorkflow`; `internal fun ToolDefinition.toDiscoveryEntry(available)`; `internal fun coreToolDefinitions()`. Private limits: `MAX_AGENT_STEPS = 50`, `TOOL_TIMEOUT_MILLIS = 60_000L`, `MAX_PARALLEL_TOOL_CALLS`, `DEFAULT_DISCOVERY_TOP_K = 5` |
-| `AgentOrchestrator.kt` | `const val DELEGATE_TOOL_NAME = "delegate_to_specialists"`; `enum class SpecialistRole(displayName, instruction)`; `enum class DelegationMode`; `data class SpecialistTask`, `DelegationRequest`, `SpecialistOutcome`, `DelegationProgress`; `object AgentOrchestrator` (`toolDefinition()`, `parseRequest(args)`, `outcomesJson(...)`, `canReserveSpecialists(...)`); `fun specialistContext(messages)` |
-| `AssistantSampling.kt` | `internal object AssistantSampling` — the sampling profile for every request |
-| `ConversationHistory.kt` | `internal const val MAX_CONVERSATION_HISTORY_TURNS = 8`, `MAX_CONVERSATION_HISTORY_CHARACTERS = 24_000`; `internal fun compactConversationHistory(...)` |
-| `IntentResolution.kt` | `data class ResolvedRequest`; `internal object IntentResolver` (`resolve(current: String, previousUserTurn: String?)`); `private class IntentRule` |
-| `SkillTools.kt` | `internal object SkillTools` — `FIND_SKILLS`, `GET_SKILL`, their declarations and the injected workflow prose |
-
-### 40.2 `core/sound` (voice + media)
-
-| File | Declares |
-| --- | --- |
-| `VoiceSessionController.kt` | `enum class VoicePipeline(label)`, `interface VoiceSessionController : Closeable` |
-| `VoiceSessionFactory.kt` | `object VoiceSessionFactory` — `isLiveEnabled`, `create(...)`, `liveFunctionDeclarations(definitions)`, `liveModelOrDefault(context)` |
-| `VoiceConversation.kt` | `sealed interface VoiceState` (+ `VoiceState.isActive`), `class VoiceConversation(...)` — classic STT→LLM→TTS loop with wake-phrase stripping |
-| `VoiceChatController.kt` | `data class AssistantReply`, `interface VoiceChatController` — the seam between the sound layer and chat |
-| `SpeechToText.kt` | `interface SpeechToText : Closeable` (+ nested `Event`, `SttException`), `object SpeechToTextFactory`, `class SystemSpeechToText` |
-| `ModuleSpeechToText.kt` | `internal class ModuleSpeechToText(...)`, `internal fun AsrProviderSettings.toModuleProvider(): ASRProviderSetting` |
-| `TextToSpeech.kt` | `enum class SpeechEngine(label, description)`, `class TextToSpeech(...)` |
-| `SpokenSpeechTracker.kt` | `internal class SpokenSpeechTracker(...)` — decides which slice of a streaming reply is spoken next |
-| `AppMediaPlayer.kt` | `object AppMediaPlayer` — the single app-wide audio session for the YouTube tools |
-| `MediaSessionController.kt` | `object MediaSessionController` — owns the `MediaSession` that makes Naira look like a media app |
-| `VideoPlaybackController.kt` | `object VideoPlaybackController` — hand-off between `play_youtube_video` and the video popup |
-| `WakeWordDetector.kt` | `internal class WakeWordDetector(context)` — sherpa-onnx `KeywordSpotter` |
-| `GeminiSchemaSanitizer.kt` | `internal object GeminiSchemaSanitizer.sanitize(...)` |
-| `GeminiLiveConversation.kt` | `class GeminiLiveConversation(...)` — hands-free Live session |
-| `live/GeminiLiveSession.kt` | `internal class GeminiLiveSession(...)` — one Live WebSocket |
-| `live/GeminiLiveProtocol.kt` | `object GeminiLiveSpec` — `WEBSOCKET_ENDPOINT`, `INPUT_SAMPLE_RATE = 16_000`, `OUTPUT_SAMPLE_RATE = 24_000`, `INPUT_MIME_TYPE`, `DEFAULT_MODEL = "gemini-3.8-live"`; `data class GeminiLiveFunctionDeclaration`, `GeminiLiveFunctionCall`, `GeminiLiveFunctionResponse`, `GeminiLiveSessionConfig`; `sealed interface GeminiLiveEvent` |
-| `live/GeminiLiveAudioInput.kt` / `GeminiLiveAudioOutput.kt` | `internal class GeminiLiveAudioInput` (16 kHz mono PCM16 in) / `internal class GeminiLiveAudioOutput` (24 kHz out, `WRITE_CHUNK_BYTES = 8_192`) |
-
-
-### 40.3 `core/prompt`, `core/theme`, `core/navigation`, `core/config`
-
-| File | Declares |
-| --- | --- |
-| `prompt/Instructions.kt` | `class Instructions(character, user, language, relationship, moodLabels, currentDateTime, memories, skills)` + `build()` — the one XML-tagged system prompt |
-| `prompt/character/AssistantRegistry.kt` | `sealed class Assistant(name)`, `object AssistantRegistry` |
-| `prompt/character/util/Character.kt` / `CharacterGender.kt` | `data class Character(...)` / `enum class CharacterGender` |
-| `prompt/character/naira/NairaPrompt.kt`, `jervis/JervisPrompt.kt`, `venom/VenomPrompt.kt` | `object NairaPrompt` / `JervisPrompt` / `VenomPrompt` — per-character presets |
-| `prompt/user/User.kt` | `data class User(...)` |
-| `theme/Theme.kt` | `fun NairaTheme(darkTheme, content)` + private `LightColors`, `DarkColors`, `NairaShapes` |
-| `theme/Color.kt` | `internal object NairaColors` — `Night`, `CardStroke`, `Aqua`, `AquaDeep`, `Lilac`, … |
-| `theme/Type.kt` | `internal val NairaFontFamily`, `internal val NairaTypography`, `private fun inter(weight)` (Inter OFL, bundled) |
-| `theme/Dim.kt` | `object Dim` — spacing/size tokens |
-| `navigation/Routes.kt` | `object Routes` — `Splash`, `Login`, `Register`, `ForgotPassword`, `Main`, `Settings`, `SettingsIntegration`, `Schedule`, `Plugins`, `Extensions`, `DiscoverExtensions`, `Memories`, `settingsIntegration(id)` |
-| `navigation/NairaNavScaffold.kt` | `fun NairaNavScaffold(modifier)` — NavHost over `Routes` |
-| `config/Enviroment.kt` | `const val IMGBB_API_KEY` (**see §34 #1**), `fun API_KEYS(context): String` |
-
-### 40.4 `domain` and `di`
-
-| File | Declares |
-| --- | --- |
-| `domain/FunctionCall.kt` | `data class FunctionCall(name, args, id...)` — the model's tool request |
-| `domain/NavDestination.kt` | `enum class NavDestination(label, isAction)` (`HOME`, `CHAT`, `SPEAK`, `RECENT`, `PROFILE`, `pageEntries`), `val MicIndex` |
-| `domain/HeroCopy.kt`, `Inspiration.kt` | `data class HeroCopy`, `data class Inspiration` + `val inspirations` |
-| `domain/LoginStateStorage.kt` | `class LoginStateStorage(context)` — last server-confirmed sign-in state |
-| `domain/settings/ApiKeyStorage.kt` | `enum class AssistantProvider` (`GEMINI`, `OPENROUTER`, `TOKENS_BD`, `CUSTOM`) with `info`/`displayName`/`placeholder`; `internal fun resolveSelectedProvider(accountValue, deviceValue)`; `class ApiKeyStorage(context)` (`getApiKey`, `getWeatherApiKey`, `getCricApiKey`, `isServicePluginUninstalled`) |
-| `domain/settings/AssistantProviderInfo.kt` | `enum class AssistantProviderApiType`, `enum class AssistantProviderBaseUrlPolicy`, `data class AssistantProviderInfo` |
-| `domain/settings/AccountSettingsStorage.kt` | `enum class Gender`, `data class LanguageManager`, `enum class AssistantLanguage(code, language)`, `fun AssistantLanguage.sttLanguageTag()`, `class AccountSettingsStorage(context)` |
-| `domain/settings/AdditionalSettingsStorage.kt` | `class BackgroundWakeWordSettingsStorage(context)`, `class InterfaceSettingsStorage(context)`, `class NetworkSettingsStorage(context)` |
-| `domain/settings/AsrProviderSettingsStorage.kt` | `enum class AsrProvider`, `data class AsrProviderSettings`, `class AsrProviderSettingsStorage(context)` — credentials encrypted with a non-exportable Android key |
-| `domain/settings/AssistantSettingsStorage.kt` | `enum class CharacterVoice`, `enum class AssistantThinkingMode`, `enum class AssistantCharacter`, `class AssistantSettingsStorage(context)` |
-| `domain/settings/EmailContactStorage.kt` | `data class EmailContact`, `class EmailContactStorage(context)`, `validateEmailContactInput(...)`, `isValidEmail(email)` |
-| `domain/settings/LegacySettingsCleanup.kt` | `object LegacySettingsCleanup`, `internal fun isSupportedApiPreferenceKey(key)` |
-| `domain/settings/RelationType.kt` | `enum class RelationType` |
-| `domain/settings/SensitiveContentSettings.kt` | `class SensitiveContentSettingsStorage(context)` |
-| `domain/settings/SpeechSettingsStorage.kt` | `enum class AssistantVoice`, `class SpeechSettingsStorage(context)` (live-voice flags, live model) |
-| `domain/settings/UserSettingsStorage.kt` | `class UserSettingsStorage` — theme/font/history/memory/voice flags in a `companion object` (**§34 #8**) |
-| `di/AppModule.kt` | `object AppModule` — `createSpeechToText(context)`, `createTextToSpeech(context)` |
-
-
-## 41. `app` — PRESENTATION SYMBOLS
-
-### 41.1 Shell, chat and the orb
-
-| File | Declares |
-| --- | --- |
-| `presentation/main/MainScreen.kt` | `fun MainScreen(...)` — bottom-nav shell over `NavDestination` |
-| `presentation/main/AssistantViewModel.kt` | `data class UiMessage(id, text, isUser, isError, imageUri, imageSavedTo, toolCalls, isAssistantReply)`; `data class UiToolCall(id, name, input, isRunning, isError, result)`; `class AssistantViewModel(app)`; `internal fun List<AgentPart.Tool>.toUiToolCalls()`; `internal fun resolveAssistantModelId(...)`; `internal fun assistantErrorText(t, provider)`; `internal fun assistantResponseText(...)`; `internal fun lastUserText(history)`; private `data class AgentRunContext` |
-| `presentation/main/AssistantMood.kt` | `internal data class AssistantResponse`, `internal val assistantMoods`, `decodeAssistantResponse(raw, isFinal)`, `decodeAssistantTurn(raw, isFinal)`, `mostFrequentAssistantMood(moods)`, `assistantMoodCaption(mood)` |
-| `presentation/main/VoiceSession.kt` | `class VoiceSession(state, onMicClick)`, `fun rememberVoiceSession()` |
-| `presentation/main/WakeWordForegroundService.kt` | `class WakeWordForegroundService : Service()` — mic+mediaPlayback FGS, owns the wake-word notification |
-| `orb/Assistant.kt` | `enum class OrbState { Idle, Listening, Thinking, Speaking }`, `data class OrbPalette(core, edge)`, `data class OrbColors`, `@Composable fun AiOrb(state, modifier, size, level, colors, showFace)`; `PARTICLE_COUNT = 1600`, `SPARKLE_ANGLES`, `SPARKLE_RADII`; helpers `buildParticles()`, `smooth01()`, `lidOpen()` |
-
-### 41.2 `presentation/main/component/*` and `pages/*`
-
-| File | Declares |
-| --- | --- |
-| `component/AppDrawer.kt` | `object AppBrand`, `enum class DrawerAction(title, icon)`, `fun AppDrawer(...)` |
-| `component/AssistantHero.kt` | `fun HeroCard(...)`, `fun AssistantAvatar(...)`, `private fun StatusLabel(voice)` |
-| `component/AssistantNavigation.kt` | `fun AssistantNavigation(...)`, `fun NavItem(...)`, `fun MicButton(...)` |
-| `component/Header.kt` | `fun Header(...)`, `private fun AvatarButton(...)` |
-| `component/HomeCards.kt` | `fun GlassCard(...)`, `fun InfoCard(...)`, `fun InspirationCard(...)` |
-| `component/ImageViewerDialog.kt` | `fun ImageViewerDialog(...)` — fullscreen viewer for every image a bubble can carry |
-| `component/MediaScrubber.kt` | `fun MediaScrubber(...)`, `fun ScrubberTimeRow(...)` |
-| `component/MusicPlayerDialog.kt` | `fun MusicPlayerDialog(onDismiss)` |
-| `component/NavIcons.kt` | `val NavDestination.icon`, `val destinations` |
-| `component/ReminderInboxDialog.kt` | `fun ReminderInboxDialog(...)` |
-| `component/VideoPlayerDialog.kt` | `fun VideoPlayerDialog(...)` — popup for `play_youtube_video` |
-| `pages/ChatPage.kt` | `fun ChatPage(...)` — composer, bubbles, tool-call renderer, attachment strip |
-| `pages/HomePage.kt` | `fun HomePage(...)`, `data class WeatherSummary(location, condition, temperatureC)` |
-| `pages/RecentPage.kt` | `fun RecentPage(...)` — saved conversations, newest first |
-| `pages/ProfilePage.kt` | `fun ProfilePage()` |
-
-
-### 41.3 `presentation/settings/*`, `auth/*`, and the rest
-
-| File | Declares |
-| --- | --- |
-| `settings/page/CategoryNameUi.kt` | `internal abstract class CategoryNameUi` — base contract for a top-level category page |
-| `settings/page/SettingsPageContext.kt` | `internal data class SettingsPageContext(...)` |
-| `settings/page/category/*.kt` (10) | `internal object AboutSettingsPage`, `AiProvidersSettingsPage`, `AssistantSettingsPage`, `DataManagementSettingsPage`, `EmailSettingsPage`, `PermissionsSettingsPage`, `PreferencesSettingsPage`, `ProfileSettingsPage`, `SpeechVoiceSettingsPage`, `WhatsAppSettingsPage` — each `: CategoryNameUi()` |
-| `settings/model/SettingsModels.kt` | `internal enum class RowStyle { NORMAL, PREMIUM, DANGER }`, `internal enum class EditField`, `internal sealed interface SettingsNode`, `internal data class SettingsSection`, `internal val rootSettingsSections`, `rootCategoryOrder` |
-| `settings/screen/SettingsTree.kt` | `internal fun buildTree(context): SettingsNode.Category`, `internal fun resolveCategory(...)`, private `settingsCategoryPages` |
-| `settings/screen/SettingsState.kt` | `internal class SettingsState(...)` — page state + cloud sync wiring |
-| `settings/screen/SettingsScreen.kt` | `fun SettingsScreen(...)` — the router |
-| `settings/component/SettingsComponents.kt` | `TopBar`, `SettingsCloudSyncErrorCard`, `RootList`, `NodeCard`, `CategoryRow`, `ItemRow`, `Divider`, `TrailingChevron`, `TrailingValue`, `TrailingSwitch`, `ThemeDropdownTrailing`, `TrailingBadge` (all `internal`) |
-| `settings/component/SettingsDialogs.kt` | `ApiKeyDialog`, `EditFieldDialog`, `EmailContactDialog` |
-| `settings/component/SettingsStyle.kt` | `RowSurface`, `SheetSurface`, `OptionSurface`, `Danger`, `Premium`, `Success`, `RelationType.accent()`, `RelationType.icon()` |
-| `settings/permission/SettingsPermissions.kt` | `PermissionStatus`, `PermissionActions`, `checkPermissions(context)`, `isIgnoringBatteryOptimizations(context)`, `mediaReadPermissions()`, `isAllFilesAccessSupported(context)`, `enum class MediaAccessLevel`, `mediaAccessLevel(results)`, `enum class PermissionRequestOutcome`, `permissionRequestOutcome(results)`, `openAppSettings(context)`, `isDefaultAssistant(context)` |
-| `auth/components/AuthComponents.kt` | `AuthFieldShape`, `AuthButtonShape`, `String.stripWhitespace()`, `validateEmail(value)`, `CoroutineScope.showFeedback(...)`, `AuthScaffold(...)`, `AuthIllustration(...)`, `AuthHeader(...)` |
-| `auth/pages/LoginScreen.kt` / `RegisterScreen.kt` / `ResetPasswordScreen.kt` | `fun LoginScreen(...)` / `fun RegisterScreen(...)` / `fun ResetPasswordScreen(...)` + private `enum class ResetStep { Request, Sent, Update }` |
-| `splash/SplashScreen.kt` | `fun SplashScreen(...)`, `private fun OfflineCard()` |
-| `memories/MemoriesScreen.kt` | `fun MemoriesScreen(...)` — list/detail/edit with delete confirmation |
-| `plugins/PluginsScreen.kt` / `DescriptionScreen.kt` | `fun PluginsScreen(...)`, `internal fun DescriptionScreen(...)` |
-| `schedule/ScheduleScreen.kt` | `fun ScheduleScreen(...)` |
-| `extensions/ExtensionsScreen.kt` / `DiscoverExtensionsScreen.kt` | `fun ExtensionsScreen(...)`, `fun DiscoverExtensionsScreen(...)` |
-
-
-## 42. MODULE SYMBOLS — `:ai`, `:speech`, `:common`, `:terminal`
-
-### 42.1 `:ai` — `me.rerere.ai`
-
-| File | Declares |
-| --- | --- |
-| `agent/Agent.kt` | `data class AgentRequest(provider, providerSetting, messages, tools, stream, maxSteps = 256, retry, maxParallelToolCalls = 1, toolTimeoutMillis = 60_000)`; `interface AgentHooks` (`prepareStep`, `previewStep`, `finishStep`, `pendingParts`, `shouldPause`); `data class StepRequest(messages, params)`; `sealed interface AgentEvent` (`MessageUpdated`, `Retrying`, `Finished`); `sealed interface AgentFinishReason` (`Completed`, `AwaitingApproval`, `Paused`, `StepLimitReached`); `fun runAgent(request, hooks): Flow<AgentEvent>` |
-| `agent/AgentLoop.kt` | `internal class AgentLoop(...)` — the request → tool → request loop |
-| `agent/Retry.kt` | `RetryPolicy`, `RetryAttempt` |
-| `agent/Notices.kt` | in-loop notice parts |
-| `core/Tool.kt` | `data class Tool(name, description, parameters, systemPrompt, needsApproval, execute, parallelizable)`; `sealed class InputSchema` (`InputSchema.Obj`) |
-| `core/MessageRole.kt`, `Reasoning.kt`, `Usage.kt` | `enum class MessageRole`; `enum class ReasoningLevel`; `data class TokenUsage` + `TokenUsage?.merge(other)`, `TokenUsage?.sum(other)` |
-| `provider/Provider.kt` | `interface Provider<T : ProviderSetting>` (`listModels`, `getQuota`, `generateText`, `streamText`, `generateEmbedding`, `generateImage`, `editImage`); `TextGenerationResult`, `TextGenerationParams`, `ImageGenerationParams`, `ImageEditParams`, `EmbeddingGenerationParams`, `EmbeddingGenerationResult`, `CustomHeader`, `CustomBody` |
-| `provider/ProviderManager.kt` | `class ProviderManager(client, context, accountCredentials)` — registers `openai`, `google`, `claude`, `chatgpt`, `grok`; `getProvider(name)`, `getProviderByType(setting)` |
-| `provider/ProviderSetting.kt` | `data class OAuthCredential`, `enum class ClaudePromptCacheTtl(apiValue)`, `sealed class ProviderSetting` (+ `OpenAI`, `Google`, `Claude`, `ChatGPT`, `Grok`), `ProviderSetting.supportsBuiltInSearch` |
-| `provider/Model.kt` | `data class Model(...)`, `fun List<Model>.filterByKeywords(query)`, `enum class ModelType`, `Modality`, `ModelAbility`, `sealed class BuiltInTools` |
-| `provider/ProviderQuota.kt` | `sealed interface ProviderQuota`, `data class UsageWindow`, `data class QuotaQuery`, `enum class QuotaQueryMethod`, `ProviderSetting.supportsQuota` |
-| `provider/QuotaQueryRunner.kt` | `fun renderQuotaTemplate(template, variable)` |
-| `provider/AccountCredentialProvider.kt` | `fun interface AccountCredentialProvider` |
-| `provider/stream/SseEvent.kt` | `data class SseEvent(...)` — transport-independent SSE event |
-| `provider/stream/StreamChunkDecoder.kt` | `interface StreamChunkDecoder`, `data class DecodeResult` |
-| `providers/openai/*` | `class OpenAIProvider`, `class ChatCompletionsAPI`, `class ResponseAPI`, `internal class ResponsesEndpoint`, `interface OpenAIImpl`, `internal data class ChatCompletionsContent` + `parseChatCompletionsContent(...)`, `internal class ChatCompletionsStreamDecoder`, `internal class ResponseApiStreamDecoder`, `internal enum class ReasoningReplayFormat`, `internal data class ResponseProviderCapabilities` + `resolveResponseProviderCapabilities(host)` |
-| `providers/google/*` | `class GoogleProvider`, `internal class GoogleStreamDecoder`, `internal fun JsonElement.toGoogleFunctionSchema()`; `InteractionsAPI.kt` + `InteractionsStreamDecoder.kt`; `vertex/ServiceAccountTokenProvider.kt` |
-| `providers/claude/*` | `class ClaudeProvider`, `internal class ClaudeStreamDecoder`, `internal fun streamClaudeWithPauseTurn(...)`, `isClaudeServerToolResultType` / `isClaudeServerToolUseType` / `isClaudeServerToolError` |
-| `providers/chatgpt/ChatGPTProvider.kt` | `internal const val CODEX_BASE_URL`, `CODEX_CAPABILITIES`, `class ChatGPTProvider`, `parseCodexModels(body)`, `parseCodexUsage(body)` |
-| `providers/grok/GrokProvider.kt` | `class GrokProvider`, `parseGrokModels(...)`, `parseGrokWeeklyUsage(...)`, `parseGrokMonthlyUsage(...)` |
-| `providers/AccountAuth.kt` | `internal typealias AccountHeaders`, `internal fun OkHttpClient.withAccountAuthenticator(...)` — refresh once on 401 |
-| `providers/ProviderMessageUtils.kt` | `internal sealed class PartGroup`, `internal fun groupPartsByToolBoundary(parts)` |
-| `registry/ModelRegistry.kt`, `ModelDsl.kt`, `ModelsDevCatalog.kt` | the model catalogue and its DSL |
-| `ui/Message.kt` | `data class UIMessage(...)`, `data class ModelSnapshot`, `List<UIMessagePart>.isEmptyInputMessage()`, `isEmptyUIMessage()`, `List<UIMessage>.limitContext(limit)`, `toSortedMessageParts()`, `UIMessage.finishReasoning()` |
-| `ui/UIMessagePart.kt` | `sealed class UIMessagePart` (`Text`, `Image`, `Tool`, `Reasoning`, `Notice`, `ServerTool`, …), `sealed class ToolApprovalState`, `ToolApprovalState.canResumeToolExecution()`, `enum class ServerToolStatus`, `enum class ReasoningType` |
-| `ui/StreamChunk.kt` / `StreamChunkHandler.kt` | `sealed class StreamChunk`; `class StreamChunkHandler(model)` merging chunks into one `UIMessage`, `List<UIMessage>.handleTextGenerationResult(...)` |
-| `ui/MessageMetadata.kt` | `sealed interface PartMetadata`, `ClaudeReasoningMetadata`, `OpenAIReasoningMetadata`, `ServerToolMetadata`, `OpenRouterReasoningMetadata`, `GoogleThoughtMetadata`, `enum class ServerToolProtocol` — the fields that **must** be echoed back |
-| `ui/UIMessageAnnotation.kt`, `Image.kt` | `sealed class UIMessageAnnotation`; `data class ImageGenerationItem`, `enum class ImageGenSize` |
-| `util/*` | `class HttpException(...)` + `JsonElement.parseErrorDetail()` (`ErrorParser`); `data class EncodedImage` + `UIMessagePart.Image/Video/Audio.encodeBase64()`, `internal enum class ExifTransformType` + `mapExifOrientationToTransform` (`FileEncoder`); `object ImageEncodeCache`; `internal val json` (`Json`); `interface KeyRoulette`; header/body helpers in `Request.kt`; `object InstantSerializer` |
-
-
-### 42.2 `:speech` — `me.rerere.asr` / `me.rerere.tts`
-
-| File | Declares |
-| --- | --- |
-| `asr/ASRController.kt` | `interface ASRController` — the contract every ASR provider implements |
-| `asr/ASRProviderSetting.kt` | `sealed class ASRProviderSetting` (per-provider subclasses) + `const val VOLCENGINE_ASR_WEBSOCKET_URL` |
-| `asr/ASRState.kt` | `enum class ASRStatus`, `data class ASRState` |
-| `asr/ASRVoiceTurn.kt` | `data class ASRVoiceTurn` — one server-VAD utterance |
-| `asr/AudioAmplitude.kt` | `fun calculateRmsAmplitude(buffer, readBytes): Float`, `fun List<Float>.appendAmplitude(amplitude)` |
-| `asr/Wav.kt` | `internal fun pcm16ToWav(...)` — wraps raw PCM16 LE into a minimal WAV |
-| `asr/providers/*.kt` | `class DashScopeASRController`, `DeepSeekASRController`, `MiMoASRController`, `OpenAIRealtimeASRController`, `StepASRController`, `VolcengineASRController`; `internal object VolcengineASRProtocol` (V3 binary framing + full-result decoding) |
-| `tts/controller/TtsController.kt` | `class TtsController(...)` — orchestration |
-| `tts/controller/TtsSynthesizer.kt` | `class TtsSynthesizer(...)` — bridges provider flow to one audio buffer |
-| `tts/controller/AudioPlayer.kt` | `class AudioPlayer(context)` |
-| `tts/controller/TextChunker.kt` | `class TextChunker(...)`, `data class TtsChunk` — punctuation-aware chunking |
-| `tts/model/TTSRequest.kt` | `data class TTSRequest`, `enum class AudioFormat` |
-| `tts/model/TTSResponse.kt` | `data class TTSResponse`, `data class AudioChunk` |
-| `tts/model/PlaybackState.kt` | `enum class PlaybackStatus`, `data class PlaybackState` |
-| `tts/provider/TTSProvider.kt` | `interface TTSProvider<T : TTSProviderSetting>` |
-| `tts/provider/TTSProviderSetting.kt` | `sealed class TTSProviderSetting` — one subclass per provider |
-| `tts/provider/TTSManager.kt` | `class TTSManager(context)` — provider selection/registry |
-| `tts/provider/TTSProviderException.kt` | `class TTSProviderException(...)` — keeps the HTTP status so callers can decide about retry |
-| `tts/provider/providers/*.kt` | `DeepSeekTTSProvider`, `ElevenLabsTTSProvider`, `FishAudioTTSProvider`, `GeminiTTSProvider`, `GroqTTSProvider`, `MiMoTTSProvider`, `MiniMaxTTSProvider`, `OpenAITTSProvider`, `QwenTTSProvider`, `StepTTSProvider`, `SystemTTSProvider`, `VolcengineTTSProvider`, `XAITTSProvider`; plus `decodeMiMoAudioData`, `internal class MiMoSseProcessor`, `buildVolcengineTTSRequest`, `internal class VolcengineTTSStreamProcessor` |
-
-### 42.3 `:common` — `me.rerere.common`
-
-| File | Declares |
-| --- | --- |
-| `android/ContextUtil.kt` | `val Context.appTempFolder`, `fun Context.getCacheDirectory(namespace)` |
-| `android/Logging.kt` | `sealed class LogEntry`, `object Logging` |
-| `cache/CacheEntry.kt` | `data class CacheEntry<V>(value, expiresAt)` |
-| `cache/CacheStore.kt` | `interface CacheStore<K, V>` |
-| `cache/LruCache.kt` | `class LruCache<K, V>(...)` |
-| `cache/KeyCodec.kt` | `interface KeyCodec<K>` + `class Base64JsonKeyCodec<K>` |
-| `cache/FileIO.kt` | `internal fun ensureParentDir(file)`, `internal fun atomicWrite(file, content)` |
-| `cache/PerKeyFileCacheStore.kt`, `SingleFileCacheStore.kt` | one file per key / one file total |
-| `http/Json.kt` | `JsonElement.jsonObjectOrNull`, `jsonArrayOrNull`, `jsonPrimitiveOrNull`, `JsonObject.stringOrNull(key)`, `getByKey(key)` |
-| `http/JsonExpression.kt` | `data class ParseResult`, `fun parseExpression(input)`, `fun isJsonExprValid(input)`, `fun evaluateJsonExpr(input, root)`, `sealed interface Expr` |
-| `http/Request.kt`, `AcceptLang.kt`, `SSE.kt` | request helpers; `class AcceptLanguageBuilder`; `sealed class SseEvent` + `fun OkHttpClient.sseFlow(request)` |
-| `http/sse/RealEventSource.kt`, `ServerSentEventReader.kt` | `fun Call.Factory.newEventSource(...)`, `internal class RealEventSource`, `internal class ServerSentEventReader` |
-| `js/QuickJSFetch.kt` | QuickJS-backed `fetch` for custom search scripts |
-
-### 42.4 `:terminal` — `com.termux.terminal`
-
-| File | Declares |
-| --- | --- |
-| `TerminalEmulator.java` (2296 lines) | the VT100/xterm state machine |
-| `TerminalBuffer.java` / `TerminalRow.java` | screen buffer and a row of cells |
-| `TerminalColors.java` / `TerminalColorScheme.java` / `TextStyle.java` | colour and attribute model |
-| `WcWidth.java` (503) | East-Asian/zero-width character widths |
-| `KeyHandler.java` | key → escape-sequence mapping |
-| `ByteQueue.java` | byte ring buffer |
-| `TerminalSession.java` / `TerminalSessionClient.java` / `TerminalTransport.java` / `LocalPtyTransport.java` / `JNI.java` | session lifecycle and the PTY bridge (`src/main/cpp/termux_pty.cpp`) |
-| `TerminalOutput.java` | output sink |
-
-### 42.5 `:onnx`, `:search`
-
-| Module | Key public types |
-| --- | --- |
-| `:onnx` (`com.k2fsa.sherpa.onnx`) | `KeywordSpotter` (+`Config`), `OnlineRecognizer`, `OnlineStream`, `OfflineRecognizer`, `OfflineStream`, `Tts`, `Vad`, `Speaker`, `ForcedAligner` (+`Config`, `Options`, `Result`, `Tier`, `Interval`), `AudioTagging`, `OfflineSpeakerDiarization`, `SpokenLanguageIdentification`, `OnlinePunctuation`, `OfflinePunctuation`, `OfflineDiacritization`, `OfflineSpeechDenoiser`, `OnlineSpeechDenoiser`, `DenoisedAudio`, `FeatureConfig`, `HomophoneReplacerConfig`, `QnnConfig`, `WaveReader`, `VersionInfo` |
-| `:search` (`me.rerere.search`) | `SearchService` (the shared contract) + one class per backend: `BingSearchService`, `BochaSearchService`, `BraveSearchService`, `CustomJsSearchService`, `DeepSeekSearchService`, `DoubaoSearchService`, `ExaSearchService`, `FirecrawlSearchService`, `GrokSearchService`, `JinaSearchService`, `LinkUpService`, `MetasoSearchService`, `OllamaSearchService`, `PerplexitySearchService`, `RikkaHubSearchService`, `SearXNGService`, `SerperSearchService`, `TavilySearchService`, `TinyfishSearchService`, `ZhipuSearchService`. **No consumer in `:app` (§34 #3).** |
+`app/src/main/java/com/naira/assistant/core/sound/ModuleSpeechToText.kt` ছয় ASR setting-কে ছয় controller-তে map করে। `core/sound/TextToSpeech.kt` `AudioPlayer` ব্যবহার করে। `AssistantApiService.kt`-এ `TTSManager` ও Gemini TTS setting-এর সরাসরি ব্যবহার আছে। App flow বদলালে state collection, caller lifecycle এবং dispose ownership-ও পর্যালোচনা করো।
 
 ---
 
-**END OF CLASS & SYMBOL REFERENCE.**
+# `terminal` মডিউল: PTY ও terminal emulator guide
 
+## ১. উদ্দেশ্য ও দ্রুত class বাছাই
+
+`terminal` হলো `com.termux.terminal` package-এর Android library। এটি pseudoterminal-এ চলা process-এর input/output নিয়ে VT/xterm-ধাঁচের terminal state, screen, scrollback, escape sequence, color ও Unicode cell layout পরিচালনা করে। AI tool থেকে shell command চালাতে app-এর `TerminalToolExecutor` এই library-র session ব্যবহার করে। কাজের ধরন অনুযায়ী পড়ো:
+
+| দরকার | শুরু করবে | ভূমিকা |
+|---|---|---|
+| Process/session lifecycle, input/output, resize | `TerminalSession`, `TerminalTransport`, `TerminalSessionClient` | process adapter abstraction ও terminal callback glue |
+| Android local shell + PTY | `LocalPtyTransport`, `JNI`, `termux_pty.cpp` | native fork/exec, PTY fd/resize/wait/kill |
+| ANSI/VT output parse, cursor/mode/escape sequence | `TerminalEmulator` | terminal protocol state machine |
+| screen/scrollback, selection/transcript | `TerminalBuffer`, `TerminalRow` | cell storage, reflow, text extraction ও wide-char handling |
+| key event-কে terminal bytes-এ রূপান্তর | `KeyHandler` | cursor/keypad mode ও modifier অনুযায়ী escape code |
+| style/color/Unicode width | `TextStyle`, `TerminalColorScheme`, `TerminalColors`, `WcWidth` | cell attributes, palette override ও column calculation |
+| emulator-to-UI effects | `TerminalOutput`, `TerminalSessionClient` | redraw/title/clipboard/bell/color/client events |
+
+## ২. Session, transport ও threading
+
+- `TerminalTransport.java`: process backend-এর interface: `start(columns, rows)`, input/output stream, resize, blocking `waitFor`, non-blocking `kill/close`, optional start/exit description। Local PTY বা remote shell adapter-কে এই contract implement করতে হবে। `start()`/`waitFor()` background thread-এ চলে; resize/kill/close main thread-এও আসতে পারে এবং block করা যাবে না।
+- `TerminalSession.java`: transport-কে terminal emulator-এর সঙ্গে যুক্ত করে। প্রথম `updateSize()`-এ emulator initialize ও background runner চালু হয়; reader thread process output `ByteQueue`-তে লেখে, main-thread Handler emulator-এ append করে; writer thread terminal input process-এ পাঠায়। `writeCodePoint()` Unicode code point UTF-8-এ encode করে; session resize, reset, title, exit status, finish/cleanup ও callback dispatch পরিচালনা করে। UI rotate/recreate হলে `updateTerminalSessionClient()` দিয়ে client বদলাও—session view-এর চেয়ে দীর্ঘস্থায়ী হতে পারে।
+- Session-এ process-start-এর আগে সর্বোচ্চ 4KiB pending input buffer আছে; অতিরিক্ত early input drop হয় যাতে main thread block না হয়। Exit-এ output reader-কে 1 সেকেন্ড drain time দিয়ে queue/transport বন্ধ করে, exit message emulator-এ append করে এবং `onSessionFinished` দেয়।
+- `TerminalSessionClient.java`: app/UI callback interface—text/title/session finish, clipboard copy/paste, bell, colors, cursor state/style এবং log methods। নতুন client implement করলে সব callback দিতে হবে।
+- `TerminalOutput.java`: `TerminalEmulator`-এর event sink; UTF-8 string/byte output process-এ লেখে এবং title/clipboard/bell/color notification তোলে। `TerminalSession` এটি subclass করে।
+- `ByteQueue.java`: synchronized bounded circular byte queue, এক producer/এক consumer, blocking বা nonblocking read; full হলে writer অপেক্ষা করে, close হলে blocked reader/writer জাগে। Session-এ দুই দিকের I/O-র জন্য 4096-byte queue। Close semantics ও main-thread blocking ঝুঁকি মাথায় রেখে capacity/queue ব্যবহার বদলাও।
+
+### Local process implementation
+
+- `LocalPtyTransport.java`: `TerminalTransport`-এর local implementation। `JNI.createSubprocess` থেকে PTY master fd ও PID নিয়ে `ParcelFileDescriptor`/stream বানায়; window resize, process wait, kill এবং fd/stream cleanup করে। Kill-এর সময় process session-এর member child-দেরও কয়েক দফা terminate করার logic আছে; shell process tree cleanup বদলালে এই class-এর `/proc` parsing/helper পরীক্ষা করো।
+- `JNI.java`: package-private native boundary; `System.loadLibrary("termux")` করে এবং subprocess create, PTY window size, wait ও fd close expose করে। Native symbol ও library name অবশ্যই CMake target/JNI export-এর সঙ্গে মেলাতে হবে।
+- `src/main/cpp/termux_pty.cpp`: JNI C++ implementation। PTY master খোলে, `fork()` করে child-এ `setsid`, slave-কে controlling terminal বানায়, stdio dup করে, cwd বদলে `execve`; parent-কে fd/PID দেয়। Native resize `TIOCSWINSZ`; waitpid exit/signal status দেয়; close fd বন্ধ করে। Fork/exec/credential/environment behavior বদলালে resource cleanup ও error path উভয় পাশে মিলাও।
+- `src/main/cpp/CMakeLists.txt`: `termux_pty.cpp` থেকে `termux` shared library তৈরি করে এবং Android `log` link করে; `JNI`-র library name এ target name নির্ভরশীল।
+
+## ৩. Emulator, screen model ও rendering data
+
+- `TerminalEmulator.java`: terminal protocol/state-এর মূল class; xterm-এর subset (VT100-ধাঁচ) emulates। Process bytes incremental parse করে printable code point, C0 control, ESC/CSI/OSC/DCS/device-control sequence চালায়। Cursor/scroll region, tabs, autowrap, alternate screen, saved cursor/state, mouse tracking, keypad/cursor application mode, SGR attributes, title, clipboard, bell, dynamic colors, resize, reset, scroll counter ও selected text পরিচালনা করে। কোনো escape sequence যোগ/সংশোধনে state machine branch এবং সংশ্লিষ্ট protocol test-গুলোই প্রধান। এটি সব terminal standard-এর পূর্ণ implementation ধরে নেওয়া যাবে না।
+- `TerminalBuffer.java`: circular row buffer—visible screen ও bounded transcript/scrollback একসঙ্গে রাখে। Logical external row থেকে internal index map, resize/reflow, wrapped-line bookkeeping, scroll, block copy/set/erase, cell style update, transcript/selection/word extraction এবং transcript clear করে। Screen history, selection বা reflow পরিবর্তনে এটি মূল storage class।
+- `TerminalRow.java`: এক row-এর char array ও প্রতিটি display column-এর packed style। Cell update, clear, interval copy, occupied-space হিসাব এবং Java UTF-16 index ↔ terminal display column map করে। Combining character একই cell-এর শেষে যুক্ত হয়; wide glyph একাধিক display column দখল করে—row edit-এ boundary বজায় রাখতে হবে।
+- `WcWidth.java`: Unicode code point-এর terminal column width (0/1/2) নির্ধারণের interval-table lookup। Combining/control=0, East Asian/emoji ranges সাধারণত 2। `char[]` surrogate pair-ও decode করে। Cursor, wrapping, row alignment বদলালে width behavior ও সংশ্লিষ্ট Unicode tests একসঙ্গে দেখো।
+- `TextStyle.java`: foreground/background indexed বা 24-bit color এবং bold/italic/underline/blink/inverse/invisible/strike/protected/dim effect 64-bit `long`-এ encode/decode করে। Row cell-এ style storage layout-এর canonical স্থান; bit layout বদলালে encode/decode ও style test দুটোই আপডেট করো।
+
+## ৪. Keyboard, colors ও callback utilities
+
+- `KeyHandler.java`: Android `KeyEvent`/terminfo key names-কে terminal escape sequence বা control character-এ রূপান্তর করে। Arrow/home/end/function/navigation/numpad/tab/enter/backspace, modifier combination, application cursor ও keypad modes সমর্থন করে। `TerminalEmulator` থেকে mode নিয়ে `getCode(...)` বেছে নেওয়ার integration-এর জন্য; নতুন key mapping-এ `KeyHandlerTest` ও termcap mapping পরীক্ষা করো।
+- `TerminalColorScheme.java`: 259 indexed color-এর default xterm palette (16 base, 216 cube, grayscale, foreground/background/cursor) রাখে। `Properties` দিয়ে `colorN`, `foreground`, `background`, `cursor` override করে; invalid key/color-এ exception দেয়। Theme/palette defaults পরিবর্তনে এখানে শুরু করো।
+- `TerminalColors.java`: current palette instance—theme default copy/reset এবং OSC control sequence থেকে runtime indexed color override। `parse()` `#RGB/#RRGGBB/#RRRGGGBBB/#RRRRGGGGBBBB` ও `rgb:r/g/b` format parse করে; invalid input sentinel 0। Default scheme class-wide shared; multi-theme isolation দরকার হলে static scheme ownership খেয়াল করো।
+
+## ৫. ব্যবহার প্রবাহ ও app integration
+
+1. App `TerminalSession`-কে concrete `TerminalTransport` (এই repo-তে `LocalPtyTransport`) এবং `TerminalSessionClient` দিয়ে বানায়। Local constructor সরাসরি shell path/cwd/args/env নেয়; remote transport চাইলে interface constructor ব্যবহার করা যায়।
+2. `updateSize(columns, rows)` আগে ডাকো—এতেই emulator তৈরি ও process start হয়। এরপর stream I/O background thread-এ চলে; screen/state mutation ও callbacks main thread-এ প্রত্যাশিত।
+3. Process output → `TerminalSession` reader/queue → `TerminalEmulator.append()` → `TerminalBuffer/TerminalRow` update → client text-changed callback। User/key input → `write()`/`writeCodePoint()` → output queue → transport stream → process।
+4. Session শেষ/বন্ধ হলে `finishIfRunning()` force kill করে; session callback-এ finish event আসে এবং cleanup transport/queue close করে। UI client reference stale হলে `updateTerminalSessionClient()` ব্যবহার করো।
+5. App integration-এর উদাহরণ `app/src/main/java/com/naira/assistant/core/tools/executor/TerminalToolExecutor.kt`: `/system/bin/sh`-এ fixed environment/cwd দিয়ে script চালায়, 120x24 terminal allocate করে, transcript-এ exit marker parse করে, 10-second timeout-এ non-cancellable main-thread cleanup/kill করে। Tool name regex-এ এক executable নামেই সীমিত; arithmetic expression validate/parse করে shell arithmetic-এ যাচাই করে। এই executor library API-র বাইরে app policy; command execution বদলালে input validation, timeout, exit marker ও guaranteed cleanup অক্ষত রাখো।
+
+## ৬. Test ও build file map
+
+- `terminal/build.gradle.kts`: Android library namespace `me.rerere.terminal`, minSdk 26, compileSdk 37.1, Java/Kotlin 17, CMake 3.22.1; native external build ও JUnit। Android utility class-নির্ভর JVM test-এর জন্য `unitTests.isReturnDefaultValues = true`।
+- `terminal/src/main/AndroidManifest.xml`: বর্তমানে খালি manifest।
+- `terminal/.gitignore`: build/generated output ignore policy। `terminal/LICENSE` ও root `terminal/LICENSE`: upstream license notice; implementation re-use/distribution হলে license terms পড়ো।
+- Unit tests `terminal/src/test/java/com/termux/terminal`: `TerminalTestCase` common harness; `TerminalTest` parser integration; `TerminalRowTest`, `ScreenBufferTest`, `TerminalBufferTest`, `HistoryTest`, `ResizeTest`, `ScrollRegionTest`, `CursorAndScreenTest`, `RectangularAreasTest` storage/cursor/scroll/reflow; `TextStyleTest`, `WcWidthTest`, `UnicodeInputTest` style/Unicode; `KeyHandlerTest`; `ByteQueueTest`, `TerminalSessionTest`, `LocalPtyTransportTest` I/O/lifecycle; `ControlSequenceIntroducerTest`, `DeviceControlStringTest`, `OperatingSystemControlTest`, `DecSetTest` escape protocol behavior। সংশ্লিষ্ট behavior বদলালে এই cluster থেকে regression coverage বেছে নাও।
+
+## ৭. নিরাপদ পরিবর্তনের ধাপ
+
+1. পরিবর্তনের স্তর চিহ্নিত করো—process/PTY, session concurrency, protocol parser, screen storage, key encoding, style বা Unicode width—তারপর সংশ্লিষ্ট class ও test cluster পড়ো।
+2. PTY/native পরিবর্তনে `TerminalTransport` contract, Java `JNI` declaration, C++ JNI symbol, CMake target/library name, fd/PID lifetime, process exit ও child cleanup একসঙ্গে যাচাই করো।
+3. Session callback/queue পরিবর্তনে thread ownership, bounded-queue backpressure, startup pending input, shutdown wake-up, output drain এবং main-thread nonblocking নিয়ম বজায় রাখো।
+4. Parser/storage পরিবর্তনে partial escape sequence-এর মাঝখানে chunk boundary, main/alternate screen, scrollback, resize/reflow, wide/combining glyph, protected cell এবং OSC color/reset behavior বিবেচনা করো।
+5. App tool path পরিবর্তনে arbitrary shell interpolation অনুমান করে নিরাপদ ভাবো না—`TerminalToolExecutor`-এর validation ও fixed command construction-ই তার বর্তমান সীমা; shell কাজের input surface বদলালে আলাদা security review করো।
+6. সংশ্লিষ্ট JVM test চালাও বা স্পষ্টভাবে না চালানোর কথা জানাও; native C++/JNI পরিবর্তনে Android ABI build/load পথও যাচাই করতে হবে। Generated `terminal/build` ও `.cxx` সম্পাদনা কোরো না।
+
+---
+
+# `app` মডিউল: application architecture ও class lookup
+
+## ১. Scope ও কোথা থেকে শুরু করবে
+
+`app` হলো Android application module `com.naira.assistant`; এটি `:ai`, `:common`, `:speech`, `:terminal`, `:onnx` এবং Firebase, NewPipe, Ktor, Media3, Compose dependencies একত্র করে। `app/src/main/java`-তে 211টি Kotlin source file আছে। দ্রুত routing:
+
+| কাজ | প্রথমে পড়বে |
+|---|---|
+| app startup, Activity, app-wide dependency | `NairaApp.kt`, `MainActivity.kt`, `di/AppModule.kt` |
+| chat, AI stream, tool call, continuation | `presentation/main/AssistantViewModel.kt` → `ai/AssistantApiService.kt` → `core/tools/ToolCallDispatcher.kt`, `ToolRegistry.kt` |
+| কোন tool/skill উপযুক্ত খুঁজে বের করা | `ToolSearchEngine.kt`, `Bm25Index.kt`, `ToolRegistry.kt`, `skill/SkillCatalog.kt`, `ai/SkillTools.kt` |
+| নির্দিষ্ট device/calendar/task/note/etc action | `core/tools/definition/<feature>ToolDefinition.kt` → matching `core/tools/executor/<Feature>ToolExecutor.kt` → repository/service |
+| voice conversation বা Gemini Live | `core/sound/VoiceConversation.kt`, `VoiceSessionFactory.kt`, `VoiceSessionController.kt`, `sound/live/*` |
+| ASR/TTS settings বা engine | `domain/settings/AsrProviderSettingsStorage.kt`, `core/sound/ModuleSpeechToText.kt`, `SpeechToText.kt`, `TextToSpeech.kt` |
+| database model/query | `core/database/<feature>/{...Item, ...Repository, Sqlite...Database}.kt` |
+| Firebase settings/data sync | `core/service/CloudSettingsRepository.kt`, `core/sync/*`, `domain/settings/*Storage.kt` |
+| screen UI/navigation/theme | `presentation/**`, `core/navigation/*`, `core/theme/*` |
+
+Feature work-এ entry point → schema/definition → dispatcher/executor → storage/service → UI/tests chain অনুসরণ করো। `ToolDefinition` হলো AI-কে দেওয়া capability contract; executor হলো বাস্তব কাজ, দুটো গুলিয়ে ফেলো না।
+
+## ২. Application entry ও app-wide state
+
+- `NairaApp.kt`: `Application`, app-level `ViewModelStoreOwner`; Firebase initialize, `AppVisibilityTracker`, `AppMediaPlayer`, legacy settings cleanup, NewPipe setup ও playback notification observer শুরু করে। process lifetime coroutine scope এখানেই। Startup initialization যোগ করলে order/IO/main-thread এবং application-lifetime cleanup দেখো।
+- `MainActivity.kt`: edge-to-edge Compose host; `UserSettingsStorage`-এর theme preference পড়ে `NairaTheme` ও `NairaNavScaffold` render করে। Activity-level UI/system bar পরিবর্তনে এখানে শুরু করো।
+- `di/AppModule.kt`: speech-to-text ও text-to-speech factory; selected language-কে STT language tag-এ রূপ দিয়ে `SpeechToTextFactory`/`TextToSpeech`-এ দেয়। এখানে সরল factory pattern আছে, পূর্ণ DI container নয়।
+- `domain/FunctionCall.kt`: model/tool call-এর নাম ও JSON arguments বহনকারী domain object; AI output থেকে app dispatcher পর্যন্ত boundary।
+- `domain/NavDestination.kt`, `core/navigation/Routes.kt`, `NairaNavScaffold.kt`: app destination enum, route constants এবং navigation host/scaffold। নতুন screen-এর route ও destination উভয় ব্যবহার খুঁজে আপডেট করো।
+- `presentation/main/AssistantViewModel.kt`: chat state ও orchestration facade; message/history, streaming agent event, tool execution, specialist delegation, voice, cancellation ও UI state একত্র করে। Chat behavior পরিবর্তনে এই class ও `AssistantApiService` দুটোই দেখো; composable-এ network/tool business logic রাখার বদলে ViewModel flow বজায় রাখো। `UiMessage`, `UiToolCall`, run context একই ফাইলে UI/model boundary data।
+- `presentation/main/AssistantMood.kt`: streamed/finished assistant response থেকে mood/response display data তৈরি; mood/error presentation mapping এখানে।
+- `orb/Assistant.kt`: animated assistant orb-এর state (`Idle/Listening/Thinking/Speaking`), palette ও Compose visual; conversation state machine নয়।
+
+## ৩. AI request, agent, history ও prompt
+
+- `ai/AssistantApiService.kt`: provider/model setting তৈরি, `ProviderManager` ও TTS manager ব্যবহার, `streamChat()`-এ system/user messages + tool schemas দিয়ে `runAgent` stream করে। Tool discovery/skill lookup cache, inferred request capability, batched independent tool call, retry/step continuation এবং specialist delegation-এর central API। Provider/model/tool behavior বদলালে এখানে orchestration এবং `AssistantViewModel` event handling একসঙ্গে অনুসরণ করো। `AssistantToolResult` text JSON-এর সঙ্গে optional image bytes/MIME বহন করে। `close()`/request cancel lifecycle-ও এখানকার।
+- `ai/AgentOrchestrator.kt`: specialist role/task/delegation model, সীমা এবং progress/result orchestration; parallel specialist work বা progress UI-র জন্য।
+- `ai/IntentResolution.kt`: user-এর সরাসরি/সংক্ষিপ্ত/বাংলা request normalize করে `ResolvedRequest` (interpretation, search query, inferred tools) দেয়; tool discovery search-কে সহায়তা করে। এটি actual tool execution নয়।
+- `ai/ConversationHistory.kt`: AI message-কে app-এর persisted chat history/UI message representation-এ রূপান্তর ও trimming/selection policy; history prompt construction বদলালে এখানেও দেখো।
+- `ai/AssistantSampling.kt`: model, reasoning level ও thinking mode অনুযায়ী sampling/generation params নির্বাচন; provider support logic বদলালে test রাখো।
+- `ai/SkillTools.kt`: `find_skills` ও `get_skill` tool result বানায়, catalog skill schema/tool availability দিয়ে filtering করে।
+- `core/prompt/Instructions.kt`: assistant character, user facts, language/relationship, tool capability ও runtime notices মিশিয়ে system instruction তৈরি করে। User instruction/prompt format change এখানে এবং `AssistantSettingsStorage`-এ দেখো।
+- `core/prompt/character/AssistantRegistry.kt`: Naira/Venom/Jervis character registry ও prompt lookup; `NairaPrompt.kt`, `VenomPrompt.kt`, `JervisPrompt.kt` তাদের persona text।
+- `core/prompt/character/util/Character.kt`, `CharacterGender.kt`, `core/prompt/user/User.kt`: prompt persona/user profile-এর ছোট model।
+- `core/prompt/character/{naira,venom,jervis}`-এর prompt file-এ শুধু সংশ্লিষ্ট persona update করো; shared instruction rule `Instructions`-এ।
+
+## ৪. Tool discovery, schemas, dispatch ও skills
+
+- `core/tools/ToolDefinition.kt`: tool name, description, JSON Schema parameters, parallelizable flag, example intents, optional embeddings—provider/tool declaration-এর app model।
+- `core/tools/ToolRegistry.kt`: সব built-in tool definition register, unique name/required permission-tool invariant যাচাই, plugin-specific tool grouping ও lazy `ToolSearchEngine` search। নতুন tool-কে definition, registry list, executor dispatcher ও tests-এ সম্পূর্ণ wire করতে হবে।
+- `core/tools/ToolSearchEngine.kt`: tool নাম/description/argument/intent tokens দিয়ে BM25 search; precomputed embedding থাকলে cosine semantic score মিশিয়ে top-K rank করে। Model discovery schema exposure-এ ব্যবহৃত হয়; query search-কে execution ভেবে নিও না।
+- `core/tools/Bm25Index.kt`: shared tokenization/BM25 score implementation—tool search ও skills search উভয় ব্যবহার করে। Token/ranking change দুই feature-এর behavior বদলায়।
+- `core/tools/ToolExecutor.kt`: schema subset validation—required field, primitive/object/array type ও enum check; tool handler নিজস্ব semantic validation-এর বিকল্প নয়।
+- `core/tools/ToolCallDispatcher.kt`: plugin availability, registered name, schema validation, permission-gated screen/random-photo execution, IO dispatch এবং error/cancellation normalization; `FunctionCall`-কে registered executor-এ পাঠায়। Policy/timeout/permission/cancellation behavior বদলালে এখানেই শুরু করো।
+- `core/tools/ToolRegistry`-এর `definitions` তালিকাই available tool inventory; `settingsPermissionRequiredNames`-এ থাকা tool missing হলে registry invariant fail করে। `customPluginTools` বর্তমানে weather/cricket tools-এর availability gate।
+- `core/tools/skill/SkillDefinition.kt`: skill origin, when-to-use/avoid, ordered `SkillStep`, pitfalls ও success criteria model; tool call নিজে করে না।
+- `core/tools/skill/SkillCatalog.kt`: built-in skill library, BM25-based search, skill tools/steps filter ও state; 21টি playbook আছে। Skill instruction বদলালে যখন ব্যবহার/না-ব্যবহার/step order প্রভাবিত হয় তখন catalog-এর entry বদলাও।
+- `core/tools/skill/SkillStore.kt`: user-created/stored skill persistence ও model `StoredSkill`; skill save/update/delete/storage rules-এ ব্যবহার।
+- `core/tools/skill/Skills.kt`: app-এর skill catalog + stored skill একত্র করার facade/eligibility behavior।
+- `core/tools/executor/ToolArgumentParsing.kt`: shared JSON tag/list argument parsing ও normalization; executor-এ একই parsing semantics দরকার হলে ব্যবহার করো।
+
+### Tool declaration → implementation map
+
+Definition file AI-facing schema/description তৈরি করে; একই feature executor file external side effect/query চালায়। নিচের map থেকে প্রয়োজনীয় feature-এ নামো:
+
+| Feature/capability | Definition | Executor/service/storage |
+|---|---|---|
+| alarm, timer | `definition/AlarmToolDefinition.kt` | `executor/AlarmToolExecutor.kt`, `core/database/alarm/*`, Android Alarm APIs |
+| calendar events | `CalendarToolDefinition.kt` | `CalendarToolExecutor.kt`, Android Calendar Provider |
+| todos | `TodoToolDefinition.kt` | `TodoToolExecutor.kt`, `core/database/todo/*` |
+| reminders | `ReminderToolDefinition.kt` | `ReminderToolExecutor.kt`, `core/database/reminder/*`, Firebase reminder sync |
+| notes | `NoteToolDefinition.kt` | `NoteToolExecutor.kt`, `core/database/note/*` |
+| long-term memory | `MemoryToolDefinition.kt` | `MemoryToolExecutor.kt`, `core/database/memory/*`, Firebase memory repository |
+| installed apps/open app | `AppToolDefinition.kt` | `AppToolExecutor.kt` |
+| device info/flashlight/Bluetooth/Wi-Fi | `DeviceToolDefinition.kt`, `DeviceToggleToolDefinition.kt` | `DeviceToolExecutor.kt`, `DeviceToggleToolExecutor.kt` |
+| screen capture/read/tap/scroll/type | `ScreenToolDefinition.kt` | `ScreenToolExecutor.kt`, `core/service/screen/NairaAccessibilityService.kt` |
+| media status/playback/volume/phone alert | `MediaToolDefinition.kt` | `MediaToolExecutor.kt`, `core/sound/AppMediaPlayer.kt`, `MediaSessionController.kt`, notification controller |
+| YouTube lookup/playback | `NewPipeToolDefinition.kt` | `NewPipeToolExecutor.kt`, NewPipe utilities, `VideoPlaybackController.kt` |
+| Wikipedia search/read | `WikipediaToolDefinition.kt` | `WikipediaToolExecutor.kt`, `WikipediaApiService.kt` |
+| weather | `WeatherToolDefinition.kt` | `WeatherToolExecutor.kt`, `WeatherService.kt` (weather plugin gate) |
+| cricket scores/fixtures/scorecard | `CricketToolDefinition.kt` | `CricketToolExecutor.kt`, `CricApiService.kt` (cricket plugin gate) |
+| email/contact/SMS/share | `CommunicationToolDefinition.kt` | `CommunicationToolExecutor.kt`, `EmailContactStorage.kt`, Android intents/permissions |
+| terminal executable lookup/integer math | `TerminalToolDefinition.kt`, `TerminalCalculationToolDefinition.kt` | `TerminalToolExecutor.kt`, `TerminalArithmetic.kt`, `:terminal` |
+| notification/toast | `NotificationToolDefinition.kt` | `NotificationToolExecutor.kt`, `AssistantNotifier.kt` |
+| random number/boolean/photo | `RandomToolDefinition.kt` | `RandomToolExecutor.kt` |
+| current time | `DeviceToolDefinition.kt` | `TimeToolExecutor.kt`, `DateUtils.kt` |
+| assistant info | `NairaDeveloperInfoToolDefinition.kt` | `NairaDeveloperInfoToolExecutor.kt` |
+| tool name/description helper | `UniversalToolDescription.kt` | shared helper for tool schema descriptions |
+
+The tool families are broken into individual definitions/executors, rather than one file per action. For a requested tool, use the mapping above and search that file for its exact `execute...`/`...Tool()` function. `ToolCallDispatcher` owns common validation and policy; executor owns provider/platform interaction and domain result mapping.
+
+## ৫. Storage, local database ও cloud sync
+
+### SQLite/domain repositories
+
+- `core/database/chat/ChatMessage.kt`: chat author/message/session persistence models; `ChatRepository.kt` is repository contract; `SqliteChatDatabase.kt` SQLite implementation/migrations and chat history CRUD. Chat persistence/ordering/schema change হলে তিনটিই পড়ো।
+- `core/database/note/NoteItem.kt`, `NoteRepository.kt`, `SqliteNoteDatabase.kt`: note model, storage contract ও local SQLite implementation; search/update/delete executor repository path দিয়ে করে।
+- `core/database/todo/TodoItem.kt`, `TodoRepository.kt`, `SqliteTodoDatabase.kt`: priority/status সহ todo model, repository contract ও SQLite CRUD/search।
+- `core/database/alarm/AlarmItem.kt`, `AlarmRepository.kt`, `SqliteAlarmDatabase.kt`: app's alarm model/contract/SQLite metadata; actual OS alarm scheduling executor-এ, DB-তে নয়।
+- `core/database/reminder/ReminderItem.kt`, `ReminderRepository.kt`: recurrence/status/priority-সহ reminder model ও `StateFlow` repository contract; active production provider `FirebaseReminderRepository`।
+- `core/database/memory/MemoryItem.kt`, `MemoryCategory.kt`, `MemoryRepository.kt`, `MemoryTagging.kt`: categorized memory model, repository contract, tagging/token normalization; local/Firebase implementation ও memory executor এগুলো ব্যবহার করে।
+- `core/database/LegacyDatabaseFiles.kt`: legacy database file/name cleanup helper; destructive migration/cleanup change করলে migration test ও backup policy পড়ো।
+- Repository interface আগে দেখো, implementation পরে; tool executor-কে DB implementation-এ জুড়ে দিলে testability/ownership নষ্ট হতে পারে।
+
+### User settings, key ও contact storage
+
+- `domain/settings/AssistantSettingsStorage.kt`: assistant name/character, language, relationship ও thinking mode; `AssistantCharacter` prompt background/voice mapping তৈরি করে। Character names/old aliases migration-safe রাখতে `fromName()` দেখো।
+- `domain/settings/ApiKeyStorage.kt`: provider selection, Gemini/OpenRouter/Tokens BD/custom model/base URL, API keys, TTS/cricket/weather plugin keys ও uninstalled flags SharedPreferences-এ রাখে। Source contract key access; logging/serialization-এ secret expose কোরো না।
+- `domain/settings/AsrProviderSettingsStorage.kt`: ASR provider enum/settings এবং Android Keystore-backed encrypted API-key preferences; key rotation/crypto compatibility পরিবর্তনে encrypted payload migration ভাবো।
+- `domain/settings/SpeechSettingsStorage.kt`: speech engine/voice and speech output settings SharedPreferences।
+- `domain/settings/AccountSettingsStorage.kt`: user profile fields, gender/language enums ও locale metadata; account/profile UI use করে।
+- `domain/settings/AdditionalSettingsStorage.kt`: background wake-word, interface/theme/network preferences।
+- `domain/settings/EmailContactStorage.kt`: per-user contact persistence, email validation, duplicate prevention, sorted lookup/save/replace/remove; email composition executor-এ recipient resolve করতে পারে।
+- `domain/settings/SensitiveContentSettings.kt`: user/device-scoped sensitive-content preference।
+- `domain/settings/UserSettingsStorage.kt`: Firebase-synced non-secret theme/font/history/memory/voice flags-এর in-memory cache; process-local state—durable persistence একে ধরে নিও না।
+- `domain/settings/LoginStateStorage.kt`: login/account-related local state. (Fileটি `domain/` root-এ, `domain/settings/` নয়।)
+- `domain/settings/AssistantProviderInfo.kt`: provider metadata—API type, base URL policy, default/fallback model, custom-model/key normalization rules। Provider addition এ enum `AssistantProvider` (`ApiKeyStorage.kt`) ও metadata match করাও।
+- `domain/settings/RelationType.kt`: assistant-user relationship enum/ID conversion; prompt formality এ ব্যবহার।
+- `domain/settings/LegacySettingsCleanup.kt`: unsupported old preferences/API key entries সরায়; launch path `NairaApp` থেকে fire-and-forget। Supported key allowlist বদলালে legit saved values যেন না মোছে যাচাই করো।
+
+### Firebase/cloud sync
+
+- `core/service/CloudSettingsRepository.kt`: local/remote store abstraction, `CloudSettings`/partial patch, pending intent persistence, serialized synchronize, server verification ও retryable failure result। Cloud settings sync semantics এখানে; patch failure-এ pending patch থাকে।
+- একই file-এ `SharedCloudSettingsLocalStore` local SharedPreferences ও storage wrappers-এ non-secret settings apply করে; `FirebaseCloudSettingsRemoteStore` realtime DB transaction/read/write করে। Public API বাড়ানোর আগে এই file-এর interface, merge/null semantics ও per-user key policy বোঝো।
+- `core/sync/FirebaseReminderRepository.kt`, `FirebaseMemoryRepository.kt`: auth-scoped Firebase `StateFlow` repository, listener attach/detach, refresh ও CRUD। User switch/logout হলে listener/data leakage না হয় নিশ্চিত করো।
+- `core/sync/FirebaseApiKeyStore.kt`: account-scoped provider key record sync/CRUD, Firebase auth boundary।
+- `core/sync/FirebasePaths.kt`: Firebase database path/constants—schema path বদলালে সব repository ও existing data compatibility দেখো।
+- `core/sync/model/FirebaseReminderRecord.kt`, `FirebaseMemoryRecord.kt`, `FirebaseProviderKeyRecord.kt`: Firebase DTO ও domain mapping functions; backend field/ID/enum serialization বদলালে mapping tests আপডেট করো।
+- `core/service/FirebaseAuthService.kt`: Firebase sign-in/out/auth state operations; account UI ও cloud repository-র auth boundary।
+- `core/service/NetworkConnectivity.kt`: network reachability observer/state; network-aware UI/sync behavior এখানে।
+
+## ৬. Voice/audio, media, notifications ও device service
+
+- `core/sound/SpeechToText.kt`: app abstraction `SpeechToText`, Partial/Final event, `SttException`, Android system recognizer factory/implementation। User language tag, recognizer availability/error mapping change হলে এখানে।
+- `core/sound/ModuleSpeechToText.kt`: persisted `AsrProviderSettings` থেকে `:speech` module controller নির্বাচন, provider credentials mapping ও lifecycle wrapper; আগে পড়া speech module class guide-এর app bridge।
+- `core/sound/TextToSpeech.kt`: app-level speech engine enum ও playback orchestration; system/custom TTS, chunk queue, prefetch, spoken tracking and `AudioPlayer` integration। User-facing read-aloud behavior এখানকার; provider wire protocol `:speech`-এ।
+- `core/sound/VoiceConversation.kt`: user-turn state machine, mic/input, assistant generation, tool-call/event response ও voice output coordination; voice interaction behavior change করলে প্রধান controller।
+- `core/sound/VoiceSessionController.kt`, `VoiceSessionFactory.kt`, `VoiceChatController.kt`, `VoiceSession.kt`: voice-pipeline contract/types, selected engine অনুযায়ী controller factory, chat callback/reply model, UI session binding। Engine/pipeline dispatch ও lifecycle এদের মধ্যে বিভক্ত।
+- `core/sound/WakeWordDetector.kt`: ONNX `:onnx` asset/model থেকে wake phrase detect, audio capture/state; keyword and token vocabulary contract `WakeWordKeywordsTest`-এর সঙ্গে বজায় রাখো।
+- `presentation/main/WakeWordForegroundService.kt`: foreground microphone/media playback service; wake-word lifecycle ও background voice session চালায়। Manifest service type/notification/permission বদলালে service এবং manifest উভয় দেখো।
+- `core/sound/live/GeminiLiveProtocol.kt`: Gemini Live model config, function declaration/call/response, server event parse/serialize protocol data; wire format tests এখানকার।
+- `core/sound/live/GeminiLiveSession.kt`: Gemini Live WebSocket session, setup, audio input/event dispatch, tool call/reconnect/go-away/error lifecycle।
+- `core/sound/GeminiLiveConversation.kt`: live session-কে app conversation, transcript, tool, spoken audio ও voice-turn behavior-এ যুক্ত করে।
+- `core/sound/live/GeminiLiveAudioInput.kt`, `GeminiLiveAudioOutput.kt`: microphone PCM capture/encoding ও streamed PCM playback/audio focus/interruption queue; barge-in/latency/audio resource কাজ এখানে।
+- `core/sound/GeminiSchemaSanitizer.kt`: tool JSON schema-কে Gemini-supported schema subset-এ রূপ দেয়; provider-specific schema incompatibility এলে raw tool definition না বদলে sanitizer দেখো।
+- `core/sound/SpokenSpeechTracker.kt`: source text ranges ও ইতিমধ্যে উচ্চারিত text spans মিলিয়ে duplicate/overlap speech আটকায়/track করে; streamed response TTS chunk boundary behavior এখানে।
+- `core/sound/AppMediaPlayer.kt`: app-wide Media3 player singleton/state, queue/playback/volume/media callbacks; lifecycle owner application-level।
+- `core/sound/MediaSessionController.kt`, `core/notify/MediaNotificationController.kt`: system media session/transport controls ও Media3 notification; background playback integration।
+- `core/sound/VideoPlaybackController.kt`: app video playback request/target handoff; `VideoPlaybackDialog` UI-র সঙ্গে সংযোগ।
+- `core/notify/AssistantNotifier.kt`: toast vs notification delivery policy, visibility/state, Android notification permission/result model; tool/user-facing notification path।
+- `core/notify/AppVisibilityTracker.kt`: Application activity lifecycle থেকে foreground/visible state; toast/notification choice-এ ব্যবহৃত।
+- `core/service/screen/NairaAccessibilityService.kt`: Android AccessibilityService—screen tree/read, gesture action ও screenshot result। `ScreenAccessEnablement.kt` settings access check/launch flow দেয়; screen tool definitions/executor ওই service-এর ওপর নির্ভর করে। Permission off থাকলে action success দাবি কোরো না।
+- `core/service/image/InlineImage.kt`: inline image URI/bytes load ও MIME mapping; `GeminiImageGenerationService.kt` Gemini image generation; `ImgbbStorage.kt` image hosting upload/response DTO। Image size, network, MIME/private user photo handling তিন পথেই বিচার করো।
+- `core/service/wikipedia/WikipediaApiService.kt`, `weather/WeatherService.kt`, `cricket/CricApiService.kt`: external service API client/response models; executor শুধু tool arguments ও user-facing result map করে।
+
+## ৭. UI, settings, utility ও resource file groups
+
+UI files সাধারণত Compose presentation; state/domain logic বদলালে ViewModel/service/repository-তে কাজ করো, screen composable-তে কেবল presentation রাখো।
+
+- Root screens: `presentation/splash/SplashScreen.kt`; auth-এর `presentation/auth/pages/{LoginScreen,RegisterScreen,ResetPasswordScreen}.kt` ও `auth/components/AuthComponents.kt`।
+- Main experience: `presentation/main/MainScreen.kt`, `pages/{ChatPage,HomePage,ProfilePage,RecentPage}.kt`, `VoiceSession.kt`; components `{AssistantNavigation,AssistantHero,Header,AppDrawer,HomeCards,NavIcons,ImageViewerDialog,MusicPlayerDialog,VideoPlayerDialog,MediaScrubber,ReminderInboxDialog}.kt`। Chat rendering/stream UI ChatPage; app shell/tab/drawer MainScreen/components; modal player/viewer state সংশ্লিষ্ট controller থেকে।
+- Settings framework: `presentation/settings/screen/{SettingsScreen,SettingsTree,SettingsState}.kt`; `model/SettingsModels.kt`; `page/{SettingsPageContext,CategoryNameUi}.kt`; `permission/SettingsPermissions.kt`; `component/{SettingsComponents,SettingsDialogs,SettingsStyle}.kt`; category pages `page/category/{AboutSettingsPage,AiProvidersSettingsPage,AssistantSettingsPage,DataManagementSettingsPage,EmailSettingsPage,PermissionsSettingsPage,PreferencesSettingsPage,ProfileSettingsPage,SpeechVoiceSettingsPage,WhatsAppSettingsPage}.kt`। নতুন setting-এ model/schema, storage, cloud sync (যদি synced), category page ও permission flows একত্রে দেখো।
+- Other feature screens: `presentation/extensions/{ExtensionsScreen,DiscoverExtensionsScreen}.kt`, `presentation/plugins/{PluginsScreen,DescriptionScreen}.kt`, `presentation/schedule/ScheduleScreen.kt`, `presentation/memories/MemoriesScreen.kt`। Plugin installation/availability app tool plugin gate-এ প্রতিফলিত কি না যাচাই করো।
+- Navigation/design: `core/navigation/{Routes,NairaNavScaffold}.kt`; `core/theme/{Color,Dim,Theme,Type}.kt`; `domain/{NavDestination,HeroCopy,Inspiration}.kt`। Theme token বদলালে Compose component hard-coded color এড়াও।
+- Shared device/time/media helpers: `core/util/{DateUtils,GreetingProvider,NewPipeExtractorInstance,NewPipeDownloaderImpl,YouTubeLinkFormat}.kt`; date/time zone parsing-এর জন্য DateUtils, app greeting schedule-এর জন্য GreetingProvider, NewPipe init/downloader extractor ও YouTube URL helper-এর জন্য matching file।
+- `core/config/Enviroment.kt`: BuildConfig/environment/provider configuration bridge; spellingসহ filename এভাবেই আছে।
+- `domain/settings/`-এর storage ও enum/model উপরের settings section-এ বর্ণিত; `domain/` root-এ `FunctionCall.kt`, `HeroCopy.kt`, `Inspiration.kt`, `LoginStateStorage.kt`, `NavDestination.kt`।
+- Compose model/inner helper-ও feature file-এ nested থাকতে পারে; বিশেষ করে `AssistantViewModel`, `ToolCallDispatcher`, `AssistantApiService`, tool definitions/executors ও settings model-এ nested type পরিবর্তনে caller/test খুঁজো।
+
+## ৮. Permissions, manifest, build, assets ও tests
+
+- `app/build.gradle.kts`: application id `com.naira.assistant`, minSdk 26, targetSdk 37, compileSdk 37.1, version metadata, ABI split (armeabi-v7a/arm64-v8a/x86/x86_64), Compose/serialization, Firebase, Ktor, Media3, `:ai/:common/:speech/:terminal/:onnx` dependencies। Wake-word tests onnx assets path input হিসেবে নিবন্ধিত।
+- `app/src/main/AndroidManifest.xml`: internet/network, RECORD_AUDIO/audio settings/foreground service, media, calendar, alarm/notification, wake lock, settings, boot, Bluetooth/Wi-Fi/app discovery permissions ও speech/TTS/package queries; launcher/ASSIST `MainActivity`, microphone+media `WakeWordForegroundService`, exported AccessibilityService declaration। Permission/API-level behavior বদলালে manifest, `SettingsPermissions`, runtime caller, service declaration ও tests সব দেখো।
+- Resources: `res/values/{strings.xml,colors.xml,themes.xml}`, `values-night/themes.xml`, `xml/{backup_rules.xml,data_extraction_rules.xml,accessibility_service_config.xml}`, launcher/stat drawable ও mipmap density variants, Google sign-in icon, login/app artwork, Inter variable font/raw OFL license, `keepRules/rules.keep`; user-facing string/resource/theme, backup/privacy, accessibility config ও release shrinking নিজ নিজ ফাইলে।
+- `google-services.json` app module-এ আছে—Firebase configuration secret/identifier log বা প্রকাশ কোরো না।
+- Unit tests `app/src/test/java`: AI/agent (`AssistantApiServiceTest`, `AgentOrchestratorTest`, `AgentContinuationPolicyTest`, `AssistantSamplingTest`, `ConversationHistoryTest`, `IntentResolverTest`, `SkillToolsTest`, `ToolBatchExecutionTest`); tool schema/dispatch/search (`ToolRegistrySchemaTest`, `ToolExecutorTest`, `ToolSearchEngineTest`, `AppToolDefinitionTest`, `ToolArgumentParsingTest`); executor tests currently cover app, calendar, communication, media, notification, random, reminder, todo, Wikipedia, cricket and terminal arithmetic; alarm/screen/device executor end-to-end tests নেই। Domain/settings (`ApiKeyStorageTest`, `AssistantVoiceTest`, `LanguageManagerTest`, `EmailContactTest`, `LegacySettingsCleanupTest`, `PermissionRequestOutcomeTest`); sound/live (`VoiceSessionFactoryTest`, `SpokenSpeechTrackerTest`, `SpeechRecognizerErrorTest`, `WakeWordKeywordsTest`, `AsrProviderSettingsTest`, `GeminiLiveProtocolTest`, `GeminiLiveServerMessageTest`, `GeminiSchemaSanitizerTest`, `AppMediaPlayerStateTest`); persistence/sync (`FirebaseRecordMappingTest`, `ChatLabelTest`); service (`WikipediaApiServiceTest`, `ScreenAccessEnablementTest`); `SkillCatalogTest`, `SkillStoreRulesTest`, `InstructionsTest`, `YouTubeLinkFormatTest`, `AssistantTurnDecodingTest`, `AssistantToolMappingTest`, `AssistantMoodTest`, `AssistantModelSelectionTest`, `AssistantErrorMappingTest`, `ExampleUnitTest`-ও আছে। Behavior বদলালে closest test বেছে নাও এবং এই coverage boundary মনে রাখো।
+- `app/src/androidTest/.../ExampleInstrumentedTest.kt` instrumentation scaffold। `app/.gitignore` build output ignore করে; generated `app/build` edit কোরো না।
+
+## ৯. App feature-এ পরিবর্তনের ধাপ
+
+1. Request-কে feature অনুযায়ী classify করো: UI, prompt/model, tool, storage/sync, voice/media, Android system integration। Routing table থেকে entry class নাও; সব 211 file পুনরায় পড়ার দরকার নেই।
+2. Tool capability হলে exact tool name → `*ToolDefinition` schema → `ToolRegistry` registration/search → `ToolCallDispatcher` policy → `*ToolExecutor` → repository/service chain যাচাই করো। New tool-এর names, schema, execution, permissions/plugin gate এবং tests একই contract-এ রাখো।
+3. User setting হলে domain enum/model/storage → settings UI → `CloudSettingsPatch`/sync (শুধু cloud-synced field হলে) → assistant/prompt/runtime consumer অনুসরণ করো। Local secret key কখনো cloud non-secret patch বা prompt/log-এ ঢোকাবে না।
+4. Persistence change-এ repository interface, SQLite/Firebase implementation, DTO mapping, user-ID listener scoping, migrations/legacy cleanup ও backup rules পরীক্ষা করো। Callerকে implementation details থেকে আলাদা রাখো।
+5. Voice/audio-তে `SpeechToText`/`:speech` ASR, Gemini Live protocol/session, `VoiceConversation` state flow, TTS engine, player/foreground service এবং runtime permission/lifecycle আলাদা স্তর। Audio focus, interruption, cancellation, app background এবং resource release-ও ধরো।
+6. Android capability (screen, calendar, alarm, media, Bluetooth/Wi-Fi, installed apps, notifications) বদলালে schema argument validation, runtime permission/API-level limitation, manifest declaration, actual result verification ও user-facing success wording মিলাও। Tool invocation intent-কে OS action succeeded বলে ধরে নিও না।
+7. Existing error contracts structured JSON/result-এ বজায় রাখো; `CancellationException` rethrow, IO dispatch, timeout ও partial batch failure handling না বুঝে catch/wrap কোরো না। Secrets/private screen/photo/calendar/message data-এর log ও backup exposure এড়াও।
+8. সংশ্লিষ্ট tests/build verify করো; asset, manifest, Gradle বা native dependency বদলালে তার build path-ও যাচাই করো।
