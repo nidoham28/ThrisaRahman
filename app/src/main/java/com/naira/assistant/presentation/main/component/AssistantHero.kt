@@ -2,7 +2,6 @@ package com.naira.assistant.presentation.main.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +29,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -44,6 +46,9 @@ import com.naira.assistant.core.theme.TextSoft
 import com.naira.assistant.core.util.GreetingProvider
 import com.naira.assistant.orb.AiOrb
 import com.naira.assistant.orb.OrbState
+import com.naira.assistant.R
+import com.naira.assistant.domain.settings.InterfaceSettingsStorage
+import coil3.compose.AsyncImage
 
 // ───────────────────────── Hero ─────────────────────────
 @Composable
@@ -52,6 +57,8 @@ fun HeroCard(
     modifier: Modifier = Modifier,
     level: Float? = null,
     displayName: String = "User",
+    avatarType: String = InterfaceSettingsStorage.AVATAR_TYPE_ORB,
+    avatarImageUri: String? = null,
 ) {
     // Greeting refreshes on resume + at midnight while the card is visible.
     // Falls back to recomputing on cheap recompositions too — the provider
@@ -76,61 +83,56 @@ fun HeroCard(
     val name = displayName.trim().takeUnless {
         it.isBlank() || it.equals("User", ignoreCase = true)
     }
+    val hasFaceImage = avatarType == InterfaceSettingsStorage.AVATAR_TYPE_FEMALE_1 && avatarImageUri != null
 
     Column(
         modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .clip(HeroShape)
             .background(HeroBrush)
-            .border(1.dp, HeroStroke, HeroShape)
-            .padding(horizontal = 20.dp, vertical = 20.dp),
+            .border(1.dp, HeroStroke, HeroShape),
     ) {
-        // Header. No SpaceBetween + weight(1f) + Spacer dance — just a Column
-        // that owns the left edge. A future trailing action can slot in via
-        // an optional `trailing` parameter without restructuring.
-        Column(Modifier.fillMaxWidth()) {
-            Text(
-                text = greeting,
-                color = TextHigh,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            if (name != null) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = name,
-                    color = TextSoft,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
-
         // Orb takes remaining height and scales to fit.
         Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-            contentAlignment = Alignment.Center,
+            Modifier.weight(1f).fillMaxWidth().then(
+                if (hasFaceImage) Modifier else Modifier.padding(vertical = 8.dp)
+            ),
+            contentAlignment = if (hasFaceImage) Alignment.BottomCenter else Alignment.Center,
         ) {
             AssistantAvatar(
                 voice = voice,
                 modifier = Modifier.fillMaxSize(),
                 level = level,
+                avatarType = avatarType,
+                avatarImageUri = avatarImageUri,
             )
+            if (hasFaceImage && voice !is VoiceState.Idle) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.42f), RoundedCornerShape(16.dp))
+                        .padding(12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    StatusLabel(voice)
+                }
+            }
         }
 
         // Status area. heightIn (not height) so multi-line errors and large
         // font scales grow the box instead of clipping. Reserved *minimum*
         // keeps the orb's size stable when status is Idle.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            StatusLabel(voice)
+        if (!hasFaceImage) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                StatusLabel(voice)
+            }
         }
     }
 }
@@ -221,6 +223,8 @@ fun AssistantAvatar(
     voice: VoiceState,
     modifier: Modifier = Modifier,
     level: Float? = null,
+    avatarType: String = InterfaceSettingsStorage.AVATAR_TYPE_ORB,
+    avatarImageUri: String? = null,
 ) {
     // AiOrb already sets a state-aware contentDescription
     // ("Assistant listening", "Assistant thinking", etc.). Do NOT wrap it
@@ -229,12 +233,34 @@ fun AssistantAvatar(
     // name ("Bondhu") hardcoded.
     Box(
         modifier = modifier,
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        AiOrb(
-            state = voice.toOrbState(),
-            modifier = Modifier.fillMaxSize(),
-            level = level,
-        )
+        if (avatarType == InterfaceSettingsStorage.AVATAR_TYPE_FEMALE_1) {
+            if (avatarImageUri != null) {
+                AsyncImage(
+                    model = avatarImageUri,
+                    contentDescription = stringResource(R.string.customize_avatar_face_content_description),
+                    contentScale = ContentScale.Fit,
+                    // Anchor the image to the bottom edge of the hero card so it
+                    // grows from bottom to top instead of floating in the center.
+                    alignment = Alignment.BottomCenter,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.customize_avatar_choose_face_hint),
+                    color = TextSoft,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+        } else {
+            AiOrb(
+                state = voice.toOrbState(),
+                modifier = Modifier.fillMaxSize(),
+                level = level,
+            )
+        }
     }
 }

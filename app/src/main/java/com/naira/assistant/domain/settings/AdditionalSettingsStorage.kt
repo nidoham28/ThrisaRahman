@@ -20,13 +20,22 @@ class BackgroundWakeWordSettingsStorage(context: Context) {
     }
 }
 
-/** Visual behavior preferences used by the app's settings screen. */
+/** Visual preferences, including the selected assistant face and persisted image URI. */
 class InterfaceSettingsStorage(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun showAssistantAvatar(): Boolean = prefs.getBoolean(KEY_AVATAR, true)
     fun setShowAssistantAvatar(value: Boolean) = prefs.edit { putBoolean(KEY_AVATAR, value) }
+    fun assistantAvatarType(): String = prefs.getString(KEY_ASSISTANT_AVATAR_TYPE, AVATAR_TYPE_ORB)
+        .orEmpty().takeIf { it in SUPPORTED_AVATAR_TYPES } ?: AVATAR_TYPE_ORB
+    fun setAssistantAvatarType(value: String) {
+        if (value in SUPPORTED_AVATAR_TYPES) prefs.edit { putString(KEY_ASSISTANT_AVATAR_TYPE, value) }
+    }
+    fun assistantAvatarImageUri(): String? = prefs.getString(KEY_ASSISTANT_AVATAR_IMAGE_URI, null)
+    fun setAssistantAvatarImageUri(value: String?) {
+        prefs.edit { if (value == null) remove(KEY_ASSISTANT_AVATAR_IMAGE_URI) else putString(KEY_ASSISTANT_AVATAR_IMAGE_URI, value) }
+    }
     fun codeWordWrap(): Boolean = prefs.getBoolean(KEY_WORD_WRAP, true)
     fun setCodeWordWrap(value: Boolean) = prefs.edit { putBoolean(KEY_WORD_WRAP, value) }
     fun collapseCodeBlocks(): Boolean = prefs.getBoolean(KEY_COLLAPSE_CODE, false)
@@ -34,12 +43,17 @@ class InterfaceSettingsStorage(context: Context) {
     fun showCodeLineNumbers(): Boolean = prefs.getBoolean(KEY_LINE_NUMBERS, true)
     fun setShowCodeLineNumbers(value: Boolean) = prefs.edit { putBoolean(KEY_LINE_NUMBERS, value) }
 
-    private companion object {
-        const val PREFS_NAME = "interface_settings"
-        const val KEY_AVATAR = "show_assistant_avatar"
-        const val KEY_WORD_WRAP = "code_word_wrap"
-        const val KEY_COLLAPSE_CODE = "collapse_code_blocks"
-        const val KEY_LINE_NUMBERS = "show_code_line_numbers"
+    companion object {
+        private const val PREFS_NAME = "interface_settings"
+        private const val KEY_AVATAR = "show_assistant_avatar"
+        private const val KEY_ASSISTANT_AVATAR_TYPE = "assistant_avatar_type"
+        private const val KEY_ASSISTANT_AVATAR_IMAGE_URI = "assistant_avatar_image_uri"
+        const val AVATAR_TYPE_ORB = "orb"
+        const val AVATAR_TYPE_FEMALE_1 = "female_1"
+        private val SUPPORTED_AVATAR_TYPES = setOf(AVATAR_TYPE_ORB, AVATAR_TYPE_FEMALE_1)
+        private const val KEY_WORD_WRAP = "code_word_wrap"
+        private const val KEY_COLLAPSE_CODE = "collapse_code_blocks"
+        private const val KEY_LINE_NUMBERS = "show_code_line_numbers"
     }
 }
 

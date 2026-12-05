@@ -45,6 +45,7 @@ import com.naira.assistant.core.util.GreetingProvider
 import com.naira.assistant.domain.settings.AccountSettingsStorage
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.AssistantSettingsStorage
+import com.naira.assistant.domain.settings.InterfaceSettingsStorage
 import com.naira.assistant.domain.settings.sttLanguageTag
 import com.naira.assistant.presentation.main.component.AppDrawer
 import com.naira.assistant.presentation.main.component.AssistantNavigation
@@ -55,6 +56,7 @@ import com.naira.assistant.presentation.main.component.MusicPlayerDialog
 import com.naira.assistant.presentation.main.component.ReminderInboxDialog
 import com.naira.assistant.presentation.main.component.VideoPlayerDialog
 import com.naira.assistant.presentation.main.pages.ChatPage
+import com.naira.assistant.presentation.main.pages.CustomizePage
 import com.naira.assistant.presentation.main.pages.HomePage
 import com.naira.assistant.presentation.main.pages.ProfilePage
 import com.naira.assistant.presentation.main.pages.RecentPage
@@ -93,12 +95,14 @@ fun MainScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(Tab.HOME) }
     var showReminderInbox by rememberSaveable { mutableStateOf(false) }
     var showMusicPlayer by rememberSaveable { mutableStateOf(false) }
+    var showCustomize by rememberSaveable { mutableStateOf(false) }
     var viewedImage by remember { mutableStateOf<String?>(null) }
 
     // --- Stable singletons --------------------------------------------------
     val accountStorage = remember(appContext) { AccountSettingsStorage(appContext) }
     val apiKeyStorage = remember(appContext) { ApiKeyStorage(appContext) }
     val assistantSettingsStorage = remember(appContext) { AssistantSettingsStorage(appContext) }
+    val interfaceSettingsStorage = remember(appContext) { InterfaceSettingsStorage(appContext) }
     val authService = remember { FirebaseAuthService() }
     val reminderRepository = remember { FirebaseReminderRepository.getInstance() }
     val cloudSettingsRepository = remember(appContext, authService) {
@@ -120,6 +124,8 @@ fun MainScreen(
     var voiceLanguage by remember(appContext) {
         mutableStateOf(loadVoiceLanguage(assistantSettingsStorage))
     }
+    var assistantAvatarType by remember(appContext) { mutableStateOf(interfaceSettingsStorage.assistantAvatarType()) }
+    var assistantAvatarImageUri by remember(appContext) { mutableStateOf(interfaceSettingsStorage.assistantAvatarImageUri()) }
     var greetingText by remember { mutableStateOf(GreetingProvider().currentMessage()) }
     var weather by remember { mutableStateOf<WeatherSummary?>(null) }
     var weatherStatus by remember { mutableStateOf<String?>(null) }
@@ -205,9 +211,11 @@ fun MainScreen(
     // --- Back handling ------------------------------------------------------
     // Drawer takes precedence over tab pop. Both are more important than
     // letting the activity finish.
-    BackHandler(enabled = drawerState.isOpen || selectedTab != Tab.HOME) {
+    BackHandler(enabled = drawerState.isOpen || showCustomize || selectedTab != Tab.HOME) {
         if (drawerState.isOpen) {
             scope.launch { drawerState.close() }
+        } else if (showCustomize) {
+            showCustomize = false
         } else {
             selectedTab = Tab.HOME
         }
@@ -227,6 +235,7 @@ fun MainScreen(
                 onAction = { action ->
                     scope.launch { drawerState.close() }
                     when (action) {
+                        DrawerAction.CUSTOMIZE -> showCustomize = true
                         DrawerAction.SETTINGS -> onOpenSettings()
                         DrawerAction.SCHEDULE -> onOpenSchedule()
                         DrawerAction.PLUGINS -> onOpenPlugins()
@@ -241,7 +250,7 @@ fun MainScreen(
         Scaffold(
             containerColor = Night,
             bottomBar = {
-                if (!isImeVisible) {
+                if (!isImeVisible && !showCustomize) {
                     AssistantNavigation(
                         selectedTab,
                         voice.state,
@@ -266,7 +275,21 @@ fun MainScreen(
                         onNotificationsClick = { showReminderInbox = true },
                         notificationCount = upcomingReminders.size,
                     )
-                    when (selectedTab) {
+                    if (showCustomize) {
+                        CustomizePage(
+                            avatarType = assistantAvatarType,
+                            avatarImageUri = assistantAvatarImageUri,
+                            onSelectType = { type ->
+                                assistantAvatarType = type
+                                interfaceSettingsStorage.setAssistantAvatarType(type)
+                            },
+                            onImageSelected = { uri ->
+                                assistantAvatarImageUri = uri
+                                interfaceSettingsStorage.setAssistantAvatarImageUri(uri)
+                            },
+                            onBack = { showCustomize = false },
+                        )
+                    } else when (selectedTab) {
                         Tab.CHAT -> ChatPage(
                             messages = messages,
                             busyStatus = chatBusyStatus,
@@ -290,6 +313,8 @@ fun MainScreen(
                             weatherStatus = weatherStatus,
                             mood = currentSessionMood,
                             onMusicClick = { showMusicPlayer = true },
+                            avatarType = assistantAvatarType,
+                            avatarImageUri = assistantAvatarImageUri,
                         )
                     }
                 }

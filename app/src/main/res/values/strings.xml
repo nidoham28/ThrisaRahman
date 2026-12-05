@@ -2,4 +2,19 @@
     <string name="app_name">Naira Assistant</string>
     <string name="accessibility_service_label">Naira AI Screen Access</string>
     <string name="accessibility_service_description">When enabled by you, Naira can read visible screen text, capture screenshots, and perform requested taps, clicks, and scrolling to assist with tasks. Screen content may include private information.</string>
+    <string name="customize_title">Customize</string>
+    <string name="customize_back">Back</string>
+    <string name="customize_avatar_heading">Assistant avatar</string>
+    <string name="customize_avatar_description">Choose how Naira appears on the home screen.</string>
+    <string name="customize_avatar_orb">Orb</string>
+    <string name="customize_avatar_orb_description">Use the animated assistant orb.</string>
+    <string name="customize_avatar_female_1">Female 1</string>
+    <string name="customize_avatar_female_1_description">Show a photo as the assistant face.</string>
+    <string name="customize_avatar_choose_face">Choose an image to use as the face.</string>
+    <string name="customize_avatar_image_selected">Face image selected.</string>
+    <string name="customize_avatar_choose_image">Choose image</string>
+    <string name="customize_avatar_change_image">Change image</string>
+    <string name="customize_avatar_selected">Selected</string>
+    <string name="customize_avatar_face_content_description">Assistant face</string>
+    <string name="customize_avatar_choose_face_hint">Choose a face image in Customize</string>
 </resources>

@@ -82,6 +82,8 @@ fun HomePage(
     onMusicClick: () -> Unit = {},
     /** Live mic/TTS amplitude 0f..1f, forwarded to the orb. Null = simulated. */
     level: Float? = null,
+    avatarType: String = "orb",
+    avatarImageUri: String? = null,
 ) {
     // Hoisted out of the LazyColumn so the horizontal scroll position survives
     // the item being disposed when scrolled out of view.
@@ -123,6 +125,8 @@ fun HomePage(
                     .fillParentMaxHeight(HeroHeightFraction),
                 level = level,
                 displayName = displayName,
+                avatarType = avatarType,
+                avatarImageUri = avatarImageUri,
             )
         }
 
