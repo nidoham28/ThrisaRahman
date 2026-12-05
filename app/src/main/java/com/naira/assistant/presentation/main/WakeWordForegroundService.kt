@@ -34,6 +34,7 @@ import com.naira.assistant.core.sound.VoiceState
 import com.naira.assistant.core.sound.WakeWordDetector
 import com.naira.assistant.core.sound.isActive
 import com.naira.assistant.domain.settings.AssistantSettingsStorage
+import com.naira.assistant.domain.settings.BackgroundWakeWordSettingsStorage
 import com.naira.assistant.domain.settings.sttLanguageTag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -478,6 +479,9 @@ class WakeWordForegroundService : Service() {
             .getBoolean(PREFERENCE_MONITORING_REQUESTED, false)
 
     private fun setMonitoringRequested(requested: Boolean) {
+        // Keep the settings switch and the sticky-service restart state in sync. The
+        // notification Stop action and runtime failures can also disable monitoring.
+        BackgroundWakeWordSettingsStorage(this).setServiceEnabled(requested)
         getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
             .edit()
             .putBoolean(PREFERENCE_MONITORING_REQUESTED, requested)
@@ -728,7 +732,7 @@ private fun AssistantViewModel.asVoiceChatController(): VoiceChatController =
     object : VoiceChatController {
         override val replies: Flow<AssistantReply?> = messages.map { list ->
             list.lastOrNull { !it.isUser && it.isAssistantReply }
-                ?.let { AssistantReply(it.text, it.isError) }
+                ?.let { AssistantReply(it.text, it.isError, it.id) }
         }
         override val busyStatus = this@asVoiceChatController.busyStatus
         override fun send(text: String) = this@asVoiceChatController.sendMessageStream(text)

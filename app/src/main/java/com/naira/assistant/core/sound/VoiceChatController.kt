@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.StateFlow
 data class AssistantReply(
     val text: String,
     val isError: Boolean = false,
+    /** Stable identity of the assistant turn, unchanged while its text streams. */
+    val id: Long,
 )
 
 /**

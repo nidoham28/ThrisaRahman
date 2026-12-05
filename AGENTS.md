@@ -13,6 +13,14 @@
 6. কিছু যোগ করার আগে একই বা কাছাকাছি কাজের existing class, function, API ও caller খুঁজে দেখো। বিদ্যমান function/task যথেষ্ট হলে সেটিই ব্যবহার করো; নতুন code কেবল capability সত্যিই অনুপস্থিত বা বর্তমান implementation প্রয়োজন মেটাতে না পারলে যোগ করো। বিদ্যমান code বদলানোও দরকার না হলে বদলাবে না।
 7. শুধু user-এর লক্ষ্য, নিরাপত্তা, data loss, public contract বা বড় architecture choice-এ বাস্তব দ্ব্যর্থতা থাকলে প্রশ্ন করো। প্রভাব ছোট এবং codebase থেকে সিদ্ধান্ত নেওয়া গেলে যুক্তিসঙ্গত সিদ্ধান্ত নিয়ে কাজ শেষ করো।
 
+## ১.১ Module guide-এর live update
+
+- কোনো code, API, data/schema, lifecycle, permission, build setup, test coverage বা workflow পরিবর্তনে সংশ্লিষ্ট module-এর `AGENTS.md`/guide-এ থাকা তথ্য প্রভাবিত হলে একই কাজের অংশ হিসেবে guide-টিও update করো। Source change শেষ করে পরে documentation update করার জন্য আলাদা follow-up রেখো না; code ও guide একই change-এ review-ready হতে হবে।
+- আগে সংশ্লিষ্ট guide-এর routing table ও section খুঁজে দেখো। বিদ্যমান structure-এ সঠিক স্থানে পরিবর্তিত class/file, data flow, invariant, caller/consumer, permission/build/test প্রভাব এবং যাচাইকৃত সীমাবদ্ধতা যোগ বা সংশোধন করো। অপ্রয়োজনীয়ভাবে পুরো catalog পুনর্লিখবে না, duplicate entry তৈরি করবে না।
+- Root `AGENTS.md`-এর repository-wide নির্দেশনা এবং পরিবর্তিত module-এর নিজস্ব `AGENTS.md`—দুটিই প্রযোজ্য হলে দুটিই সামঞ্জস্যপূর্ণ রাখো। Cross-module contract বদলালে producer এবং consumer—উভয় module guide-এ প্রভাবিত সম্পর্ক নথিভুক্ত করো। কোনো nested guide না থাকলে module-এর বর্তমান documentation convention দেখে দরকার হলে সেখানে guide তৈরি করো; সাধারণ implementation detail-কে architecture documentation বানিয়ে অকারণে বিস্তার কোরো না।
+- “Live update” বলতে source change-এর সঙ্গেই guide update বোঝায়: agent কাজ চলাকালীন প্রভাবিত guide-এ পরিবর্তন করবে এবং completion-এর আগে code ও guide মিলিয়ে দেখবে। `AGENTS.md` Markdown ফাইল নিজে থেকে runtime-এ sync হয় না; আলাদা automation দাবি বা যোগ কোরো না, যদি না user তা স্পষ্টভাবে চান।
+- Guide-এ কেবল বর্তমান source/test/build configuration দিয়ে নিশ্চিত তথ্য লেখো। কাজের শেষে diff-এ code ও সংশ্লিষ্ট guide দুটোই আছে কি না, file/class নাম ঠিক কি না এবং stale বা পরস্পরবিরোধী নির্দেশনা রইল কি না যাচাই করো। কেবল behavior-এ guide-এর কোনো তথ্য প্রভাবিত না হলে guide edit আবশ্যক নয়।
+
 ## ২. Android Studio ও Cline workflow
 
 - এই project Android Studio-তে খোলা ও build/run করা হবে; user Cline-ভিত্তিক custom AI agent দিয়ে code পরিবর্তন করবেন এবং Android Studio-তে manually sync/build/run করবেন। Task বা user স্পষ্টভাবে না বললে agent Gradle build, install, emulator/device run করবে না। পরিবর্তনের পরে Android Studio-তে কোন Gradle sync/build/run দরকার তা user-কে নির্দিষ্ট করে জানাও।

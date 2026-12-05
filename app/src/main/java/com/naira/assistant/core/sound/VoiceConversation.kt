@@ -246,10 +246,13 @@ class VoiceConversation(
                 }
             }
             if (interrupted) return
+            // The reply flow retains the previous assistant bubble while a new turn is
+            // starting. Capture its identity before send so that bubble is never replayed.
+            val previousReplyId = chat.replies.first()?.id
             _state.value = VoiceState.Thinking
             chat.send(question)
 
-            if (!speakReply()) return
+            if (!speakReply(previousReplyId)) return
             delay(200) // let audio focus / recognizer settle
         }
     }
@@ -317,21 +320,26 @@ class VoiceConversation(
     private data class Snapshot(
         val text: String,
         val isError: Boolean,
+        val replyId: Long?,
         val done: Boolean,
     )
 
     /** Speaks the streaming answer sentence by sentence. Returns false when the conversation should end. */
-    private suspend fun speakReply(): Boolean {
+    private suspend fun speakReply(previousReplyId: Long?): Boolean {
         val snapshots = combine(chat.replies, chat.busyStatus) { reply, busy ->
             Snapshot(
                 text = reply?.text.orEmpty(),
                 isError = reply?.isError == true,
+                replyId = reply?.id,
                 done = busy == null,
             )
         }
         val tracker = SpokenSpeechTracker()
         while (true) {
-            val s = snapshots.first { it.done || tracker.hasNew(it.text, it.done) }
+            val s = snapshots.first {
+                it.replyId != null && it.replyId != previousReplyId &&
+                    (it.done || tracker.hasNew(it.text, it.done))
+            }
             if (interrupted) return true
             if (s.isError) {
                 reportError(s.text.trim().ifBlank { "Something went wrong." })
