@@ -1,12 +1,6 @@
 package com.naira.assistant.tool
 
 import com.naira.assistant.core.tools.ToolSearchEngine
-import com.naira.assistant.core.tools.definition.MemoryTools.insertMemoryTool
-import com.naira.assistant.core.tools.definition.MemoryTools.listMemoriesTool
-import com.naira.assistant.core.tools.definition.MemoryTools.mergeMemoriesTool
-import com.naira.assistant.core.tools.definition.MemoryTools.removeMemoryTool
-import com.naira.assistant.core.tools.definition.MemoryTools.searchMemoriesTool
-import com.naira.assistant.core.tools.definition.MemoryTools.updateMemoryTool
 import com.naira.assistant.core.tools.definition.bluetoothControlTool
 import com.naira.assistant.core.tools.definition.captureScreenTool
 import com.naira.assistant.core.tools.definition.checkAppInstalledTool
@@ -77,6 +71,7 @@ import com.naira.assistant.core.tools.definition.updateReminderTool
 import com.naira.assistant.core.tools.definition.updateTodoTool
 import com.naira.assistant.core.tools.definition.wifiControlTool
 import com.naira.assistant.tool.builtin.createMemoryTool
+import com.naira.assistant.tool.builtin.memoryManagementToolSpec
 import com.naira.assistant.tool.domain.Tool
 import com.naira.assistant.tool.domain.ToolCall
 import com.naira.assistant.tool.domain.ToolSpec
@@ -91,8 +86,9 @@ import kotlinx.coroutines.CancellationException
  * Invocation is defensive: unknown tools, malformed arguments, and tool failures all come back as a
  * short error string so the model can recover instead of the whole turn aborting.
  *
- * `ToolRegistry()` is empty on purpose — use [ToolRegistry.default] to enable all built-in tools,
- * or [ToolRegistry.of] to pass a custom set.
+ * `ToolRegistry()` is empty on purpose — use [ToolRegistry.default] for the executable memory tool,
+ * or [ToolRegistry.of] to pass a custom set. The app-wide `ToolSpec` catalog is exposed by the
+ * companion object.
  */
 class ToolRegistry(tools: List<Tool> = emptyList()) {
 
@@ -146,7 +142,7 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
         /** Builds a registry from [tools], ignoring duplicates so registration order wins. */
         fun of(vararg tools: Tool): ToolRegistry = ToolRegistry(tools.toList())
 
-        /** Central registry containing all built-in assistant tools. */
+        /** Creates a registry containing the callback-backed memory management tool. */
         fun default(
             memoryStore: MemoryStore,
         ): ToolRegistry = of(
@@ -164,10 +160,8 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
         )
 
         val settingsPermissionRequiredNames = setOf(
-            "insert_memory",
-            "update_memory",
-            "remove_memory",
-            "merge_memories",
+            "memory_management",
+
             "update_note",
             "delete_note",
             "update_calendar_event",
@@ -206,12 +200,8 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
         )
 
         val definitions: List<ToolSpec> = listOf(
-            insertMemoryTool(),
-            updateMemoryTool(),
-            removeMemoryTool(),
-            mergeMemoriesTool(),
-            searchMemoriesTool(),
-            listMemoriesTool(),
+            memoryManagementToolSpec(),
+            
             createNoteTool(),
             updateNoteTool(),
             deleteNoteTool(),
@@ -335,8 +325,6 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             "get_cricket_scorecard",
             "get_current_time",
             "get_device_info",
-            "search_memories",
-            "list_memories",
             "search_youtube",
             "list_notes",
             "search_notes",

@@ -386,7 +386,7 @@ class AssistantViewModel(
      *
      * Returns an empty list when the user has turned memory storage off, and on any read
      * failure: a prompt without memories is a smaller problem than a prompt that never
-     * builds. The tool path (`list_memories`) still resolves everything beyond the
+     * builds. The tool path (`memory_management` action `list_memories`) still resolves everything beyond the
      * prompt's inline cap.
      */
     private suspend fun loadMemoriesForPrompt(): List<MemoryItem> {
@@ -1033,7 +1033,7 @@ class AssistantViewModel(
          *
          * The prompt is rebuilt for every turn (and every agent step), so this bounds the
          * cost paid per request on a device that has saved a large number of memories.
-         * `list_memories` still reaches everything past the cap.
+         * `memory_management` action `list_memories` still reaches everything past the cap.
          */
         const val INLINE_MEMORY_LIMIT = 100
     }

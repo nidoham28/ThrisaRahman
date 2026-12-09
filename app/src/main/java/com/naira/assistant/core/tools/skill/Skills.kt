@@ -335,23 +335,20 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "search_memories",
+                tool = "memory_management",
                 instruction = "Check whether the same fact is already stored before adding it.",
-                arguments = "`query` is required; add `category` or `tags` to narrow, `limit` to " +
-                    "widen the page.",
+                arguments = """Use `{"action":"search_memories","query":"..."}`. Add `category` or `tags` to narrow, and `limit` to control results.""",
                 optional = true,
             ),
             SkillStep(
-                tool = "insert_memory",
-                instruction = "Store the new detail.",
-                arguments = "`content` is required and must be a short factual statement in the " +
-                    "user's terms. Choose `category` from profile, preference, fact, work, " +
-                    "relationship, goal, health, or general; `importance` runs 1-5.",
+                tool = "memory_management",
+                instruction = "Store the new detail after checking for duplicates.",
+                arguments = """Use `{"action":"insert_memories","content":"..."}`. Choose a category from profile, preference, fact, work, relationship, goal, health, or general; importance runs 1-5.""",
             ),
             SkillStep(
-                tool = "update_memory",
+                tool = "memory_management",
                 instruction = "Replace the outdated memory instead of adding a contradiction.",
-                arguments = "`id` and `content` are required; take the id from `search_memories`.",
+                arguments = """Use `{"action":"update_memories","id":<id>,"content":"..."}`; take the id from `memory_management` action `search_memories`.""",
                 optional = true,
             ),
         ),

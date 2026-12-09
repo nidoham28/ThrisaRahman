@@ -39,6 +39,27 @@ class ToolRegistrySchemaTest {
     }
 
     @Test
+    fun `memory writes and mutations are grouped under the memory management tool`() {
+        val names = ToolRegistry.definitions.map { it.name }.toSet()
+        val memoryTool = ToolRegistry.find("memory_management")
+            ?: error("Memory management must be registered.")
+        val actionSchema = memoryTool.parameters.toKotlinxJsonObject()
+            .getValue("properties").jsonObject
+            .getValue("action").jsonObject
+
+        assertTrue("memory_management" in names)
+        assertTrue(
+            actionSchema.getValue("enum").jsonArray.map { it.jsonPrimitive.content }
+                .containsAll(listOf("read_memories", "insert_memories", "list_memories", "search_memories", "update_memories", "remove_memories", "merge_memories")),
+        )
+        assertFalse("insert_memory" in names)
+        assertFalse("update_memory" in names)
+        assertFalse("remove_memory" in names)
+        assertFalse("search_memories" in names)
+        assertFalse("list_memories" in names)
+    }
+
+    @Test
     fun `custom tools are only exposed when their plugin is installed`() {
         val systemOnlyNames = ToolRegistry.definitionsForInstalledCustomPlugins(emptySet())
             .map { it.name }

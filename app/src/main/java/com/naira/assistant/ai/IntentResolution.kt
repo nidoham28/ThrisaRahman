@@ -172,12 +172,9 @@ private class IntentRule(
                 "take a note", "make a note", "save a note", "new note", "write a note",
                 "নোট কর", "নোট লিখ",
             )),
-            IntentRule("insert_memory", "remember something for later", listOf(
+            IntentRule("memory_management", "remember something for later", listOf(
                 "remember that", "remember this", "don't forget", "do not forget",
                 "মনে রাখো", "মনে রাখবেন",
-            )),
-            IntentRule("search_memories", "look something up in memory", listOf(
-                "what do you remember", "do you remember", "মনে আছে",
             )),
             IntentRule("get_weather_report", "check the weather", listOf(
                 "weather", "forecast", "rain", "raining", "will it rain",

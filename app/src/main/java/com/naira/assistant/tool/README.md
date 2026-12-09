@@ -168,6 +168,8 @@ val result: String = registry.invoke(call)
 
 The app's built-in `ToolSpec` catalog is owned by the same `ToolRegistry` type and is available through its companion (`ToolRegistry.definitions`, `ToolRegistry.find(...)`). Feature declarations remain in `core.tools.definition`; executors and dispatch policy remain in `core.tools`.
 
+The app's `memory_management` tool is declared by `tool/builtin/MemoryManagement.kt` and exposes `read_memories`, `insert_memories`, `list_memories`, `search_memories`, `update_memories`, `remove_memories`, and `merge_memories` actions through the `MemoryStore` callback. Its Firebase adapter delegates to the existing `MemoryRepository`, preserving numeric memory IDs and atomic merges; callers should use `ToolRegistry.default(memoryStore)` when creating its executable instance.
+
 ### Defensive Execution Guarantees
 
 - **Deduplication:** Duplicate tool names are ignored on construction; registration order always wins.

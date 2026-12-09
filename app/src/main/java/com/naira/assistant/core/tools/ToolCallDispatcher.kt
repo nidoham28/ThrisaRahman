@@ -47,12 +47,6 @@ import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeGetMedia
 import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeMediaPlaybackControl
 import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeMediaVolumeControl
 import com.naira.assistant.core.tools.executor.MediaToolExecutor.executePhoneAlertControl
-import com.naira.assistant.core.tools.executor.MemoryToolExecutor.executeInsertMemory
-import com.naira.assistant.core.tools.executor.MemoryToolExecutor.executeListMemories
-import com.naira.assistant.core.tools.executor.MemoryToolExecutor.executeMergeMemories
-import com.naira.assistant.core.tools.executor.MemoryToolExecutor.executeRemoveMemory
-import com.naira.assistant.core.tools.executor.MemoryToolExecutor.executeSearchMemories
-import com.naira.assistant.core.tools.executor.MemoryToolExecutor.executeUpdateMemory
 import com.naira.assistant.core.tools.executor.NoteToolExecutor.executeCreateNote
 import com.naira.assistant.core.tools.executor.NoteToolExecutor.executeDeleteNote
 import com.naira.assistant.core.tools.executor.NoteToolExecutor.executeListNotes
@@ -84,6 +78,8 @@ import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.EmailContactStorage
 import com.naira.assistant.tool.domain.ToolSpec
+import com.naira.assistant.tool.domain.ToolCall
+import com.naira.assistant.tool.database.FirebaseMemoryStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -193,6 +189,7 @@ class ToolCallDispatcher(
             "get_youtube_video_info",
             "play_youtube_audio",
             "play_youtube_video",
+            "memory_management",
         )
     }
 
@@ -270,6 +267,9 @@ object CommandExecution {
 
         val memoryRepo: MemoryRepository by lazy {
             FirebaseMemoryRepository.getInstance()
+        }
+        val memoryToolRegistry by lazy {
+            ToolRegistry.default(FirebaseMemoryStore(memoryRepo))
         }
 
         val reminderRepo: ReminderRepository by lazy {
@@ -458,23 +458,26 @@ object CommandExecution {
 
                     // ── Long-term Memory ───────────────────────────
 
-                    "insert_memory" ->
-                        executeInsertMemory(call, memoryRepo)
-
-                    "update_memory" ->
-                        executeUpdateMemory(call, memoryRepo)
-
-                    "remove_memory" ->
-                        executeRemoveMemory(call, memoryRepo)
-
-                    "merge_memories" ->
-                        executeMergeMemories(call, memoryRepo)
-
-                    "search_memories" ->
-                        executeSearchMemories(call, memoryRepo)
-
-                    "list_memories" ->
-                        executeListMemories(call, memoryRepo)
+                    "memory_management" ->
+                        memoryToolRegistry.invoke(
+                            ToolCall(
+                                id = "memory_management",
+                                name = call.name,
+                                arguments = call.args.toString(),
+                            )
+                        ).let { result ->
+                            if (result.startsWith("Error:")) {
+                                buildJsonObject {
+                                    put("success", false)
+                                    put("error", result.removePrefix("Error:").trim())
+                                }
+                            } else {
+                                buildJsonObject {
+                                    put("success", true)
+                                    put("result", result)
+                                }
+                            }
+                        }
 
                     // ── Reminders ──────────────────────────────────
 

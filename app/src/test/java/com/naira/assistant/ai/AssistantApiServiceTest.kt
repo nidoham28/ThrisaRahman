@@ -94,7 +94,7 @@ class AssistantApiServiceTest {
 
         assertTrue(prompt.contains("<tools_catalog>"))
         assertTrue(prompt.contains("call the registered tools below directly"))
-        assertTrue(prompt.contains("- insert_memory"))
+        assertTrue(prompt.contains("- memory_management"))
         assertTrue(prompt.contains("- delete_note"))
         assertTrue(prompt.indexOf("- alpha_tool") < prompt.indexOf("- zeta_tool"))
         assertTrue(prompt.contains("</tools_catalog>"))
@@ -400,7 +400,7 @@ class AssistantApiServiceTest {
             "capture_screen",
             "read_screen_text",
             "perform_screen_action",
-            "insert_memory",
+            "memory_management",
             "delete_note",
             "delete_todo",
         )
@@ -432,8 +432,6 @@ class AssistantApiServiceTest {
                 "get_cricket_scorecard",
                 "get_current_time",
                 "get_device_info",
-                "search_memories",
-                "list_memories",
                 "search_youtube",
                 "list_notes",
                 "search_notes",

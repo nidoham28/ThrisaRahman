@@ -127,8 +127,7 @@ private val ConfigurablePlugins = listOf(
 )
 private val Categories = listOf(
     PluginCategory("memory", "Memory", Icons.Outlined.Memory, setOf(
-        "insert_memory", "update_memory", "remove_memory",
-        "merge_memories", "search_memories", "list_memories",
+        "memory_management",
     )),
     PluginCategory("notes", "Notes", Icons.AutoMirrored.Outlined.Notes, setOf(
         "create_note", "update_note", "delete_note", "list_notes", "search_notes",

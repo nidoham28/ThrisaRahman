@@ -27,7 +27,7 @@ class Instructions(
      * Saved memories inlined into the prompt.
      *
      * Pass the user's stored memories so the model starts every turn already knowing them,
-     * instead of spending a tool round-trip on `list_memories`. Pass an empty list when the
+     * instead of spending a tool round-trip on `memory_management` action `list_memories`. Pass an empty list when the
      * user has turned memory storage off — the block then renders its own empty marker, so
      * the model is told the truth rather than silently missing context.
      */

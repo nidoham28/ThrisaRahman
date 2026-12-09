@@ -182,8 +182,19 @@ object ToolSchema {
     /** `{"type":"number"}`: any finite decimal. */
     fun number(description: String? = null): JsonObject = scalar("number", description)
 
-    /** `{"type":"integer"}`: whole numbers only. */
-    fun integer(description: String? = null): JsonObject = scalar("integer", description)
+    /** `{"type":"integer"}`: whole numbers only, with optional bounds and default. */
+    fun integer(
+        description: String? = null,
+        minimum: Int? = null,
+        maximum: Int? = null,
+        default: Int? = null,
+    ): JsonObject {
+        val fields = scalarFields("integer", description)
+        minimum?.let { fields["minimum"] = com.naira.assistant.util.JsonNumber(it.toDouble()) }
+        maximum?.let { fields["maximum"] = com.naira.assistant.util.JsonNumber(it.toDouble()) }
+        default?.let { fields["default"] = com.naira.assistant.util.JsonNumber(it.toDouble()) }
+        return JsonObject(fields)
+    }
 
     /** `{"type":"boolean"}`. */
     fun boolean(description: String? = null): JsonObject = scalar("boolean", description)
@@ -198,10 +209,14 @@ object ToolSchema {
     }
 
     private fun scalar(type: String, description: String?): JsonObject {
+        return JsonObject(scalarFields(type, description))
+    }
+
+    private fun scalarFields(type: String, description: String?): LinkedHashMap<String, JsonValue> {
         val fields = LinkedHashMap<String, JsonValue>()
         fields["type"] = JsonString(type)
         if (description != null) fields["description"] = JsonString(description)
-        return JsonObject(fields)
+        return fields
     }
 }
 

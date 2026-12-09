@@ -68,7 +68,7 @@ fun createNoteTool() = toolSpec(
     description = universalToolDescription(
         purpose = "Saves a note with a title, supplied content, and optional tags/formatting.",
         trigger = "The user asks to save information as a note.",
-        notFor = "Use `insert_memory` for useful persistent personal facts, `create_todo` for tasks, and `create_reminder` for timed alerts.",
+        notFor = "Use `memory_management` with action `insert_memories` for useful persistent personal facts, `create_todo` for tasks, and `create_reminder` for timed alerts.",
         prerequisite = "A meaningful `title` is required; do not invent content when none was supplied.",
     ),
     parameters = noteParameters(
@@ -122,7 +122,7 @@ fun updateNoteTool() = toolSpec(
     description = universalToolDescription(
         purpose = "Updates only supplied fields of an existing note and preserves omitted fields.",
         trigger = "The user asks to edit a specific saved note.",
-        notFor = "Use `create_note` to add a note, `delete_note` to remove one, and `update_memory` to change a saved memory.",
+        notFor = "Use `create_note` to add a note, `delete_note` to remove one, and `memory_management` with action `update_memories` to change a saved memory.",
         prerequisite = "An exact note `id` is required; find an unknown ID with `list_notes` or `search_notes`.",
     ),
     parameters = noteParameters(
@@ -179,7 +179,7 @@ fun deleteNoteTool() = toolSpec(
     description = universalToolDescription(
         purpose = "Permanently deletes one note.",
         trigger = "The user explicitly asks to delete a note.",
-        notFor = "Use `update_note` to edit a note and `remove_memory` to delete a memory.",
+        notFor = "Use `update_note` to edit a note and `memory_management` with action `remove_memories` to delete a memory.",
         prerequisite = "An exact `id` is required; identify an unknown note with `list_notes`/`search_notes`.",
     ),
     parameters = noteParameters(
@@ -203,7 +203,7 @@ fun listNotesTool() = toolSpec(
     description = universalToolDescription(
         purpose = "Lists saved notes with optional pin-status and result-limit filters.",
         trigger = "The user asks for a note overview/list or pinned notes.",
-        notFor = "Use `search_notes` for keyword lookup and `list_memories` for saved personal memories.",
+        notFor = "Use `search_notes` for keyword lookup and `memory_management` with action `list_memories` for saved personal memories.",
         prerequisite = "Pin-status and limit filters are optional; all pin states are included by default.",
     ),
     parameters = noteParameters(
@@ -237,7 +237,7 @@ fun searchNotesTool() = toolSpec(
     description = universalToolDescription(
         purpose = "Searches saved note titles, content, and tags for matching terms.",
         trigger = "The user asks to find a note by topic or keyword.",
-        notFor = "Use `list_notes` to browse without keywords and `search_memories` to search memories.",
+        notFor = "Use `list_notes` to browse without keywords and `memory_management` with action `search_memories` to search memories.",
         prerequisite = "A meaningful `query` is required; clarify the target if multiple notes match.",
     ),
     parameters = noteParameters(

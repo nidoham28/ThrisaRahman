@@ -852,6 +852,7 @@ Feature work-এ entry point → `ToolSpec` schema → dispatcher/executor → s
 
 - `tool/domain/Tool.kt`: canonical `ToolSpec` declaration (`name`, `description`, `parameters`) plus the reusable `Tool` interface and JSON Schema builders. Keep the provider declaration shape unchanged.
 - `tool/domain/ToolSpecCompat.kt`: converts existing Kotlinx JSON parameter schemas to/from the app's custom JSON representation and creates `ToolSpec` declarations from feature factories.
+- `tool/builtin/MemoryManagement.kt` and `tool/domain/callback/MemoryStore.kt`: one `memory_management` tool groups `read_memories`, `insert_memories`, `list_memories`, `search_memories`, `update_memories`, `remove_memories`, and `merge_memories` actions behind a storage callback. `tool/builtin/FirebaseMemoryStore.kt` adapts that callback to `MemoryRepository`; preserve numeric IDs, category/importance/tags and atomic merge behavior.
 - `core/tools/definition/*.kt`: feature-specific schema factories; despite legacy file names, these return `ToolSpec` via `toolSpec(...)`.
 - `tool/ToolRegistry.kt`: owns the built-in `ToolSpec` catalog, checks unique names/required permission-tool invariants, filters plugin tools and records parallelizable tool names outside the schema. It also retains the instance-based custom registry API. New app tools must be wired into this catalog, the `core/tools` dispatcher/executor path and tests.
 - `core/tools/ToolSearchEngine.kt`: BM25 search over tool names, descriptions and parameter names. This compatibility/search helper is not part of the chat model's direct tool declarations; search results are not execution.
@@ -876,7 +877,7 @@ Definition file AI-facing schema/description তৈরি করে; একই f
 | todos | `TodoToolDefinition.kt` | `TodoToolExecutor.kt`, `core/database/todo/*` |
 | reminders | `ReminderToolDefinition.kt` | `ReminderToolExecutor.kt`, `core/database/reminder/*`, Firebase reminder sync |
 | notes | `NoteToolDefinition.kt` | `NoteToolExecutor.kt`, `core/database/note/*` |
-| long-term memory | `MemoryToolDefinition.kt` | `MemoryToolExecutor.kt`, `core/database/memory/*`, Firebase memory repository |
+| long-term memory | `tool/builtin/MemoryManagement.kt` (`memory_management` actions: `read_memories`, `insert_memories`, `list_memories`, `search_memories`, `update_memories`, `remove_memories`, `merge_memories`) | `tool/builtin/FirebaseMemoryStore.kt`, `tool/domain/callback/MemoryStore.kt`, `core/tools/ToolCallDispatcher.kt`, `core/database/memory/*`, Firebase memory repository |
 | installed apps/open app | `AppToolDefinition.kt` | `AppToolExecutor.kt` |
 | device info/flashlight/Bluetooth/Wi-Fi | `DeviceToolDefinition.kt`, `DeviceToggleToolDefinition.kt` | `DeviceToolExecutor.kt`, `DeviceToggleToolExecutor.kt` |
 | screen capture/read/tap/scroll/type | `ScreenToolDefinition.kt` | `ScreenToolExecutor.kt`, `core/service/screen/NairaAccessibilityService.kt` |
