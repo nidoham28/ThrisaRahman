@@ -21,8 +21,8 @@ private const val DEFAULT_SEARCH_LIMIT = 8
 /** Hard ceiling on search results per call: keeps the model's context bounded. */
 private const val MAX_SEARCH_LIMIT = 20
 
-fun searchYouTubeTool() = toolSpec(
-    name = "search_youtube",
+fun searchStreamTool() = toolSpec(
+    name = "search_stream",
     description = universalToolDescription(
         purpose = "Searches YouTube and returns matching videos, channels, and playlists " +
                 "with titles, ids, URLs, channels and durations.",
@@ -71,7 +71,7 @@ fun getYouTubeVideoInfoTool() = toolSpec(
         purpose = "Returns a video's title, channel, duration, view count, upload date, " +
                 "description excerpt, thumbnail, and playable audio stream.",
         trigger = "The user asks for details about a specific YouTube video or link.",
-        notFor = "Do not use to discover content (use `search_youtube`) or to start playback " +
+        notFor = "Do not use to discover content (use `search_stream`) or to start playback " +
                 "(use `play_youtube_audio`). Never read a stream URL aloud.",
         prerequisite = "A `video` value (watch URL, share URL, or 11-character id) is " +
                 "required. Live and premium-only videos may expose no audio stream; report " +
@@ -97,7 +97,7 @@ fun playYouTubeAudioTool() = toolSpec(
                 "what is playing.",
         trigger = "The user asks to play or listen to a song or video by name or link.",
         notFor = "Do not use for local files, other streaming apps, or system volume " +
-                "(use `media_management` with the matching action). Do not use it to " +
+                "(use `multimedia_management` with the matching action). Do not use it to " +
                 "watch video (use `play_youtube_video`), and do not use it as a search: pass " +
                 "`query` and let the tool pick, or search first.",
         prerequisite = "Provide `video` as a URL/id, or `query` to play the first search " +
@@ -131,7 +131,7 @@ fun playYouTubeVideoTool() = toolSpec(
                 "play/pause and forward 10 s controls.",
         trigger = "The user asks to watch or show a video rather than just listen to it.",
         notFor = "Do not use for audio-only listening (use `play_youtube_audio`) or to look " +
-                "for content (use `search_youtube`). Video is not shown in a notification.",
+                "for content (use `search_stream`). Video is not shown in a notification.",
         prerequisite = "Provide `video` as a URL/id, or `query` to use the first search " +
                 "result. The popup appears on the app's chat screen, so the user must be in " +
                 "the app to see it; report playback failure instead of claiming success.",
@@ -161,7 +161,7 @@ fun controlAudioPlaybackTool() = toolSpec(
         purpose = "Reports, pauses, resumes or stops the audio that `play_youtube_audio` started.",
         trigger = "The user asks what is playing, or asks to pause, resume, or stop the audio " +
                 "this assistant started.",
-        notFor = "Do not use for other apps' playback or volume (use `media_management`), " +
+        notFor = "Do not use for other apps' playback or volume (use `multimedia_management`), " +
                 "or for video (the popup has its own " +
                 "controls).",
         prerequisite = "`action` must be status, pause, resume, or stop. Report honestly when " +

@@ -105,14 +105,14 @@ class ToolRegistrySchemaTest {
     }
 
     @Test
-    fun `media cricket and random actions are grouped under their management tools`() {
+    fun `multimedia cricket and random actions are grouped under their management tools`() {
         val groupedActions = mapOf(
-            "media_management" to setOf(
+            "multimedia_management" to setOf(
                 "media_playback_control",
                 "media_volume_control",
                 "get_media_status",
             ),
-            "live_cricket_news" to setOf(
+            "live_cricket_report" to setOf(
                 "get_live_cricket_scores",
                 "get_cricket_matches",
                 "get_cricket_scorecard",
@@ -139,14 +139,16 @@ class ToolRegistrySchemaTest {
         assertNull(ToolRegistry.find("media_playback_control"))
         assertNull(ToolRegistry.find("media_volume_control"))
         assertNull(ToolRegistry.find("get_media_status"))
+        assertNull(ToolRegistry.find("media_management"))
+        assertNull(ToolRegistry.find("live_cricket_news"))
         assertNull(ToolRegistry.find("get_live_cricket_scores"))
         assertNull(ToolRegistry.find("get_cricket_matches"))
         assertNull(ToolRegistry.find("get_cricket_scorecard"))
         assertNull(ToolRegistry.find("random_number"))
         assertNull(ToolRegistry.find("random_boolean"))
         assertNull(ToolRegistry.find("random_picture"))
-        assertTrue(ToolRegistry.isParallelizable("live_cricket_news"))
-        assertFalse(ToolRegistry.isParallelizable("media_management"))
+        assertTrue(ToolRegistry.isParallelizable("live_cricket_report"))
+        assertFalse(ToolRegistry.isParallelizable("multimedia_management"))
         assertFalse(ToolRegistry.isParallelizable("random_management"))
     }
 
@@ -169,12 +171,30 @@ class ToolRegistrySchemaTest {
             .toSet()
 
         assertTrue("System tools stay available.", "device_management" in systemOnlyNames)
-        assertFalse("Weather tools stay hidden until installed.", "get_weather_report" in systemOnlyNames)
-        assertFalse("Cricket tools stay hidden until installed.", "live_cricket_news" in systemOnlyNames)
-        assertTrue("Installing Weather exposes its tool.", "get_weather_report" in weatherInstalledNames)
-        assertFalse("Installing Weather does not expose Cricket.", "live_cricket_news" in weatherInstalledNames)
-        assertTrue("Installing Cricket exposes its tool.", "live_cricket_news" in cricketInstalledNames)
-        assertFalse("Installing Cricket does not expose Weather.", "get_weather_report" in cricketInstalledNames)
+        assertFalse("Weather tools stay hidden until installed.", "live_weather_report" in systemOnlyNames)
+        assertFalse("Cricket tools stay hidden until installed.", "live_cricket_report" in systemOnlyNames)
+        assertTrue("Installing Weather exposes its tool.", "live_weather_report" in weatherInstalledNames)
+        assertFalse("Installing Weather does not expose Cricket.", "live_cricket_report" in weatherInstalledNames)
+        assertTrue("Installing Cricket exposes its tool.", "live_cricket_report" in cricketInstalledNames)
+        assertFalse("Installing Cricket does not expose Weather.", "live_weather_report" in cricketInstalledNames)
+    }
+
+    @Test
+    fun `live weather report requires a location and replaces the old tool name`() {
+        val tool = ToolRegistry.find("live_weather_report")
+            ?: error("The live weather report must be registered.")
+        val parameters = tool.parameters.toKotlinxJsonObject()
+        val properties = parameters.getValue("properties").jsonObject
+
+        assertTrue(parameters.getValue("required").jsonArray.any {
+            it.jsonPrimitive.content == "location"
+        })
+        assertEquals(
+            "string",
+            properties.getValue("location").jsonObject
+                .getValue("type").jsonPrimitive.content,
+        )
+        assertNull(ToolRegistry.find("get_weather_report"))
     }
 
     @Test
@@ -260,7 +280,7 @@ class ToolRegistrySchemaTest {
     @Test
     fun `youtube tools are registered and declare their arguments`() {
         val youtubeTools = setOf(
-            "search_youtube",
+            "search_stream",
             "get_youtube_video_info",
             "play_youtube_audio",
             "play_youtube_video",
@@ -276,8 +296,9 @@ class ToolRegistrySchemaTest {
             )
         }
 
-        // search_youtube is useful in parallel (read-only, independent queries).
-        assertTrue(ToolRegistry.isParallelizable("search_youtube"))
+        // search_stream is useful in parallel (read-only, independent queries).
+        assertTrue(ToolRegistry.isParallelizable("search_stream"))
+        assertNull(ToolRegistry.find("search_youtube"))
         // Playback mutates device state and must never run concurrently.
         assertFalse(ToolRegistry.isParallelizable("play_youtube_audio"))
         assertFalse(ToolRegistry.isParallelizable("play_youtube_video"))
@@ -351,7 +372,7 @@ class ToolRegistrySchemaTest {
 
     @Test
     fun `youtube search limit is bounded and defaults in range`() {
-        val limit = ToolRegistry.find("search_youtube")!!
+        val limit = ToolRegistry.find("search_stream")!!
             .parameters.toKotlinxJsonObject().getValue("properties").jsonObject
             .getValue("limit").jsonObject
 

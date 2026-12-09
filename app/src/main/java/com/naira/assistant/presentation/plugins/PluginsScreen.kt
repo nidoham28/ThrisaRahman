@@ -149,10 +149,10 @@ private val Categories = listOf(
         "device_management",
     )),
     PluginCategory("media", "Media", Icons.Outlined.MusicNote, setOf(
-        "media_management",
+        "multimedia_management",
     )),
     PluginCategory("youtube", "YouTube", Icons.Outlined.PlayCircle, setOf(
-        "search_youtube", "get_youtube_video_info",
+        "search_stream", "get_youtube_video_info",
         "play_youtube_audio", "play_youtube_video", "control_audio_playback",
     )),
     PluginCategory("web", "Web", Icons.Outlined.Public, setOf(

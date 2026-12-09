@@ -879,11 +879,11 @@ Definition file AI-facing schema/description তৈরি করে; একই f
 | long-term memory | `tool/builtin/MemoryManagement.kt` (`memory_management` actions: `read_memories`, `insert_memories`, `list_memories`, `search_memories`, `update_memories`, `remove_memories`, `merge_memories`) | `tool/builtin/FirebaseMemoryStore.kt`, `tool/domain/callback/MemoryStore.kt`, `core/tools/ToolCallDispatcher.kt`, `core/database/memory/*`, Firebase memory repository |
 | device info/toggles/current time/app installation checks | `tool/builtin/DeviceManagement.kt` (`device_management` actions) | `ToolCallDispatcher.kt`, `AppToolExecutor.kt`, `DeviceToolExecutor.kt`, `DeviceToggleToolExecutor.kt`, `TimeToolExecutor.kt` |
 | phone screen/app/alert/notification control | `tool/builtin/PhoneControl.kt` (`phone_control` actions) | `ToolCallDispatcher.kt`, `ScreenToolExecutor.kt`, `AppToolExecutor.kt`, `MediaToolExecutor.kt`, `NotificationToolExecutor.kt`, `core/service/screen/NairaAccessibilityService.kt` |
-| media status/playback/volume | `tool/builtin/MediaManagement.kt` (`media_management` actions) | `ToolCallDispatcher.kt`, `MediaToolExecutor.kt`, `core/sound/AppMediaPlayer.kt`, `MediaSessionController.kt` |
-| YouTube lookup/playback | `NewPipeToolDefinition.kt` | `NewPipeToolExecutor.kt`, NewPipe utilities, `VideoPlaybackController.kt` |
+| media status/playback/volume | `tool/builtin/MultimediaManagement.kt` (`multimedia_management` actions) | `ToolCallDispatcher.kt`, `MediaToolExecutor.kt`, `core/sound/AppMediaPlayer.kt`, `MediaSessionController.kt` |
+| YouTube lookup/playback | `NewPipeToolDefinition.kt` (`search_stream` and playback tools) | `NewPipeToolExecutor.kt`, NewPipe utilities, `VideoPlaybackController.kt` |
 | Wikipedia search/read | `WikipediaToolDefinition.kt` | `WikipediaToolExecutor.kt`, `WikipediaApiService.kt` |
-| weather | `WeatherToolDefinition.kt` | `WeatherToolExecutor.kt`, `WeatherService.kt` (weather plugin gate) |
-| cricket scores/fixtures/scorecard | `tool/builtin/LiveCricketNews.kt` (`live_cricket_news` actions) | `ToolCallDispatcher.kt`, `CricketToolExecutor.kt`, `CricApiService.kt` (cricket plugin gate; no news-feed API) |
+| weather | `tool/builtin/LiveWeatherReport.kt` (`live_weather_report`) | `ToolCallDispatcher.kt`, `WeatherToolExecutor.kt`, `WeatherService.kt` (weather plugin gate) |
+| cricket scores/fixtures/scorecard | `tool/builtin/LiveCricketReport.kt` (`live_cricket_report` actions) | `ToolCallDispatcher.kt`, `CricketToolExecutor.kt`, `CricApiService.kt` (cricket plugin gate; no news-feed API) |
 | email/contact/SMS/share | `tool/builtin/CommunicateManagement.kt` (`communicate_management`: `compose_email`, `compose_message`, `share_text`, `find_email_contact`) | `ToolCallDispatcher.kt`, `CommunicationToolExecutor.kt`, `EmailContactStorage.kt`, Android intents/permissions |
 | notification/toast | `NotificationToolDefinition.kt` | `NotificationToolExecutor.kt`, `AssistantNotifier.kt` |
 | random number/boolean/photo | `tool/builtin/RandomManagement.kt` (`random_management` actions) | `ToolCallDispatcher.kt`, `RandomToolExecutor.kt` |

@@ -2,14 +2,13 @@ package com.naira.assistant.tool
 
 import com.naira.assistant.core.tools.ToolSearchEngine
 import com.naira.assistant.core.tools.definition.controlAudioPlaybackTool
-import com.naira.assistant.core.tools.definition.getWeatherReportTool
 import com.naira.assistant.core.tools.definition.getYouTubeVideoInfoTool
 import com.naira.assistant.core.tools.definition.nairaDeveloperInfoTool
 import com.naira.assistant.core.tools.definition.playYouTubeAudioTool
 import com.naira.assistant.core.tools.definition.playYouTubeVideoTool
 import com.naira.assistant.core.tools.definition.readWikipediaArticleTool
 import com.naira.assistant.core.tools.definition.searchWikipediaTool
-import com.naira.assistant.core.tools.definition.searchYouTubeTool
+import com.naira.assistant.core.tools.definition.searchStreamTool
 import com.naira.assistant.core.tools.definition.showToastTool
 import com.naira.assistant.tool.builtin.createMemoryTool
 import com.naira.assistant.tool.builtin.memoryManagementToolSpec
@@ -23,8 +22,9 @@ import com.naira.assistant.tool.builtin.alarmManagementToolSpec
 import com.naira.assistant.tool.builtin.reminderManagementToolSpec
 import com.naira.assistant.tool.builtin.deviceManagementToolSpec
 import com.naira.assistant.tool.builtin.phoneControlToolSpec
-import com.naira.assistant.tool.builtin.mediaManagementToolSpec
-import com.naira.assistant.tool.builtin.liveCricketNewsToolSpec
+import com.naira.assistant.tool.builtin.multimediaManagementToolSpec
+import com.naira.assistant.tool.builtin.liveCricketReportToolSpec
+import com.naira.assistant.tool.builtin.liveWeatherReportToolSpec
 import com.naira.assistant.tool.builtin.randomManagementToolSpec
 import com.naira.assistant.tool.builtin.communicateManagementToolSpec
 import com.naira.assistant.tool.builtin.createAlarmManagementTool
@@ -124,8 +124,8 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
         }
 
         val customPluginTools: Map<String, Set<String>> = mapOf(
-            "weather" to setOf("get_weather_report"),
-            "cricket" to setOf("live_cricket_news"),
+            "weather" to setOf("live_weather_report"),
+            "cricket" to setOf("live_cricket_report"),
         )
 
         val settingsPermissionRequiredNames = setOf(
@@ -137,7 +137,6 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             "reminder_management",
             "device_management",
             "phone_control",
-
             "communicate_management",
         )
 
@@ -150,8 +149,8 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             reminderManagementToolSpec(),
             deviceManagementToolSpec(),
             phoneControlToolSpec(),
-            mediaManagementToolSpec(),
-            searchYouTubeTool(),
+            multimediaManagementToolSpec(),
+            searchStreamTool(),
             searchWikipediaTool(),
             readWikipediaArticleTool(),
             getYouTubeVideoInfoTool(),
@@ -159,9 +158,9 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             playYouTubeVideoTool(),
             controlAudioPlaybackTool(),
             communicateManagementToolSpec(),
-            liveCricketNewsToolSpec(),
+            liveCricketReportToolSpec(),
             nairaDeveloperInfoTool(),
-            getWeatherReportTool(),
+            liveWeatherReportToolSpec(),
             randomManagementToolSpec(),
             showToastTool(),
         ).also { registered ->
@@ -207,9 +206,9 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             }).search(query, topK)
 
         private val parallelizableToolNames = setOf(
-            "live_cricket_news",
-            "search_youtube",
-            "get_weather_report",
+            "live_cricket_report",
+            "search_stream",
+            "live_weather_report",
         )
     }
 }

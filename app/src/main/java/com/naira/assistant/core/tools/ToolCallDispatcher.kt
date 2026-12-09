@@ -207,7 +207,7 @@ class ToolCallDispatcher(
         val ioBoundToolNames = setOf(
             "device_management",
             // NewPipeExtractor performs blocking network I/O.
-            "search_youtube",
+            "search_stream",
             "get_youtube_video_info",
             "play_youtube_audio",
             "play_youtube_video",
@@ -269,14 +269,14 @@ object CommandExecution {
         }
     }
 
-    private fun executeMediaManagement(
+    private fun executeMultimediaManagement(
         call: FunctionCall,
         context: Context,
     ): JsonObject {
         val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
             ?: return buildJsonObject {
                 put("success", false)
-                put("error", "A valid media management action is required.")
+                put("error", "A valid multimedia management action is required.")
             }
         val actionCall = managementActionCall(
             call,
@@ -289,12 +289,12 @@ object CommandExecution {
             "get_media_status" -> executeGetMediaStatus(context)
             else -> buildJsonObject {
                 put("success", false)
-                put("error", "Unknown media management action '$action'.")
+                put("error", "Unknown multimedia management action '$action'.")
             }
         }
     }
 
-    private suspend fun executeLiveCricketNews(
+    private suspend fun executeLiveCricketReport(
         call: FunctionCall,
         cricketToolExecutor: CricketToolExecutor,
     ): JsonObject {
@@ -574,7 +574,7 @@ object CommandExecution {
 
                     // ── Time & Device ─────────────────────────────
 
-                    "get_weather_report" ->
+                    "live_weather_report" ->
                         executeWeatherReport(
                             call,
                             authService.currentUser()?.uid
@@ -600,8 +600,8 @@ object CommandExecution {
 
                     // ── Cricket ───────────────────────────────────
 
-                    "live_cricket_news" ->
-                        executeLiveCricketNews(call, cricketToolExecutor)
+                    "live_cricket_report" ->
+                        executeLiveCricketReport(call, cricketToolExecutor)
 
                     // ── Wikipedia ──────────────────────────────────
 
@@ -625,12 +625,12 @@ object CommandExecution {
 
                     // ── Media ──────────────────────────────────────
 
-                    "media_management" ->
-                        executeMediaManagement(call, appContext)
+                    "multimedia_management" ->
+                        executeMultimediaManagement(call, appContext)
 
                     // ── YouTube (NewPipeExtractor) ─────────────────
 
-                    "search_youtube" ->
+                    "search_stream" ->
                         NewPipeToolExecutor.executeSearch(call)
 
                     "get_youtube_video_info" ->

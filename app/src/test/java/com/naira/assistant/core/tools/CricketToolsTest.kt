@@ -15,9 +15,9 @@ import org.junit.Test
 class CricketToolsTest {
 
     @Test
-    fun `live cricket tool groups score actions and declares a scorecard match id`() {
-        val tool = ToolRegistry.find("live_cricket_news")
-            ?: error("The live cricket tool must be registered.")
+    fun `live cricket report groups score actions and declares a scorecard match id`() {
+        val tool = ToolRegistry.find("live_cricket_report")
+            ?: error("The live cricket report must be registered.")
         val properties = tool.parameters.toKotlinxJsonObject()["properties"]?.jsonObject
             ?: error("The live cricket tool must declare properties.")
 
@@ -30,6 +30,7 @@ class CricketToolsTest {
             "match_id",
             properties.getValue("match_id").jsonObject.getValue("type").jsonPrimitive.content,
         )
+        assertFalse(ToolRegistry.definitions.any { it.name == "live_cricket_news" })
         assertFalse(ToolRegistry.definitions.any { it.name.startsWith("get_") && it.name.contains("cricket") })
     }
 

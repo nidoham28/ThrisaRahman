@@ -10,10 +10,10 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-const val LIVE_CRICKET_NEWS_TOOL_NAME = "live_cricket_news"
+const val LIVE_CRICKET_REPORT_TOOL_NAME = "live_cricket_report"
 
-fun liveCricketNewsToolSpec(): ToolSpec = toolSpec(
-    name = LIVE_CRICKET_NEWS_TOOL_NAME,
+fun liveCricketReportToolSpec(): ToolSpec = toolSpec(
+    name = LIVE_CRICKET_REPORT_TOOL_NAME,
     description = universalToolDescription(
         purpose = "Fetches live cricket scores, match listings, and detailed scorecards from the configured cricket service.",
         trigger = "The user asks for live cricket scores, fixtures, match results, or a specific match scorecard.",

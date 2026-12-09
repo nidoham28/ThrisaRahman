@@ -36,7 +36,7 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.VideoStream
 
 /**
- * Executes the NewPipeExtractor (YouTube) tools: `search_youtube`,
+ * Executes the NewPipeExtractor (YouTube) tools: `search_stream`,
  * `get_youtube_video_info`, `play_youtube_audio` and `control_audio_playback`.
  *
  * Every network/parse call runs on [Dispatchers.IO]; NewPipeExtractor is a
@@ -147,7 +147,7 @@ object NewPipeToolExecutor {
     }
 
     // ------------------------------------------------------------------
-    // search_youtube
+    // search_stream
     // ------------------------------------------------------------------
 
     suspend fun executeSearch(call: FunctionCall): JsonObject {
@@ -183,7 +183,7 @@ object NewPipeToolExecutor {
 
         return buildJsonObject {
             put("success", true)
-            put("action", "search_youtube")
+            put("action", "search_stream")
             put("query", query)
             put("limit", limit)
 
@@ -265,7 +265,7 @@ object NewPipeToolExecutor {
         val url = canonicalWatchUrl(videoArg)
             ?: return error(
                 "'$videoArg' is not a YouTube video URL or 11-character video id. " +
-                        "Use `search_youtube` to find the video first.",
+                        "Use `search_stream` to find the video first.",
             )
 
         val info = withContext(Dispatchers.IO) {

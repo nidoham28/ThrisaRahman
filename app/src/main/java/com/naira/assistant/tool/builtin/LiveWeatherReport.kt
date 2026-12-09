@@ -1,5 +1,7 @@
-package com.naira.assistant.core.tools.definition
+package com.naira.assistant.tool.builtin
 
+import com.naira.assistant.core.tools.definition.universalToolDescription
+import com.naira.assistant.tool.domain.ToolSpec
 import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -7,8 +9,10 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-fun getWeatherReportTool() = toolSpec(
-    name = "get_weather_report",
+const val LIVE_WEATHER_REPORT_TOOL_NAME = "live_weather_report"
+
+fun liveWeatherReportToolSpec(): ToolSpec = toolSpec(
+    name = LIVE_WEATHER_REPORT_TOOL_NAME,
     description = universalToolDescription(
         purpose = "Returns current conditions, 12-hour details, and a 3-day forecast for a location.",
         trigger = "The user asks for current weather or a near-term forecast for a place.",

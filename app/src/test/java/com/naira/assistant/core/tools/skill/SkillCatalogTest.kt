@@ -203,11 +203,11 @@ class SkillCatalogTest {
 
     @Test
     fun `step state reports availability and permission requirements`() {
-        val skill = SkillCatalog.skillsUsing("media_management").single()
-        val step = skill.steps.first { it.tool == "media_management" }
+        val skill = SkillCatalog.skillsUsing("multimedia_management").single()
+        val step = skill.steps.first { it.tool == "multimedia_management" }
 
         val unavailable = SkillCatalog.stepState(step.tool, availableTools = emptySet())
-        val available = SkillCatalog.stepState(step.tool, availableTools = setOf("media_management"))
+        val available = SkillCatalog.stepState(step.tool, availableTools = setOf("multimedia_management"))
 
         assertFalse(unavailable.available)
         assertTrue(available.available)

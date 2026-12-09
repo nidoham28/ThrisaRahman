@@ -493,21 +493,21 @@ internal object Skills {
                     "volume level.",
             ),
             SkillStep(
-                tool = "media_management",
+                tool = "multimedia_management",
                 instruction = "Change the playback state when a change was asked for.",
                 arguments = "Use `action` `media_playback_control` and set `operation` to the " +
                     "playback command; `seconds` applies to fast-forward or rewind.",
                 optional = true,
             ),
             SkillStep(
-                tool = "media_management",
+                tool = "multimedia_management",
                 instruction = "Change or check the volume.",
                 arguments = "Use `action` `media_volume_control` and set `operation` to the " +
                     "volume command; use `level_percent` or `steps` where appropriate.",
                 optional = true,
             ),
             SkillStep(
-                tool = "media_management",
+                tool = "multimedia_management",
                 instruction = "Report the current playback state and volume without changing them.",
                 arguments = """Use `{"action":"get_media_status"}`.""",
                 optional = true,
@@ -684,7 +684,7 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "get_weather_report",
+                tool = "live_weather_report",
                 instruction = "Fetch current conditions and the short forecast.",
                 arguments = "`location` is required; include the country when the place name is " +
                     "ambiguous.",
@@ -712,7 +712,7 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "search_youtube",
+                tool = "search_stream",
                 instruction = "Find the item the user described.",
                 arguments = "`query` is required; `limit` and `kind` narrow the result set.",
             ),
@@ -760,19 +760,19 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "live_cricket_news",
+                tool = "live_cricket_report",
                 instruction = "Report scores for matches in progress.",
                 arguments = """Use `{"action":"get_live_cricket_scores"}`.""",
             ),
             SkillStep(
-                tool = "live_cricket_news",
+                tool = "live_cricket_report",
                 instruction = "List fixtures when nothing is live.",
                 arguments = "Set `action` to `get_cricket_matches`; `offset` pages through " +
                     "the fixture list.",
                 optional = true,
             ),
             SkillStep(
-                tool = "live_cricket_news",
+                tool = "live_cricket_report",
                 instruction = "Fetch the detailed scorecard for one match.",
                 arguments = "Set `action` to `get_cricket_scorecard`; `match_id` must come " +
                     "from the live-score or fixture result.",
@@ -856,6 +856,7 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
+                tool = null,
                 instruction = "Work through the arithmetic directly and verify the result.",
                 arguments = "Keep units explicit, avoid estimating, and state any assumptions " +
                     "when the question is ambiguous.",

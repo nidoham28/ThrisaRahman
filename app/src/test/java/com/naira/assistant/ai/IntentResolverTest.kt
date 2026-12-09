@@ -75,10 +75,10 @@ class IntentResolverTest {
     @Test
     fun `media cricket and random requests resolve to grouped tools`() {
         val requests = mapOf(
-            "play music" to "media_management",
-            "change the volume" to "media_management",
-            "what is playing" to "media_management",
-            "live cricket score" to "live_cricket_news",
+            "play music" to "multimedia_management",
+            "change the volume" to "multimedia_management",
+            "what is playing" to "multimedia_management",
+            "live cricket score" to "live_cricket_report",
             "flip a coin" to "random_management",
             "random photo" to "random_management",
         )
@@ -126,7 +126,7 @@ class IntentResolverTest {
     fun `a pronoun inside a full sentence is not a follow up`() {
         val resolved = resolve("is it going to rain", previous = "set an alarm for six")
 
-        assertEquals("get_weather_report", resolved.inferredTools.first())
+        assertEquals("live_weather_report", resolved.inferredTools.first())
         assertFalse(resolved.interpretation.orEmpty().contains("continues"))
     }
 

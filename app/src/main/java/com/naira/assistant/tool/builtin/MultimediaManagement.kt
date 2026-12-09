@@ -10,10 +10,10 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-const val MEDIA_MANAGEMENT_TOOL_NAME = "media_management"
+const val MULTIMEDIA_MANAGEMENT_TOOL_NAME = "multimedia_management"
 
-fun mediaManagementToolSpec(): ToolSpec = toolSpec(
-    name = MEDIA_MANAGEMENT_TOOL_NAME,
+fun multimediaManagementToolSpec(): ToolSpec = toolSpec(
+    name = MULTIMEDIA_MANAGEMENT_TOOL_NAME,
     description = universalToolDescription(
         purpose = "Controls current media playback, reads or adjusts media volume, and reports media status.",
         trigger = "The user asks to control active media, change or inspect media volume, or check playback status.",

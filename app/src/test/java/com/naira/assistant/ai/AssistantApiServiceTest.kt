@@ -405,7 +405,7 @@ class AssistantApiServiceTest {
 
         assertTrue(protectedTools.all { it in ToolRegistry.settingsPermissionRequiredNames })
         assertFalse("get_current_time" in ToolRegistry.settingsPermissionRequiredNames)
-        assertFalse("get_weather_report" in ToolRegistry.settingsPermissionRequiredNames)
+        assertFalse("live_weather_report" in ToolRegistry.settingsPermissionRequiredNames)
         assertFalse("get_naira_info" in ToolRegistry.settingsPermissionRequiredNames)
         assertTrue(ToolRegistry.find("get_naira_info") != null)
     }
@@ -419,9 +419,9 @@ class AssistantApiServiceTest {
 
         assertEquals(
             setOf(
-                "live_cricket_news",
-                "search_youtube",
-                "get_weather_report",
+                "live_cricket_report",
+                "search_stream",
+                "live_weather_report",
             ),
             parallelToolNames,
         )
@@ -429,7 +429,7 @@ class AssistantApiServiceTest {
         assertFalse("todo_management" in parallelToolNames)
         assertFalse("calendar_management" in parallelToolNames)
         assertFalse("device_management" in parallelToolNames)
-        assertFalse("media_management" in parallelToolNames)
+        assertFalse("multimedia_management" in parallelToolNames)
         assertFalse("random_management" in parallelToolNames)
         assertFalse("open_app" in parallelToolNames)
     }

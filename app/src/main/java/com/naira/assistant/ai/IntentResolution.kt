@@ -165,7 +165,7 @@ private class IntentRule(
                 "remember that", "remember this", "don't forget", "do not forget",
                 "মনে রাখো", "মনে রাখবেন",
             )),
-            IntentRule("get_weather_report", "check the weather", listOf(
+            IntentRule("live_weather_report", "check the weather", listOf(
                 "weather", "forecast", "rain", "raining", "will it rain",
                 "আবহাওয়া", "বৃষ্টি", "রোদ",
             )),
@@ -201,18 +201,18 @@ private class IntentRule(
                 "share this text", "share the text", "share this message",
                 "find email contact", "email address for",
             )),
-            IntentRule("media_management", "control playback", listOf(
+            IntentRule("multimedia_management", "control playback", listOf(
                 "play music", "play a song", "pause", "resume", "next song",
                 "previous song", "গান", "সঙ্গীত", "বাজাও", "প্লে",
             )),
-            IntentRule("media_management", "change the volume", listOf(
+            IntentRule("multimedia_management", "change the volume", listOf(
                 "volume", "louder", "quieter", "mute", "unmute", "ভলিউম", "জোরে", "আওয়াজ",
             )),
             IntentRule("phone_control", "ring the phone", listOf(
                 "find my phone", "ring the phone", "where is my phone", "phone is missing",
                 "ফোন বাজাও", "ফোন কোথায়",
             )),
-            IntentRule("live_cricket_news", "check live cricket scores", listOf(
+            IntentRule("live_cricket_report", "check live cricket scores", listOf(
                 "cricket", "live score", "match score", "ক্রিকেট", "ম্যাচ", "স্কোর",
             )),
             IntentRule("calendar_management", "manage calendar events", listOf(
@@ -235,7 +235,7 @@ private class IntentRule(
                 "show notification", "show a notification", "post a notification",
                 "send a notification", "ফোনে নোটিফিকেশন",
             )),
-            IntentRule("media_management", "check media status", listOf(
+            IntentRule("multimedia_management", "check media status", listOf(
                 "media status", "what is playing", "what's playing", "is music playing",
             )),
             IntentRule("random_management", "pick a random result", listOf(
