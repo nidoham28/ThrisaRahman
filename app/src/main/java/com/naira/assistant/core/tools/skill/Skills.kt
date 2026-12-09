@@ -284,28 +284,28 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "search_notes",
+                tool = "notes_management",
                 instruction = "Find the note when the user names it without giving an id.",
-                arguments = "`query` is required and matches titles and content.",
+                arguments = """Use `{"action":"search_notes","query":"..."}`. Matches titles and content.""",
                 optional = true,
             ),
             SkillStep(
-                tool = "create_note",
+                tool = "notes_management",
                 instruction = "Save a new note when the user is recording something.",
-                arguments = "`title` is required; put the body in `content`. Keep the user's " +
-                    "own wording.",
+                arguments = "Use `{\"action\":\"create_notes\",\"title\":\"...\",\"content\":\"...\"}`. " +
+                    "Keep the user's own wording.",
             ),
             SkillStep(
-                tool = "update_note",
+                tool = "notes_management",
                 instruction = "Edit an existing note.",
-                arguments = "`id` is required; supply only `title` and/or `content` when they " +
-                    "change.",
+                arguments = "Use `{\"action\":\"update_notes\",\"id\":<id>,...}`; supply only " +
+                    "`title` and/or `content` when they change.",
                 optional = true,
             ),
             SkillStep(
-                tool = "delete_note",
+                tool = "notes_management",
                 instruction = "Delete a note the user asked to remove.",
-                arguments = "`id` is required and comes from `search_notes` or `list_notes`.",
+                arguments = """Use `{"action":"delete_notes","id":<id>}`; take the id from `search_notes` or `list_notes`.""",
                 optional = true,
             ),
         ),

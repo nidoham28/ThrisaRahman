@@ -47,11 +47,6 @@ import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeGetMedia
 import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeMediaPlaybackControl
 import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeMediaVolumeControl
 import com.naira.assistant.core.tools.executor.MediaToolExecutor.executePhoneAlertControl
-import com.naira.assistant.core.tools.executor.NoteToolExecutor.executeCreateNote
-import com.naira.assistant.core.tools.executor.NoteToolExecutor.executeDeleteNote
-import com.naira.assistant.core.tools.executor.NoteToolExecutor.executeListNotes
-import com.naira.assistant.core.tools.executor.NoteToolExecutor.executeSearchNotes
-import com.naira.assistant.core.tools.executor.NoteToolExecutor.executeUpdateNote
 import com.naira.assistant.core.tools.executor.NotificationToolExecutor.executeShowNotification
 import com.naira.assistant.core.tools.executor.NotificationToolExecutor.executeShowToast
 import com.naira.assistant.core.tools.executor.ReminderToolExecutor.executeCreateReminder
@@ -80,6 +75,7 @@ import com.naira.assistant.domain.settings.EmailContactStorage
 import com.naira.assistant.tool.domain.ToolSpec
 import com.naira.assistant.tool.domain.ToolCall
 import com.naira.assistant.tool.database.FirebaseMemoryStore
+import com.naira.assistant.tool.database.SqliteNotesStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -269,7 +265,10 @@ object CommandExecution {
             FirebaseMemoryRepository.getInstance()
         }
         val memoryToolRegistry by lazy {
-            ToolRegistry.default(FirebaseMemoryStore(memoryRepo))
+            ToolRegistry.default(
+                FirebaseMemoryStore(memoryRepo),
+                SqliteNotesStore(noteRepo),
+            )
         }
 
         val reminderRepo: ReminderRepository by lazy {
@@ -504,20 +503,26 @@ object CommandExecution {
 
                     // ── Notes ──────────────────────────────────────
 
-                    "create_note" ->
-                        executeCreateNote(call, noteRepo)
-
-                    "update_note" ->
-                        executeUpdateNote(call, noteRepo)
-
-                    "delete_note" ->
-                        executeDeleteNote(call, noteRepo)
-
-                    "list_notes" ->
-                        executeListNotes(call, noteRepo)
-
-                    "search_notes" ->
-                        executeSearchNotes(call, noteRepo)
+                    "notes_management" ->
+                        memoryToolRegistry.invoke(
+                            ToolCall(
+                                id = "notes_management",
+                                name = call.name,
+                                arguments = call.args.toString(),
+                            )
+                        ).let { result ->
+                            if (result.startsWith("Error:")) {
+                                buildJsonObject {
+                                    put("success", false)
+                                    put("error", result.removePrefix("Error:").trim())
+                                }
+                            } else {
+                                buildJsonObject {
+                                    put("success", true)
+                                    put("result", result)
+                                }
+                            }
+                        }
 
                     // ── To-do ──────────────────────────────────────
 

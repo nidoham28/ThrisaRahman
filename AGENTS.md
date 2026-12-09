@@ -876,7 +876,7 @@ Definition file AI-facing schema/description তৈরি করে; একই f
 | calendar events | `CalendarToolDefinition.kt` | `CalendarToolExecutor.kt`, Android Calendar Provider |
 | todos | `TodoToolDefinition.kt` | `TodoToolExecutor.kt`, `core/database/todo/*` |
 | reminders | `ReminderToolDefinition.kt` | `ReminderToolExecutor.kt`, `core/database/reminder/*`, Firebase reminder sync |
-| notes | `NoteToolDefinition.kt` | `NoteToolExecutor.kt`, `core/database/note/*` |
+| notes | `tool/builtin/NotesManagement.kt` (`notes_management` actions: `create_notes`, `read_notes`, `update_notes`, `delete_notes`, `list_notes`, `search_notes`) | `tool/domain/callback/NotesStore.kt`, `tool/database/SqliteNotesStore.kt`, `core/database/note/*` |
 | long-term memory | `tool/builtin/MemoryManagement.kt` (`memory_management` actions: `read_memories`, `insert_memories`, `list_memories`, `search_memories`, `update_memories`, `remove_memories`, `merge_memories`) | `tool/builtin/FirebaseMemoryStore.kt`, `tool/domain/callback/MemoryStore.kt`, `core/tools/ToolCallDispatcher.kt`, `core/database/memory/*`, Firebase memory repository |
 | installed apps/open app | `AppToolDefinition.kt` | `AppToolExecutor.kt` |
 | device info/flashlight/Bluetooth/Wi-Fi | `DeviceToolDefinition.kt`, `DeviceToggleToolDefinition.kt` | `DeviceToolExecutor.kt`, `DeviceToggleToolExecutor.kt` |

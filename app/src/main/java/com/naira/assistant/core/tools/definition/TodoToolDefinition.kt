@@ -233,7 +233,7 @@ fun searchTodosTool() = todoTool(
     description = universalToolDescription(
         purpose = "Searches task titles, notes, and tags for matching terms.",
         trigger = "The user asks to find a specific task or matching tasks.",
-        notFor = "Use `list_todos` to browse without keywords, `search_reminders` for reminders, or `search_notes` for notes.",
+        notFor = "Use `list_todos` to browse without keywords, `search_reminders` for reminders, or `notes_management` action `search_notes` for notes.",
         prerequisite = "Provide a meaningful `query`; if no results appear, refine the terms rather than inventing a task.",
     ),
     properties = buildJsonObject {

@@ -170,6 +170,8 @@ The app's built-in `ToolSpec` catalog is owned by the same `ToolRegistry` type a
 
 The app's `memory_management` tool is declared by `tool/builtin/MemoryManagement.kt` and exposes `read_memories`, `insert_memories`, `list_memories`, `search_memories`, `update_memories`, `remove_memories`, and `merge_memories` actions through the `MemoryStore` callback. Its Firebase adapter delegates to the existing `MemoryRepository`, preserving numeric memory IDs and atomic merges; callers should use `ToolRegistry.default(memoryStore)` when creating its executable instance.
 
+The app's `notes_management` tool is declared by `tool/builtin/NotesManagement.kt` and exposes `create_notes`, `read_notes`, `update_notes`, `delete_notes`, `list_notes`, and `search_notes` actions through the `NotesStore` callback. `tool/database/SqliteNotesStore.kt` adapts it to `NoteRepository`.
+
 ### Defensive Execution Guarantees
 
 - **Deduplication:** Duplicate tool names are ignored on construction; registration order always wins.

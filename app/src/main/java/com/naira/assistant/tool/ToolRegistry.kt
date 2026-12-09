@@ -9,14 +9,12 @@ import com.naira.assistant.core.tools.definition.composeTextMessageTool
 import com.naira.assistant.core.tools.definition.controlAudioPlaybackTool
 import com.naira.assistant.core.tools.definition.createAlarmTool
 import com.naira.assistant.core.tools.definition.createCalendarEventTool
-import com.naira.assistant.core.tools.definition.createNoteTool
 import com.naira.assistant.core.tools.definition.createReminderTool
 import com.naira.assistant.core.tools.definition.createTodoTool
 import com.naira.assistant.core.tools.definition.cricketMatchesTool
 import com.naira.assistant.core.tools.definition.cricketScorecardTool
 import com.naira.assistant.core.tools.definition.deleteAlarmTool
 import com.naira.assistant.core.tools.definition.deleteCalendarEventTool
-import com.naira.assistant.core.tools.definition.deleteNoteTool
 import com.naira.assistant.core.tools.definition.deleteReminderTool
 import com.naira.assistant.core.tools.definition.deleteTodoTool
 import com.naira.assistant.core.tools.definition.deviceInfoTool
@@ -31,7 +29,6 @@ import com.naira.assistant.core.tools.definition.getYouTubeVideoInfoTool
 import com.naira.assistant.core.tools.definition.listAlarmsTool
 import com.naira.assistant.core.tools.definition.listCalendarEventsTool
 import com.naira.assistant.core.tools.definition.listInstalledAppsTool
-import com.naira.assistant.core.tools.definition.listNotesTool
 import com.naira.assistant.core.tools.definition.listRemindersTool
 import com.naira.assistant.core.tools.definition.listTodosTool
 import com.naira.assistant.core.tools.definition.liveCricketScoresTool
@@ -51,7 +48,6 @@ import com.naira.assistant.core.tools.definition.randomNumberTool
 import com.naira.assistant.core.tools.definition.randomPictureTool
 import com.naira.assistant.core.tools.definition.readScreenTextTool
 import com.naira.assistant.core.tools.definition.readWikipediaArticleTool
-import com.naira.assistant.core.tools.definition.searchNotesTool
 import com.naira.assistant.core.tools.definition.searchRemindersTool
 import com.naira.assistant.core.tools.definition.searchTodosTool
 import com.naira.assistant.core.tools.definition.searchWikipediaTool
@@ -66,16 +62,18 @@ import com.naira.assistant.core.tools.definition.terminalCalculationTool
 import com.naira.assistant.core.tools.definition.timeTool
 import com.naira.assistant.core.tools.definition.updateAlarmTool
 import com.naira.assistant.core.tools.definition.updateCalendarEventTool
-import com.naira.assistant.core.tools.definition.updateNoteTool
 import com.naira.assistant.core.tools.definition.updateReminderTool
 import com.naira.assistant.core.tools.definition.updateTodoTool
 import com.naira.assistant.core.tools.definition.wifiControlTool
 import com.naira.assistant.tool.builtin.createMemoryTool
 import com.naira.assistant.tool.builtin.memoryManagementToolSpec
+import com.naira.assistant.tool.builtin.createNotesTool
+import com.naira.assistant.tool.builtin.notesManagementToolSpec
 import com.naira.assistant.tool.domain.Tool
 import com.naira.assistant.tool.domain.ToolCall
 import com.naira.assistant.tool.domain.ToolSpec
 import com.naira.assistant.tool.domain.callback.MemoryStore
+import com.naira.assistant.tool.domain.callback.NotesStore
 import com.naira.assistant.util.JsonObject
 import com.naira.assistant.util.JsonParser
 import kotlinx.coroutines.CancellationException
@@ -142,13 +140,16 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
         /** Builds a registry from [tools], ignoring duplicates so registration order wins. */
         fun of(vararg tools: Tool): ToolRegistry = ToolRegistry(tools.toList())
 
-        /** Creates a registry containing the callback-backed memory management tool. */
+        /** Creates a registry containing the callback-backed memory and notes tools. */
         fun default(
             memoryStore: MemoryStore,
-        ): ToolRegistry = of(
-            createMemoryTool(memoryStore),
+            notesStore: NotesStore? = null,
+        ): ToolRegistry {
+            val tools = mutableListOf<Tool>(createMemoryTool(memoryStore))
+            if (notesStore != null) tools += createNotesTool(notesStore)
             // নতুন কোনো টুল বানালে শুধু এখানে যোগ করবেন
-        )
+            return of(*tools.toTypedArray())
+        }
 
         val customPluginTools: Map<String, Set<String>> = mapOf(
             "weather" to setOf("get_weather_report"),
@@ -161,9 +162,7 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
 
         val settingsPermissionRequiredNames = setOf(
             "memory_management",
-
-            "update_note",
-            "delete_note",
+            "notes_management",
             "update_calendar_event",
             "delete_calendar_event",
             "update_todo",
@@ -201,12 +200,7 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
 
         val definitions: List<ToolSpec> = listOf(
             memoryManagementToolSpec(),
-            
-            createNoteTool(),
-            updateNoteTool(),
-            deleteNoteTool(),
-            listNotesTool(),
-            searchNotesTool(),
+            notesManagementToolSpec(),
             createCalendarEventTool(),
             listCalendarEventsTool(),
             getCalendarEventTool(),
@@ -326,8 +320,7 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             "get_current_time",
             "get_device_info",
             "search_youtube",
-            "list_notes",
-            "search_notes",
+
             "list_reminders",
             "search_reminders",
             "random_number",

@@ -130,7 +130,7 @@ private val Categories = listOf(
         "memory_management",
     )),
     PluginCategory("notes", "Notes", Icons.AutoMirrored.Outlined.Notes, setOf(
-        "create_note", "update_note", "delete_note", "list_notes", "search_notes",
+        "notes_management",
     )),
     PluginCategory("todos", "Tasks", Icons.Outlined.TaskAlt, setOf(
         "create_todo", "update_todo", "delete_todo", "list_todos",

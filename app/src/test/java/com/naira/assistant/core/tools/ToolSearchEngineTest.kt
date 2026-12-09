@@ -22,7 +22,7 @@ class ToolSearchEngineTest {
     fun `keyword ranking prioritizes relevant tools and respects topK`() {
         val engine = ToolSearchEngine(listOf(
             tool("create_calendar_event", "Create a calendar appointment"),
-            tool("search_notes", "Search saved notes"),
+            tool("notes_management", "Search, create, update, and delete saved notes"),
             tool("set_timer", "Start a countdown timer"),
         ))
 

@@ -95,7 +95,7 @@ class AssistantApiServiceTest {
         assertTrue(prompt.contains("<tools_catalog>"))
         assertTrue(prompt.contains("call the registered tools below directly"))
         assertTrue(prompt.contains("- memory_management"))
-        assertTrue(prompt.contains("- delete_note"))
+        assertTrue(prompt.contains("- notes_management"))
         assertTrue(prompt.indexOf("- alpha_tool") < prompt.indexOf("- zeta_tool"))
         assertTrue(prompt.contains("</tools_catalog>"))
         assertFalse(prompt.contains("tool_name"))
@@ -401,13 +401,13 @@ class AssistantApiServiceTest {
             "read_screen_text",
             "perform_screen_action",
             "memory_management",
-            "delete_note",
+            "notes_management",
             "delete_todo",
         )
 
         assertTrue(protectedTools.all { it in ToolRegistry.settingsPermissionRequiredNames })
         assertFalse("get_current_time" in ToolRegistry.settingsPermissionRequiredNames)
-        assertFalse("create_note" in ToolRegistry.settingsPermissionRequiredNames)
+        assertFalse("get_weather_report" in ToolRegistry.settingsPermissionRequiredNames)
         assertFalse("get_naira_info" in ToolRegistry.settingsPermissionRequiredNames)
         assertTrue(ToolRegistry.find("get_naira_info") != null)
     }
@@ -433,8 +433,6 @@ class AssistantApiServiceTest {
                 "get_current_time",
                 "get_device_info",
                 "search_youtube",
-                "list_notes",
-                "search_notes",
                 "list_reminders",
                 "search_reminders",
                 "random_number",
@@ -445,7 +443,7 @@ class AssistantApiServiceTest {
             ),
             parallelToolNames,
         )
-        assertFalse("create_note" in parallelToolNames)
+        assertFalse("notes_management" in parallelToolNames)
         assertFalse("delete_todo" in parallelToolNames)
         assertFalse("open_app" in parallelToolNames)
     }

@@ -165,11 +165,9 @@ private class IntentRule(
             IntentRule("create_reminder", "set a reminder", listOf(
                 "remind", "reminder", "রিমাইন্ডার", "মনে করিয়ে", "মনে করান",
             )),
-            IntentRule("list_notes", "list the saved notes", listOf(
-                "my notes", "list notes", "show notes", "নোটগুলো", "নোট দেখাও",
-            )),
-            IntentRule("create_note", "save a note", listOf(
-                "take a note", "make a note", "save a note", "new note", "write a note",
+            IntentRule("notes_management", "manage saved notes", listOf(
+                "my notes", "list notes", "show notes", "take a note", "make a note",
+                "save a note", "new note", "write a note", "নোটগুলো", "নোট দেখাও",
                 "নোট কর", "নোট লিখ",
             )),
             IntentRule("memory_management", "remember something for later", listOf(
