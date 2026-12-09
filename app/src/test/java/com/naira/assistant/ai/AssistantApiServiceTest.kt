@@ -59,17 +59,8 @@ class AssistantApiServiceTest {
     @Test
     fun `maps a declared tool schema to a directly callable agent tool`() = runBlocking {
         var received: com.naira.assistant.domain.FunctionCall? = null
-        val spec = ToolSpec(
-            name = "get_current_time",
-            description = "Read the current local time.",
-            parameters = buildJsonObject {
-                put("type", "object")
-                putJsonObject("properties") {
-                    putJsonObject("timezone") { put("type", "string") }
-                }
-                put("required", buildJsonArray { add(JsonPrimitive("timezone")) })
-            }.toCustomJsonObject(),
-        )
+        val spec = ToolRegistry.find("device_management")
+            ?: error("Device management must be registered.")
 
         val tool = spec.toAgentTool { call ->
             received = call
@@ -77,11 +68,15 @@ class AssistantApiServiceTest {
         }
         val schema = tool.parameters() as InputSchema.Obj
 
-        assertEquals("get_current_time", tool.name)
+        assertEquals("device_management", tool.name)
         assertTrue(schema.properties.containsKey("timezone"))
-        assertEquals(listOf("timezone"), schema.required)
-        tool.execute(buildJsonObject { put("timezone", "UTC") })
-        assertEquals("get_current_time", received?.name)
+        assertEquals(listOf("action"), schema.required)
+        tool.execute(buildJsonObject {
+            put("action", "get_current_time")
+            put("timezone", "UTC")
+        })
+        assertEquals("device_management", received?.name)
+        assertEquals("get_current_time", received?.args?.getValue("action")?.jsonPrimitive?.content)
         assertEquals("UTC", received?.args?.getValue("timezone")?.jsonPrimitive?.content)
     }
 
@@ -406,6 +401,7 @@ class AssistantApiServiceTest {
             "calendar_management",
             "reminder_management",
             "alarm_management",
+            "device_management",
         )
 
         assertTrue(protectedTools.all { it in ToolRegistry.settingsPermissionRequiredNames })
@@ -424,13 +420,9 @@ class AssistantApiServiceTest {
 
         assertEquals(
             setOf(
-                "list_installed_apps",
-                "check_app_installed",
                 "get_live_cricket_scores",
                 "get_cricket_matches",
                 "get_cricket_scorecard",
-                "get_current_time",
-                "get_device_info",
                 "search_youtube",
                 "random_number",
                 "random_boolean",
@@ -441,6 +433,7 @@ class AssistantApiServiceTest {
         assertFalse("notes_management" in parallelToolNames)
         assertFalse("todo_management" in parallelToolNames)
         assertFalse("calendar_management" in parallelToolNames)
+        assertFalse("device_management" in parallelToolNames)
         assertFalse("open_app" in parallelToolNames)
     }
 

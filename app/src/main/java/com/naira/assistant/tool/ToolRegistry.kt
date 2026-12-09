@@ -1,27 +1,21 @@
 package com.naira.assistant.tool
 
 import com.naira.assistant.core.tools.ToolSearchEngine
-import com.naira.assistant.core.tools.definition.bluetoothControlTool
 import com.naira.assistant.core.tools.definition.captureScreenTool
-import com.naira.assistant.core.tools.definition.checkAppInstalledTool
 import com.naira.assistant.core.tools.definition.composeEmailTool
 import com.naira.assistant.core.tools.definition.composeTextMessageTool
 import com.naira.assistant.core.tools.definition.controlAudioPlaybackTool
 import com.naira.assistant.core.tools.definition.cricketMatchesTool
 import com.naira.assistant.core.tools.definition.cricketScorecardTool
-import com.naira.assistant.core.tools.definition.deviceInfoTool
 import com.naira.assistant.core.tools.definition.findEmailContactTool
 import com.naira.assistant.core.tools.definition.findTerminalTool
-import com.naira.assistant.core.tools.definition.flashlightControlTool
 import com.naira.assistant.core.tools.definition.getMediaStatusTool
 import com.naira.assistant.core.tools.definition.getWeatherReportTool
 import com.naira.assistant.core.tools.definition.getYouTubeVideoInfoTool
-import com.naira.assistant.core.tools.definition.listInstalledAppsTool
 import com.naira.assistant.core.tools.definition.liveCricketScoresTool
 import com.naira.assistant.core.tools.definition.mediaPlaybackControlTool
 import com.naira.assistant.core.tools.definition.mediaVolumeControlTool
 import com.naira.assistant.core.tools.definition.nairaDeveloperInfoTool
-import com.naira.assistant.core.tools.definition.openAppTool
 import com.naira.assistant.core.tools.definition.performScreenActionTool
 import com.naira.assistant.core.tools.definition.phoneAlertControlTool
 import com.naira.assistant.core.tools.definition.playYouTubeAudioTool
@@ -37,8 +31,6 @@ import com.naira.assistant.core.tools.definition.shareTextTool
 import com.naira.assistant.core.tools.definition.showNotificationTool
 import com.naira.assistant.core.tools.definition.showToastTool
 import com.naira.assistant.core.tools.definition.terminalCalculationTool
-import com.naira.assistant.core.tools.definition.timeTool
-import com.naira.assistant.core.tools.definition.wifiControlTool
 import com.naira.assistant.tool.builtin.createMemoryTool
 import com.naira.assistant.tool.builtin.memoryManagementToolSpec
 import com.naira.assistant.tool.builtin.createNotesTool
@@ -49,6 +41,7 @@ import com.naira.assistant.tool.builtin.createCalendarTool
 import com.naira.assistant.tool.builtin.calendarManagementToolSpec
 import com.naira.assistant.tool.builtin.alarmManagementToolSpec
 import com.naira.assistant.tool.builtin.reminderManagementToolSpec
+import com.naira.assistant.tool.builtin.deviceManagementToolSpec
 import com.naira.assistant.tool.builtin.createAlarmManagementTool
 import com.naira.assistant.tool.builtin.createReminderManagementTool
 import com.naira.assistant.tool.domain.Tool
@@ -161,16 +154,11 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             "calendar_management",
             "alarm_management",
             "reminder_management",
+            "device_management",
+
             "capture_screen",
             "read_screen_text",
             "perform_screen_action",
-            "get_device_info",
-            "control_flashlight",
-            "control_bluetooth",
-            "control_wifi",
-            "list_installed_apps",
-            "check_app_installed",
-            "open_app",
             "phone_alert_control",
             "media_playback_control",
             "media_volume_control",
@@ -195,17 +183,10 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             calendarManagementToolSpec(),
             alarmManagementToolSpec(),
             reminderManagementToolSpec(),
+            deviceManagementToolSpec(),
             captureScreenTool(),
             readScreenTextTool(),
             performScreenActionTool(),
-            timeTool(),
-            deviceInfoTool(),
-            flashlightControlTool(),
-            bluetoothControlTool(),
-            wifiControlTool(),
-            listInstalledAppsTool(),
-            checkAppInstalledTool(),
-            openAppTool(),
             mediaPlaybackControlTool(),
             mediaVolumeControlTool(),
             getMediaStatusTool(),
@@ -276,13 +257,9 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             }).search(query, topK)
 
         private val parallelizableToolNames = setOf(
-            "list_installed_apps",
-            "check_app_installed",
             "get_live_cricket_scores",
             "get_cricket_matches",
             "get_cricket_scorecard",
-            "get_current_time",
-            "get_device_info",
             "search_youtube",
 
             "random_number",

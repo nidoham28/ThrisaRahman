@@ -31,11 +31,10 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "get_current_time",
+                tool = "device_management",
                 instruction = "Resolve \"tomorrow\", \"next Friday\", or \"at 3\" against the real " +
                     "local date before computing a timestamp.",
-                arguments = "Omit `timezone` to use the device default; pass an IANA zone only " +
-                    "when the user names another place.",
+                arguments = """Use `{"action":"get_current_time"}`; add `timezone` only when the user names another place.""",
                 optional = true,
             ),
             SkillStep(
@@ -75,8 +74,9 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "get_current_time",
+                tool = "device_management",
                 instruction = "Anchor \"today\" and \"this week\" to the real local date.",
+                arguments = """Use `{"action":"get_current_time"}`.""",
                 optional = true,
             ),
             SkillStep(
@@ -114,8 +114,9 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "get_current_time",
+                tool = "device_management",
                 instruction = "Establish the current local time before computing a future moment.",
+                arguments = """Use `{"action":"get_current_time"}`.""",
                 optional = true,
             ),
             SkillStep(
@@ -434,7 +435,7 @@ internal object Skills {
         ),
         whenNotToUse = listOf(
             "The user asks about media volume or playback — use `control_media`.",
-            "The user asks for battery or hardware details — call `get_device_info` directly.",
+            "The user asks for battery or hardware details — use `device_management` with action `get_device_info`.",
         ),
         steps = listOf(
             SkillStep(
@@ -443,23 +444,21 @@ internal object Skills {
                     "Bluetooth. A bare noun means switch it on; \"off\" means switch it off.",
             ),
             SkillStep(
-                tool = "control_flashlight",
+                tool = "device_management",
                 instruction = "Handle a flashlight request.",
-                arguments = "`action` must be turn_on, turn_off, or check_status.",
+                arguments = """Use `{"action":"control_flashlight","operation":"turn_on|turn_off|check_status"}`.""",
                 optional = true,
             ),
             SkillStep(
-                tool = "control_wifi",
+                tool = "device_management",
                 instruction = "Handle a Wi-Fi request.",
-                arguments = "`action` must be turn_on, turn_off, or check_status. Android may " +
-                    "open a settings panel instead of switching directly.",
+                arguments = """Use `{"action":"control_wifi","operation":"turn_on|turn_off|check_status"}`. Android may open a settings panel instead of switching directly.""",
                 optional = true,
             ),
             SkillStep(
-                tool = "control_bluetooth",
+                tool = "device_management",
                 instruction = "Handle a Bluetooth request.",
-                arguments = "`action` must be turn_on, turn_off, or check_status. Android may " +
-                    "open a settings panel instead of switching directly.",
+                arguments = """Use `{"action":"control_bluetooth","operation":"turn_on|turn_off|check_status"}`. Android may open a settings panel instead of switching directly.""",
                 optional = true,
             ),
         ),
@@ -531,7 +530,7 @@ internal object Skills {
         ),
         whenNotToUse = listOf(
             "The request needs work inside the app — use `drive_another_app`.",
-            "The user only asks what apps are installed — call `list_installed_apps` directly.",
+            "The user only asks what apps are installed — use `device_management` with action `list_installed_apps`.",
         ),
         steps = listOf(
             SkillStep(
@@ -541,23 +540,21 @@ internal object Skills {
                     "found first?",
             ),
             SkillStep(
-                tool = "list_installed_apps",
+                tool = "device_management",
                 instruction = "Resolve an app named loosely, or confirm which package matches.",
-                arguments = "`query` filters by display or package name; raise `limit` above the " +
-                    "default 50 only when the list is long.",
+                arguments = """Use `{"action":"list_installed_apps","query":"..."}`; raise `limit` above 50 only when the list is long.""",
                 optional = true,
             ),
             SkillStep(
-                tool = "check_app_installed",
+                tool = "device_management",
                 instruction = "Answer an installation question without launching anything.",
-                arguments = "Supply `app_name` or `package_name` — at least one is required.",
+                arguments = """Use `{"action":"check_app_installed","app_name":"..."}` or provide the exact `package_name` instead.""",
                 optional = true,
             ),
             SkillStep(
-                tool = "open_app",
+                tool = "device_management",
                 instruction = "Launch the app the user named.",
-                arguments = "Supply `app_name` or `package_name`; prefer the exact package when " +
-                    "`list_installed_apps` returned one. Treat no match as not installed.",
+                arguments = """Use `{"action":"open_app","app_name":"..."}` or provide the exact `package_name`; prefer the package returned by `list_installed_apps`.""",
                 optional = true,
             ),
         ),
@@ -587,9 +584,9 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "open_app",
+                tool = "device_management",
                 instruction = "Open the app the work happens in.",
-                arguments = "Supply `app_name` or `package_name`.",
+                arguments = """Use `{"action":"open_app","app_name":"..."}` or provide the exact `package_name`.""",
                 optional = true,
             ),
             SkillStep(
@@ -825,10 +822,9 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "get_current_time",
+                tool = "device_management",
                 instruction = "Read the current time for the zone in question.",
-                arguments = "Omit `timezone` for the device default; pass an IANA zone such as " +
-                    "Asia/Dhaka when the user names another place.",
+                arguments = """Use `{"action":"get_current_time"}`; add `timezone` only when the user names another place.""",
             ),
         ),
         pitfalls = listOf(

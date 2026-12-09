@@ -16,7 +16,7 @@ class IntentResolverTest {
     fun `a bare noun reaches the tool that handles it`() {
         val resolved = resolve("torch")
 
-        assertEquals("control_flashlight", resolved.inferredTools.first())
+        assertEquals("device_management", resolved.inferredTools.first())
         assertTrue(resolved.isInterpreted)
         assertTrue(resolved.interpretation.orEmpty().contains("flashlight"))
     }
@@ -27,14 +27,14 @@ class IntentResolverTest {
         val english = resolve("turn on the torch")
 
         assertEquals(bangla.inferredTools.first(), english.inferredTools.first())
-        assertEquals("control_flashlight", bangla.inferredTools.first())
+        assertEquals("device_management", bangla.inferredTools.first())
     }
 
     @Test
     fun `bangla request without a verb is still inferred`() {
         val resolved = resolve("ব্যাটারি কত")
 
-        assertEquals("get_device_info", resolved.inferredTools.first())
+        assertEquals("device_management", resolved.inferredTools.first())
         assertTrue(resolved.isInterpreted)
     }
 
@@ -43,7 +43,7 @@ class IntentResolverTest {
         val resolved = resolve("torch")
 
         assertTrue(resolved.searchQuery.contains("flashlight"))
-        assertTrue(resolved.searchQuery.contains("control flashlight"))
+        assertTrue(resolved.searchQuery.contains("device management"))
     }
 
     @Test
@@ -64,7 +64,7 @@ class IntentResolverTest {
     fun `a follow up carrying a bangla marker inherits too`() {
         val resolved = resolve("আবার", previous = "টর্চ জ্বালাও")
 
-        assertEquals("control_flashlight", resolved.inferredTools.first())
+        assertEquals("device_management", resolved.inferredTools.first())
         assertTrue(resolved.isInterpreted)
     }
 
@@ -85,10 +85,10 @@ class IntentResolverTest {
         val banglaOff = resolve("লাইট নেভাও")
 
         listOf(bare, off, banglaOff).forEach { resolved ->
-            assertEquals("control_flashlight", resolved.inferredTools.first())
+            assertEquals("device_management", resolved.inferredTools.first())
             assertFalse(resolved.interpretation.orEmpty().contains(" on", ignoreCase = true))
         }
-        assertEquals("control_flashlight", banglaOff.inferredTools.first())
+        assertEquals("device_management", banglaOff.inferredTools.first())
     }
 
     @Test

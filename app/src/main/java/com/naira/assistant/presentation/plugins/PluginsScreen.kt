@@ -40,7 +40,6 @@ import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.SportsCricket
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Terminal
@@ -148,11 +147,7 @@ private val Categories = listOf(
         "capture_screen", "read_screen_text", "perform_screen_action",
     )),
     PluginCategory("apps", "Apps & device", Icons.Outlined.Apps, setOf(
-        "list_installed_apps", "check_app_installed", "open_app",
-        "get_device_info", "get_current_time",
-    )),
-    PluginCategory("switches", "Device switches", Icons.Outlined.Sensors, setOf(
-        "control_flashlight", "control_bluetooth", "control_wifi",
+        "device_management",
     )),
     PluginCategory("media", "Media", Icons.Outlined.MusicNote, setOf(
         "media_playback_control", "media_volume_control",

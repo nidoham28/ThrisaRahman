@@ -166,7 +166,7 @@ val call = ToolCall(
 val result: String = registry.invoke(call)
 ```
 
-The app's built-in `ToolSpec` catalog is owned by the same `ToolRegistry` type and is available through its companion (`ToolRegistry.definitions`, `ToolRegistry.find(...)`). Feature declarations remain in `core.tools.definition`; executors and dispatch policy remain in `core.tools`.
+The app's built-in `ToolSpec` catalog is owned by the same `ToolRegistry` type and is available through its companion (`ToolRegistry.definitions`, `ToolRegistry.find(...)`). Single-action declarations remain in `core.tools.definition`; grouped management schemas live in `tool/builtin`; executors and dispatch policy remain in `core.tools`.
 
 The app's `memory_management` tool is declared by `tool/builtin/MemoryManagement.kt` and exposes `read_memories`, `insert_memories`, `list_memories`, `search_memories`, `update_memories`, `remove_memories`, and `merge_memories` actions through the `MemoryStore` callback. Its Firebase adapter delegates to the existing `MemoryRepository`, preserving numeric memory IDs and atomic merges; callers should use `ToolRegistry.default(memoryStore)` when creating its executable instance.
 
@@ -175,6 +175,8 @@ The app's `notes_management` tool is declared by `tool/builtin/NotesManagement.k
 Todo and calendar features are also consolidated under `todo_management` and `calendar_management`. Todo actions use `TodoStore` with `SqliteTodoStore`; calendar actions use `CalendarStore` with `AndroidCalendarStore`.
 
 Reminder and alarm actions are consolidated under `reminder_management` and `alarm_management`. `RepositoryReminderStore` delegates reminder operations to the existing Firebase-backed repository/executor, while `AndroidAlarmStore` preserves the alarm repository and Android Clock handoff behavior.
+
+Time, device information, device toggles, and installed-app operations are consolidated under `device_management` in `tool/builtin/DeviceManagement.kt`, with actions `get_current_time`, `get_device_info`, `control_flashlight`, `control_bluetooth`, `control_wifi`, `list_installed_apps`, `check_app_installed`, and `open_app`. Its `action` selects the operation; flashlight, Bluetooth, and Wi-Fi sub-actions use `operation`. `ToolCallDispatcher` maps these actions to the existing Android-aware executors.
 
 ### Defensive Execution Guarantees
 

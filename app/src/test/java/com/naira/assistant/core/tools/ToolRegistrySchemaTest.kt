@@ -112,7 +112,7 @@ class ToolRegistrySchemaTest {
             .map { it.name }
             .toSet()
 
-        assertTrue("System tools stay available.", "control_flashlight" in systemOnlyNames)
+        assertTrue("System tools stay available.", "device_management" in systemOnlyNames)
         assertFalse("Weather tools stay hidden until installed.", "get_weather_report" in systemOnlyNames)
         assertFalse("Cricket tools stay hidden until installed.", "get_live_cricket_scores" in systemOnlyNames)
         assertTrue("Installing Weather exposes its tool.", "get_weather_report" in weatherInstalledNames)

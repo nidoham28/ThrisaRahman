@@ -169,25 +169,25 @@ private class IntentRule(
                 "weather", "forecast", "rain", "raining", "will it rain",
                 "আবহাওয়া", "বৃষ্টি", "রোদ",
             )),
-            IntentRule("control_flashlight", "a flashlight request", listOf(
+            IntentRule("device_management", "a flashlight request", listOf(
                 "flashlight", "torch", "lights on", "light on", "lights off", "light off",
                 "turn on the light", "turn off the light", "dark", "power cut",
                 "টর্চ", "টর্চলাইট", "লাইট", "আলো জ্বালাও", "আলো দাও", "অন্ধকার",
             )),
-            IntentRule("control_wifi", "switch Wi-Fi", listOf(
+            IntentRule("device_management", "switch Wi-Fi", listOf(
                 "wifi", "wi fi", "internet", "ওয়াইফাই", "ইন্টারনেট",
             )),
-            IntentRule("control_bluetooth", "switch Bluetooth", listOf(
+            IntentRule("device_management", "switch Bluetooth", listOf(
                 "bluetooth", "ব্লুটুথ",
             )),
-            IntentRule("open_app", "open an app", listOf(
+            IntentRule("device_management", "open an app", listOf(
                 "open app", "launch app", "start app", "খোলো", "ওপেন করো", "চালু করো",
             )),
-            IntentRule("get_device_info", "check the device status", listOf(
+            IntentRule("device_management", "check the device status", listOf(
                 "battery", "charging", "storage", "device info", "phone info",
                 "ব্যাটারি", "চার্জ", "স্টোরেজ",
             )),
-            IntentRule("get_current_time", "tell the current time", listOf(
+            IntentRule("device_management", "tell the current time", listOf(
                 "current time", "what time", "time is it", "today's date", "what date",
                 "what day is it", "কয়টা বাজে", "সময় কত", "আজকের তারিখ", "আজ কী বার",
             )),
@@ -225,7 +225,7 @@ private class IntentRule(
             IntentRule("read_screen_text", "read what is on the screen", listOf(
                 "read the screen", "on the screen", "স্ক্রিনে কী",
             )),
-            IntentRule("list_installed_apps", "list the installed apps", listOf(
+            IntentRule("device_management", "list the installed apps", listOf(
                 "installed apps", "list apps", "which apps",
             )),
             IntentRule("random_number", "pick a random number", listOf(

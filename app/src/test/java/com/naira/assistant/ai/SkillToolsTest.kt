@@ -86,7 +86,7 @@ class SkillToolsTest {
     fun `get skill returns the ordered playbook with arguments and availability`() {
         val result = SkillTools.getSkillResult(
             skillId = "set_reminder",
-            availableTools = setOf("reminder_management", "get_current_time"),
+            availableTools = setOf("reminder_management", "device_management"),
         )
 
         assertEquals("true", result.getValue("found").jsonPrimitive.content)

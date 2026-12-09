@@ -32,7 +32,7 @@ class AssistantToolMappingTest {
         val calls = listOf(
             AgentPart.Tool(
                 toolCallId = "call-2",
-                toolName = "get_current_time",
+                toolName = "device_management",
                 input = "{}",
                 output = listOf(AgentPart.Text("""{"status":"ok","time":"09:00"}""")),
             ),
@@ -51,9 +51,9 @@ class AssistantToolMappingTest {
         val calls = listOf(
             AgentPart.Tool(
                 toolCallId = "call-3",
-                toolName = "open_app",
+                toolName = "device_management",
                 input = """{"app":"Zoom"}""",
-                output = listOf(AgentPart.Text("""{"error":"Tool 'open_app' failed: app not found"}""")),
+                output = listOf(AgentPart.Text("""{"error":"Tool 'device_management' failed: app not found"}""")),
             ),
         ).toUiToolCalls()
 
@@ -114,7 +114,7 @@ class AssistantToolMappingTest {
     @Test
     fun `multiple tool calls keep their order and ids`() {
         val calls = listOf(
-            AgentPart.Tool(toolCallId = "a", toolName = "get_current_time", input = "{}"),
+            AgentPart.Tool(toolCallId = "a", toolName = "device_management", input = "{}"),
             AgentPart.Tool(
                 toolCallId = "b",
                 toolName = "set_timer",

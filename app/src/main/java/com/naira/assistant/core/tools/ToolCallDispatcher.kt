@@ -65,6 +65,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 private suspend fun invokeManagementTool(
@@ -185,10 +187,7 @@ class ToolCallDispatcher(
 
     private companion object {
         val ioBoundToolNames = setOf(
-            "list_installed_apps",
-            "check_app_installed",
-            "open_app",
-            "control_flashlight",
+            "device_management",
             // NewPipeExtractor performs blocking network I/O.
             "search_youtube",
             "get_youtube_video_info",
@@ -205,6 +204,57 @@ class ToolCallDispatcher(
 }
 
 object CommandExecution {
+
+    private fun executeDeviceManagement(
+        call: FunctionCall,
+        context: Context,
+    ): JsonObject {
+        val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
+            ?: return buildJsonObject {
+                put("success", false)
+                put("error", "A valid device management action is required.")
+            }
+
+        val actionCall = deviceActionCall(
+            call,
+            action,
+            useOperation = action in setOf(
+                "control_flashlight",
+                "control_bluetooth",
+                "control_wifi",
+            ),
+        )
+        return when (action) {
+            "get_current_time" -> executeGetCurrentTime(actionCall)
+            "get_device_info" -> executeGetDeviceInfo(actionCall, context)
+            "control_flashlight" -> executeFlashlightControl(actionCall, context)
+            "control_bluetooth" -> executeBluetoothControl(actionCall, context)
+            "control_wifi" -> executeWifiControl(actionCall, context)
+            "list_installed_apps" -> executeListInstalledApps(actionCall, context)
+            "check_app_installed" -> executeCheckAppInstalled(actionCall, context)
+            "open_app" -> executeOpenApp(actionCall, context)
+            else -> buildJsonObject {
+                put("success", false)
+                put("error", "Unknown device management action '$action'.")
+            }
+        }
+    }
+
+    private fun deviceActionCall(
+        call: FunctionCall,
+        action: String,
+        useOperation: Boolean = false,
+    ): FunctionCall {
+        val arguments = call.args.toMutableMap()
+        arguments.remove("action")
+        if (useOperation) {
+            arguments.remove("operation")?.let { arguments["action"] = it }
+        }
+        return call.copy(
+            name = action,
+            args = JsonObject(arguments),
+        )
+    }
 
     /**
      * Safely extracts a string argument from a tool call.
@@ -295,9 +345,6 @@ object CommandExecution {
 
                     // ── Time & Device ─────────────────────────────
 
-                    "get_current_time" ->
-                        executeGetCurrentTime(call)
-
                     "get_weather_report" ->
                         executeWeatherReport(
                             call,
@@ -306,8 +353,8 @@ object CommandExecution {
                                 .orEmpty(),
                         )
 
-                    "get_device_info" ->
-                        executeGetDeviceInfo(call, appContext)
+                    "device_management" ->
+                        executeDeviceManagement(call, appContext)
 
                     "random_number" ->
                         RandomToolExecutor.executeRandomNumber(call)
@@ -354,15 +401,6 @@ object CommandExecution {
                         WikipediaToolExecutor.readArticle(call)
 
                     // ── Applications ──────────────────────────────
-
-                    "list_installed_apps" ->
-                        executeListInstalledApps(call, appContext)
-
-                    "check_app_installed" ->
-                        executeCheckAppInstalled(call, appContext)
-
-                    "open_app" ->
-                        executeOpenApp(call, appContext)
 
                     // ── Communication ─────────────────────────────
 
@@ -418,15 +456,6 @@ object CommandExecution {
                         NewPipeToolExecutor.executeControlAudio(call)
 
                     // ── Device Toggles ─────────────────────────────
-
-                    "control_flashlight" ->
-                        executeFlashlightControl(call, appContext)
-
-                    "control_bluetooth" ->
-                        executeBluetoothControl(call, appContext)
-
-                    "control_wifi" ->
-                        executeWifiControl(call, appContext)
 
                     // ── Calendar ───────────────────────────────────
 
