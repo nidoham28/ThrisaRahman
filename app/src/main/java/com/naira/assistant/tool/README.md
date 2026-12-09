@@ -1,3 +1,5 @@
+# package com.naira.assistant.tool
+
 # Naira Assistant Tool System
 
 A lightweight, provider-agnostic Kotlin tool framework for defining JSON-Schema capabilities, grouping related sub-actions into a single tool, and safely dispatching model tool calls.
@@ -12,7 +14,7 @@ A lightweight, provider-agnostic Kotlin tool framework for defining JSON-Schema 
 | `ToolSchema` | `com.naira.assistant.tool.domain` | Ordered JSON-Schema builders for tool parameters |
 | `ToolSpec` | `com.naira.assistant.tool.domain` | Wire-agnostic tool declaration sent to model providers |
 | `ToolCall` | `com.naira.assistant.tool.domain` | Model-requested invocation with raw and parsed JSON arguments |
-| `ToolRegistry` | `com.naira.assistant.tool` | Deduplicated tool catalog with defensive `invoke(...)` handling |
+| `ToolRegistry` | `com.naira.assistant.tool` | Built-in app `ToolSpec` catalog and an independent deduplicating registry with defensive `invoke(...)` handling |
 
 ---
 
@@ -163,6 +165,8 @@ val call = ToolCall(
 )
 val result: String = registry.invoke(call)
 ```
+
+The app's built-in `ToolSpec` catalog is owned by the same `ToolRegistry` type and is available through its companion (`ToolRegistry.definitions`, `ToolRegistry.find(...)`). Feature declarations remain in `core.tools.definition`; executors and dispatch policy remain in `core.tools`.
 
 ### Defensive Execution Guarantees
 

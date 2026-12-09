@@ -1,7 +1,8 @@
 package com.naira.assistant.ai
 
-import com.naira.assistant.core.tools.ToolDefinition
 import com.naira.assistant.core.tools.definition.universalToolDescription
+import com.naira.assistant.tool.domain.ToolSpec
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -85,7 +86,7 @@ object AgentOrchestrator {
             requested in 1..MAX_SPECIALISTS &&
             alreadyUsed + requested <= MAX_SPECIALISTS_PER_RUN
 
-    fun toolDefinition(): ToolDefinition = ToolDefinition(
+    fun toolDefinition(): ToolSpec = toolSpec(
         name = DELEGATE_TOOL_NAME,
         description = universalToolDescription(
             purpose = "Delegates bounded analysis tasks to specialists and combines their results.",

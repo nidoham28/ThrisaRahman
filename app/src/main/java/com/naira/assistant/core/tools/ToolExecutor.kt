@@ -1,5 +1,7 @@
 package com.naira.assistant.core.tools
 
+import com.naira.assistant.tool.domain.ToolSpec
+import com.naira.assistant.tool.domain.toKotlinxJsonObject
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -8,9 +10,10 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /** JSON Schema subset validation for tool arguments before handler dispatch. */
 object ToolExecutor {
-    fun validate(definition: ToolDefinition, arguments: JsonObject): String? {
-        val properties = definition.parameters["properties"] as? JsonObject ?: return null
-        val required = (definition.parameters["required"] as? JsonArray).orEmpty()
+    fun validate(spec: ToolSpec, arguments: JsonObject): String? {
+        val parameters = spec.parameters.toKotlinxJsonObject()
+        val properties = parameters["properties"] as? JsonObject ?: return null
+        val required = (parameters["required"] as? JsonArray).orEmpty()
             .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
         required.firstOrNull { it !in arguments }?.let { return "Missing required argument '$it'." }
         for ((name, value) in arguments) {

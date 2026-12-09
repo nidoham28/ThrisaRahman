@@ -1,6 +1,8 @@
 package com.naira.assistant.core.tools
 
+import com.naira.assistant.tool.ToolRegistry
 import com.naira.assistant.ai.AgentOrchestrator
+import com.naira.assistant.tool.domain.toKotlinxJsonObject
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -21,9 +23,10 @@ class ToolRegistrySchemaTest {
         assertTrue(tools.map { it.name }.toSet().size == tools.size)
 
         tools.forEach { tool ->
-            val properties = tool.parameters["properties"] as? JsonObject
+            val parameters = tool.parameters.toKotlinxJsonObject()
+            val properties = parameters["properties"] as? JsonObject
                 ?: error("${tool.name} must declare object properties.")
-            val required = tool.parameters["required"]?.jsonArray.orEmpty()
+            val required = parameters["required"]?.jsonArray.orEmpty()
 
             required.forEach { argument ->
                 val name = argument.jsonPrimitive.content
@@ -76,7 +79,7 @@ class ToolRegistrySchemaTest {
     @Test
     fun `all result limits are bounded and have an in-range default`() {
         val limits = ToolRegistry.definitions.mapNotNull { tool ->
-            val properties = tool.parameters["properties"]?.jsonObject
+            val properties = tool.parameters.toKotlinxJsonObject()["properties"]?.jsonObject
             properties?.get("limit")?.let { tool.name to it.jsonObject }
         }
 
@@ -97,11 +100,12 @@ class ToolRegistrySchemaTest {
     @Test
     fun `email lookup tool accepts a required query`() {
         val tool = ToolRegistry.definitions.single { it.name == "find_email_contact" }
-        val properties = tool.parameters.getValue("properties").jsonObject
+        val parameters = tool.parameters.toKotlinxJsonObject()
+        val properties = parameters.getValue("properties").jsonObject
         val query = properties.getValue("query").jsonObject
 
         assertTrue(query.getValue("type").jsonPrimitive.content == "string")
-        assertTrue(tool.parameters.getValue("required").jsonArray.any {
+        assertTrue(parameters.getValue("required").jsonArray.any {
             it.jsonPrimitive.content == "query"
         })
     }
@@ -109,7 +113,7 @@ class ToolRegistrySchemaTest {
     @Test
     fun `terminal calculator accepts arbitrary variable names`() {
         val tool = ToolRegistry.definitions.single { it.name == "terminal_calculate" }
-        val variables = tool.parameters.getValue("properties").jsonObject
+        val variables = tool.parameters.toKotlinxJsonObject().getValue("properties").jsonObject
             .getValue("variables").jsonObject
 
         assertTrue(variables.getValue("type").jsonPrimitive.content == "object")
@@ -119,8 +123,7 @@ class ToolRegistrySchemaTest {
 
     @Test
     fun `the live model is offered every registered tool`() {
-        // Independent of the text pipeline's discovery indirection: a live session declares
-        // concrete tools, so any dropped declaration is an uncallable action.
+        // Both pipelines declare concrete tools, so any dropped declaration is an uncallable action.
         val declared = com.naira.assistant.core.sound.VoiceSessionFactory
             .liveFunctionDeclarations(ToolRegistry.definitions)
             .map { it.name }
@@ -144,17 +147,15 @@ class ToolRegistrySchemaTest {
                 ?: error("Tool '$name' is not registered, so the model can never call it.")
             assertTrue(
                 "$name must declare object properties.",
-                tool.parameters["properties"] is JsonObject,
+                tool.parameters.toKotlinxJsonObject()["properties"] is JsonObject,
             )
         }
 
         // search_youtube is useful in parallel (read-only, independent queries).
-        assertTrue(
-            ToolRegistry.find("search_youtube")!!.parallelizable,
-        )
+        assertTrue(ToolRegistry.isParallelizable("search_youtube"))
         // Playback mutates device state and must never run concurrently.
-        assertFalse(ToolRegistry.find("play_youtube_audio")!!.parallelizable)
-        assertFalse(ToolRegistry.find("play_youtube_video")!!.parallelizable)
+        assertFalse(ToolRegistry.isParallelizable("play_youtube_audio"))
+        assertFalse(ToolRegistry.isParallelizable("play_youtube_video"))
     }
 
     @Test
@@ -163,13 +164,15 @@ class ToolRegistrySchemaTest {
             ?: error("Wikipedia search must be registered.")
         val read = ToolRegistry.find("read_wikipedia_article")
             ?: error("Wikipedia article reading must be registered.")
-        val searchProperties = search.parameters.getValue("properties").jsonObject
-        val readProperties = read.parameters.getValue("properties").jsonObject
+        val searchParameters = search.parameters.toKotlinxJsonObject()
+        val readParameters = read.parameters.toKotlinxJsonObject()
+        val searchProperties = searchParameters.getValue("properties").jsonObject
+        val readProperties = readParameters.getValue("properties").jsonObject
 
-        assertTrue(search.parameters.getValue("required").jsonArray.any {
+        assertTrue(searchParameters.getValue("required").jsonArray.any {
             it.jsonPrimitive.content == "query"
         })
-        assertTrue(read.parameters.getValue("required").jsonArray.any {
+        assertTrue(readParameters.getValue("required").jsonArray.any {
             it.jsonPrimitive.content == "title"
         })
         assertEquals(
@@ -200,18 +203,19 @@ class ToolRegistrySchemaTest {
     @Test
     fun `play_youtube_audio accepts a video or a query but does not require both`() {
         val tool = ToolRegistry.find("play_youtube_audio")!!
-        val properties = tool.parameters.getValue("properties").jsonObject
+        val parameters = tool.parameters.toKotlinxJsonObject()
+        val properties = parameters.getValue("properties").jsonObject
 
         assertTrue(properties.containsKey("video"))
         assertTrue(properties.containsKey("query"))
         // Either source is valid; forcing both would make one of them a lie.
-        assertTrue(tool.parameters.getValue("required").jsonArray.isEmpty())
+        assertTrue(parameters.getValue("required").jsonArray.isEmpty())
     }
 
     @Test
     fun `audio playback tool only exposes documented actions`() {
         val tool = ToolRegistry.find("control_audio_playback")!!
-        val actions = tool.parameters.getValue("properties").jsonObject
+        val actions = tool.parameters.toKotlinxJsonObject().getValue("properties").jsonObject
             .getValue("action").jsonObject
             .getValue("enum").jsonArray
             .map { it.jsonPrimitive.content }
@@ -223,7 +227,7 @@ class ToolRegistrySchemaTest {
     @Test
     fun `youtube search limit is bounded and defaults in range`() {
         val limit = ToolRegistry.find("search_youtube")!!
-            .parameters.getValue("properties").jsonObject
+            .parameters.toKotlinxJsonObject().getValue("properties").jsonObject
             .getValue("limit").jsonObject
 
         val minimum = limit.getValue("minimum").jsonPrimitive.intOrNull!!

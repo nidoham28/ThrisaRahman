@@ -1,7 +1,7 @@
 
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.*
 
 /**
@@ -13,7 +13,7 @@ private fun hardwareControlTool(
     name: String,
     feature: String,
     description: String
-) = ToolDefinition(
+) = toolSpec(
     name = name,
     description = description.trimIndent(),
     parameters = buildJsonObject {

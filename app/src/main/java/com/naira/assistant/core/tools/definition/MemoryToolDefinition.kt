@@ -1,7 +1,8 @@
 
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.ToolSpec
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.*
 
 /**
@@ -135,7 +136,7 @@ object MemoryTools {
     // 1. INSERT MEMORY
     // ---------------------------------------------------------
 
-    fun insertMemoryTool() = ToolDefinition(
+    fun insertMemoryTool() = toolSpec(
         name = "insert_memory",
 
         description = universalToolDescription(
@@ -193,7 +194,7 @@ object MemoryTools {
     // 2. UPDATE MEMORY
     // ---------------------------------------------------------
 
-    fun updateMemoryTool() = ToolDefinition(
+    fun updateMemoryTool() = toolSpec(
         name = "update_memory",
 
         description = universalToolDescription(
@@ -246,7 +247,7 @@ object MemoryTools {
     // 3. REMOVE MEMORY
     // ---------------------------------------------------------
 
-    fun removeMemoryTool() = ToolDefinition(
+    fun removeMemoryTool() = toolSpec(
         name = "remove_memory",
 
         description = universalToolDescription(
@@ -277,7 +278,7 @@ object MemoryTools {
     // 4. MERGE MEMORIES
     // ---------------------------------------------------------
 
-    fun mergeMemoriesTool() = ToolDefinition(
+    fun mergeMemoriesTool() = toolSpec(
         name = "merge_memories",
 
         description = universalToolDescription(
@@ -333,7 +334,7 @@ object MemoryTools {
     // 5. SEARCH MEMORIES
     // ---------------------------------------------------------
 
-    fun searchMemoriesTool() = ToolDefinition(
+    fun searchMemoriesTool() = toolSpec(
         name = "search_memories",
 
         description = universalToolDescription(
@@ -374,14 +375,13 @@ object MemoryTools {
                 default = 10
             )
         },
-        parallelizable = true,
     )
 
     // ---------------------------------------------------------
     // 6. LIST MEMORIES
     // ---------------------------------------------------------
 
-    fun listMemoriesTool() = ToolDefinition(
+    fun listMemoriesTool() = toolSpec(
         name = "list_memories",
 
         description = universalToolDescription(
@@ -411,14 +411,13 @@ object MemoryTools {
                 default = 20
             )
         },
-        parallelizable = true,
     )
 
     // ---------------------------------------------------------
     // All Memory Tools
     // ---------------------------------------------------------
 
-    fun all(): List<ToolDefinition> = listOf(
+    fun all(): List<ToolSpec> = listOf(
         insertMemoryTool(),
         updateMemoryTool(),
         removeMemoryTool(),

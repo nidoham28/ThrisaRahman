@@ -1,7 +1,7 @@
 
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -53,7 +53,7 @@ private fun calendarBooleanProperty(
 
 // CREATE EVENT
 
-fun createCalendarEventTool() = ToolDefinition(
+fun createCalendarEventTool() = toolSpec(
     name = "create_calendar_event",
     description = universalToolDescription(
         purpose = "Creates a timed or all-day calendar event with start/end times in Unix epoch milliseconds.",
@@ -117,7 +117,7 @@ fun createCalendarEventTool() = ToolDefinition(
 
 // LIST EVENTS
 
-fun listCalendarEventsTool() = ToolDefinition(
+fun listCalendarEventsTool() = toolSpec(
     name = "list_calendar_events",
     description = universalToolDescription(
         purpose = "Lists calendar events and IDs within a specified or default time range.",
@@ -163,12 +163,11 @@ fun listCalendarEventsTool() = ToolDefinition(
             )
         }
     ),
-    parallelizable = true,
 )
 
 // GET EVENT
 
-fun getCalendarEventTool() = ToolDefinition(
+fun getCalendarEventTool() = toolSpec(
     name = "get_calendar_event",
     description = universalToolDescription(
         purpose = "Returns details for one calendar event by ID.",
@@ -188,12 +187,11 @@ fun getCalendarEventTool() = ToolDefinition(
             )
         }
     ),
-    parallelizable = true,
 )
 
 // UPDATE EVENT
 
-fun updateCalendarEventTool() = ToolDefinition(
+fun updateCalendarEventTool() = toolSpec(
     name = "update_calendar_event",
     description = universalToolDescription(
         purpose = "Updates only supplied fields of an existing event and preserves omitted fields.",
@@ -264,7 +262,7 @@ fun updateCalendarEventTool() = ToolDefinition(
 
 // DELETE EVENT
 
-fun deleteCalendarEventTool() = ToolDefinition(
+fun deleteCalendarEventTool() = toolSpec(
     name = "delete_calendar_event",
     description = universalToolDescription(
         purpose = "Permanently deletes an identified calendar event.",

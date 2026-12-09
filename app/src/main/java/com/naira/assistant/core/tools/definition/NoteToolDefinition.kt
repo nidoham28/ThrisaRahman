@@ -1,7 +1,7 @@
 
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
@@ -63,7 +63,7 @@ private fun booleanProperty(
 
 // CREATE NOTE
 
-fun createNoteTool() = ToolDefinition(
+fun createNoteTool() = toolSpec(
     name = "create_note",
     description = universalToolDescription(
         purpose = "Saves a note with a title, supplied content, and optional tags/formatting.",
@@ -117,7 +117,7 @@ fun createNoteTool() = ToolDefinition(
 
 // UPDATE NOTE
 
-fun updateNoteTool() = ToolDefinition(
+fun updateNoteTool() = toolSpec(
     name = "update_note",
     description = universalToolDescription(
         purpose = "Updates only supplied fields of an existing note and preserves omitted fields.",
@@ -174,7 +174,7 @@ fun updateNoteTool() = ToolDefinition(
 
 // DELETE NOTE
 
-fun deleteNoteTool() = ToolDefinition(
+fun deleteNoteTool() = toolSpec(
     name = "delete_note",
     description = universalToolDescription(
         purpose = "Permanently deletes one note.",
@@ -198,7 +198,7 @@ fun deleteNoteTool() = ToolDefinition(
 
 // LIST NOTES
 
-fun listNotesTool() = ToolDefinition(
+fun listNotesTool() = toolSpec(
     name = "list_notes",
     description = universalToolDescription(
         purpose = "Lists saved notes with optional pin-status and result-limit filters.",
@@ -228,12 +228,11 @@ fun listNotesTool() = ToolDefinition(
             )
         }
     ),
-    parallelizable = true,
 )
 
 // SEARCH NOTES
 
-fun searchNotesTool() = ToolDefinition(
+fun searchNotesTool() = toolSpec(
     name = "search_notes",
     description = universalToolDescription(
         purpose = "Searches saved note titles, content, and tags for matching terms.",
@@ -270,7 +269,6 @@ fun searchNotesTool() = ToolDefinition(
         },
         required = listOf("query")
     ),
-    parallelizable = true,
 )
 
 // ALL NOTE TOOLS

@@ -146,7 +146,7 @@ class SkillToolsTest {
             tools.forEach { tool ->
                 assertTrue(
                     "${skill.id} step tool '$tool' is not registered.",
-                    com.naira.assistant.core.tools.ToolRegistry.find(tool) != null,
+                    com.naira.assistant.tool.ToolRegistry.find(tool) != null,
                 )
             }
         }

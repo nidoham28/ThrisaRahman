@@ -1,7 +1,7 @@
 
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -13,7 +13,7 @@ import kotlinx.serialization.json.putJsonObject
  * Screen interaction is powered by Android AccessibilityService.
  */
 
-fun captureScreenTool() = ToolDefinition(
+fun captureScreenTool() = toolSpec(
     name = "capture_screen",
     description = universalToolDescription(
         purpose = "Captures the current screen and returns the image plus its visible text for visual layout or coordinate work.",
@@ -28,7 +28,7 @@ fun captureScreenTool() = ToolDefinition(
     }
 )
 
-fun readScreenTextTool() = ToolDefinition(
+fun readScreenTextTool() = toolSpec(
     name = "read_screen_text",
     description = universalToolDescription(
         purpose = "Reads visible text and accessibility labels on the current screen.",
@@ -43,7 +43,7 @@ fun readScreenTextTool() = ToolDefinition(
     }
 )
 
-fun performScreenActionTool() = ToolDefinition(
+fun performScreenActionTool() = toolSpec(
     name = "perform_screen_action",
     description = universalToolDescription(
         purpose = "Performs a specified UI action on the current screen using accessibility targets, gestures, or text entry.",

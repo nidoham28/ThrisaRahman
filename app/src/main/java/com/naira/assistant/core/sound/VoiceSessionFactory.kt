@@ -5,6 +5,8 @@ import com.naira.assistant.core.sound.live.GeminiLiveFunctionDeclaration
 import com.naira.assistant.core.sound.live.GeminiLiveSpec
 import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.SpeechSettingsStorage
+import com.naira.assistant.tool.domain.ToolSpec
+import com.naira.assistant.tool.domain.toKotlinxJsonObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.json.JsonObject
 
@@ -61,17 +63,17 @@ object VoiceSessionFactory {
      * dropped here is a device action the live model can never call, with no visible error.
      */
     fun liveFunctionDeclarations(
-        definitions: List<com.naira.assistant.core.tools.ToolDefinition>,
+        definitions: List<ToolSpec>,
     ): List<GeminiLiveFunctionDeclaration> = definitions
         .asSequence()
-        // The text pipeline's discovery indirection is unnecessary here: a Live
-        // session declares concrete tools, so those meta-tools are not included.
         .filter { it.name.isNotBlank() && it.description.isNotBlank() }
         .map { definition ->
             GeminiLiveFunctionDeclaration(
                 name = definition.name,
                 description = definition.description,
-                parameters = GeminiSchemaSanitizer.sanitize(definition.parameters),
+                parameters = GeminiSchemaSanitizer.sanitize(
+                    definition.parameters.toKotlinxJsonObject(),
+                ),
             )
         }
         .toList()

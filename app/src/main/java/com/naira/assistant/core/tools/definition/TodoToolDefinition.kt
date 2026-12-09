@@ -1,7 +1,7 @@
 
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
@@ -54,8 +54,7 @@ private fun todoTool(
     description: String,
     properties: JsonObject,
     required: List<String> = emptyList(),
-    parallelizable: Boolean = false,
-) = ToolDefinition(
+) = toolSpec(
     name = name,
     description = description.trimIndent(),
     parameters = buildJsonObject {
@@ -66,7 +65,6 @@ private fun todoTool(
             required.forEach { add(it) }
         }
     },
-    parallelizable = parallelizable,
 )
 
 // ---------------------------------------------------------------------
@@ -199,7 +197,6 @@ fun listTodosTool() = todoTool(
         notFor = "Use `search_todos` for task keywords, `list_calendar_events` for events, or `list_reminders` for reminders.",
         prerequisite = "Filters are optional; pending tasks are returned by default.",
     ),
-    parallelizable = true,
     properties = buildJsonObject {
         put(
             "done",
@@ -239,7 +236,6 @@ fun searchTodosTool() = todoTool(
         notFor = "Use `list_todos` to browse without keywords, `search_reminders` for reminders, or `search_notes` for notes.",
         prerequisite = "Provide a meaningful `query`; if no results appear, refine the terms rather than inventing a task.",
     ),
-    parallelizable = true,
     properties = buildJsonObject {
         put(
             "query",

@@ -1,14 +1,14 @@
 
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-fun listInstalledAppsTool() = ToolDefinition(
+fun listInstalledAppsTool() = toolSpec(
     name = "list_installed_apps",
     description = universalToolDescription(
         purpose = "Lists or searches installed launchable apps by display name or package ID; system apps are excluded by default.",
@@ -47,10 +47,9 @@ fun listInstalledAppsTool() = ToolDefinition(
         }
         putJsonArray("required") {}
     },
-    parallelizable = true,
 )
 
-fun checkAppInstalledTool() = ToolDefinition(
+fun checkAppInstalledTool() = toolSpec(
     name = "check_app_installed",
     description = universalToolDescription(
         purpose = "Checks whether a specific app is installed on the device.",
@@ -88,10 +87,9 @@ fun checkAppInstalledTool() = ToolDefinition(
             })
         }
     },
-    parallelizable = true,
 )
 
-fun openAppTool() = ToolDefinition(
+fun openAppTool() = toolSpec(
     name = "open_app",
     description = universalToolDescription(
         purpose = "Launches a specified app on the device.",

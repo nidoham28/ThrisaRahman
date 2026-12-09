@@ -1,6 +1,8 @@
 package com.naira.assistant.core.tools
 
+import com.naira.assistant.tool.ToolRegistry
 import com.naira.assistant.core.service.cricket.CricApiService
+import com.naira.assistant.tool.domain.toKotlinxJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -28,7 +30,7 @@ class CricketToolsTest {
         )
         assertEquals(
             "match_id",
-            tools.getValue("get_cricket_scorecard").parameters["required"]
+            tools.getValue("get_cricket_scorecard").parameters.toKotlinxJsonObject()["required"]
                 ?.jsonArray?.single()?.jsonPrimitive?.content,
         )
     }

@@ -15,6 +15,17 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
+/** Builds the canonical [ToolSpec] from a legacy Kotlinx JSON parameter schema. */
+fun toolSpec(
+    name: String,
+    description: String,
+    parameters: KtJsonObject,
+): ToolSpec = ToolSpec(
+    name = name,
+    description = description,
+    parameters = parameters.toCustomJsonObject(),
+)
+
 fun JsonValue.toKotlinxJsonObject(): KtJsonObject =
     Json.parseToJsonElement(stringify()) as KtJsonObject
 

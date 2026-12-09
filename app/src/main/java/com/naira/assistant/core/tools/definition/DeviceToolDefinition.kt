@@ -1,10 +1,10 @@
 
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.*
 
-fun timeTool() = ToolDefinition(
+fun timeTool() = toolSpec(
     name = "get_current_time",
     description = universalToolDescription(
         purpose = "Returns the current date and time for an IANA timezone; defaults to `Asia/Dhaka`.",
@@ -25,10 +25,9 @@ fun timeTool() = ToolDefinition(
             }
         }
     },
-    parallelizable = true,
 )
 
-fun deviceInfoTool() = ToolDefinition(
+fun deviceInfoTool() = toolSpec(
     name = "get_device_info",
     description = universalToolDescription(
         purpose = "Returns device/Android or battery information reported by the device.",
@@ -54,5 +53,4 @@ fun deviceInfoTool() = ToolDefinition(
             }
         }
     },
-    parallelizable = true,
 )

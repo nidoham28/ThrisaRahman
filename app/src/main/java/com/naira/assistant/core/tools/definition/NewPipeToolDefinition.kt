@@ -1,6 +1,6 @@
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -21,7 +21,7 @@ private const val DEFAULT_SEARCH_LIMIT = 8
 /** Hard ceiling on search results per call: keeps the model's context bounded. */
 private const val MAX_SEARCH_LIMIT = 20
 
-fun searchYouTubeTool() = ToolDefinition(
+fun searchYouTubeTool() = toolSpec(
     name = "search_youtube",
     description = universalToolDescription(
         purpose = "Searches YouTube and returns matching videos, channels, and playlists " +
@@ -63,10 +63,9 @@ fun searchYouTubeTool() = ToolDefinition(
         }
         putJsonArray("required") { add(JsonPrimitive("query")) }
     },
-    parallelizable = true,
 )
 
-fun getYouTubeVideoInfoTool() = ToolDefinition(
+fun getYouTubeVideoInfoTool() = toolSpec(
     name = "get_youtube_video_info",
     description = universalToolDescription(
         purpose = "Returns a video's title, channel, duration, view count, upload date, " +
@@ -91,7 +90,7 @@ fun getYouTubeVideoInfoTool() = ToolDefinition(
     },
 )
 
-fun playYouTubeAudioTool() = ToolDefinition(
+fun playYouTubeAudioTool() = toolSpec(
     name = "play_youtube_audio",
     description = universalToolDescription(
         purpose = "Starts audio-only playback of a YouTube video on this device and returns " +
@@ -125,7 +124,7 @@ fun playYouTubeAudioTool() = ToolDefinition(
     },
 )
 
-fun playYouTubeVideoTool() = ToolDefinition(
+fun playYouTubeVideoTool() = toolSpec(
     name = "play_youtube_video",
     description = universalToolDescription(
         purpose = "Opens a YouTube video in an in-app popup player with rewind 10 s, " +
@@ -156,7 +155,7 @@ fun playYouTubeVideoTool() = ToolDefinition(
     },
 )
 
-fun controlAudioPlaybackTool() = ToolDefinition(
+fun controlAudioPlaybackTool() = toolSpec(
     name = "control_audio_playback",
     description = universalToolDescription(
         purpose = "Reports, pauses, resumes or stops the audio that `play_youtube_audio` started.",

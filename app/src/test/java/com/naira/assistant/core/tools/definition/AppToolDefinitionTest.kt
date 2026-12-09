@@ -1,5 +1,6 @@
 package com.naira.assistant.core.tools.definition
 
+import com.naira.assistant.tool.domain.toKotlinxJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -16,11 +17,12 @@ class AppToolDefinitionTest {
         val definitions = listOf(checkAppInstalledTool(), openAppTool())
 
         definitions.forEach { definition ->
-            val properties = definition.parameters.getValue("properties").jsonObject
+            val parameters = definition.parameters.toKotlinxJsonObject()
+            val properties = parameters.getValue("properties").jsonObject
             assertTrue(properties.containsKey("app_name"))
             assertTrue(properties.containsKey("package_name"))
 
-            val required = definition.parameters["required"]
+            val required = parameters["required"]
                 ?.jsonArray
                 ?.map { it.jsonPrimitive.content }
                 .orEmpty()
@@ -32,7 +34,7 @@ class AppToolDefinitionTest {
     @Test
     fun `installed app list limit matches executor bounds and default`() {
         val limit = listInstalledAppsTool()
-            .parameters
+            .parameters.toKotlinxJsonObject()
             .getValue("properties")
             .jsonObject
             .getValue("limit")

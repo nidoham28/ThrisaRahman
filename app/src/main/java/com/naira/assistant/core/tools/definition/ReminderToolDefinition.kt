@@ -1,7 +1,7 @@
 
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.*
 
 // -----------------------------------------------------------------------------
@@ -71,7 +71,7 @@ private fun objectTool(
 // CREATE REMINDER
 // -----------------------------------------------------------------------------
 
-fun createReminderTool() = ToolDefinition(
+fun createReminderTool() = toolSpec(
     name = "create_reminder",
     description = universalToolDescription(
         purpose = "Creates a reminder with a title and future trigger time in Unix milliseconds; supports recurrence and priority.",
@@ -134,7 +134,7 @@ fun createReminderTool() = ToolDefinition(
 // UPDATE REMINDER
 // -----------------------------------------------------------------------------
 
-fun updateReminderTool() = ToolDefinition(
+fun updateReminderTool() = toolSpec(
     name = "update_reminder",
     description = universalToolDescription(
         purpose = "Updates specified fields of an existing reminder and preserves omitted fields.",
@@ -167,7 +167,7 @@ fun updateReminderTool() = ToolDefinition(
 // DELETE REMINDER
 // -----------------------------------------------------------------------------
 
-fun deleteReminderTool() = ToolDefinition(
+fun deleteReminderTool() = toolSpec(
     name = "delete_reminder",
     description = universalToolDescription(
         purpose = "Permanently deletes one reminder.",
@@ -187,7 +187,7 @@ fun deleteReminderTool() = ToolDefinition(
 // LIST REMINDERS
 // -----------------------------------------------------------------------------
 
-fun listRemindersTool() = ToolDefinition(
+fun listRemindersTool() = toolSpec(
     name = "list_reminders",
     description = universalToolDescription(
         purpose = "Lists reminders with optional status, priority, and result-limit filters.",
@@ -218,14 +218,13 @@ fun listRemindersTool() = ToolDefinition(
             )
         },
     ),
-    parallelizable = true,
 )
 
 // -----------------------------------------------------------------------------
 // SEARCH REMINDERS
 // -----------------------------------------------------------------------------
 
-fun searchRemindersTool() = ToolDefinition(
+fun searchRemindersTool() = toolSpec(
     name = "search_reminders",
     description = universalToolDescription(
         purpose = "Searches reminder titles, descriptions, and tags for matching terms.",
@@ -253,14 +252,13 @@ fun searchRemindersTool() = ToolDefinition(
         },
         required = listOf("query"),
     ),
-    parallelizable = true,
 )
 
 // -----------------------------------------------------------------------------
 // SNOOZE REMINDER
 // -----------------------------------------------------------------------------
 
-fun snoozeReminderTool() = ToolDefinition(
+fun snoozeReminderTool() = toolSpec(
     name = "snooze_reminder",
     description = universalToolDescription(
         purpose = "Postpones a reminder without deleting/completing it or changing its recurrence.",
@@ -284,7 +282,7 @@ fun snoozeReminderTool() = ToolDefinition(
 // MARK REMINDER DONE
 // -----------------------------------------------------------------------------
 
-fun markReminderDoneTool() = ToolDefinition(
+fun markReminderDoneTool() = toolSpec(
     name = "mark_reminder_done",
     description = universalToolDescription(
         purpose = "Marks a reminder complete; recurring reminders advance to their next occurrence.",

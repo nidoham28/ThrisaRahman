@@ -1,7 +1,7 @@
 
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -17,7 +17,7 @@ import kotlinx.serialization.json.putJsonObject
 // PHONE ALERT
 // ---------------------------------------------------------
 
-fun phoneAlertControlTool() = ToolDefinition(
+fun phoneAlertControlTool() = toolSpec(
     name = "phone_alert_control",
     description = universalToolDescription(
         purpose = "Starts or stops this phone's temporary audible alert, which runs for at most 60 seconds.",
@@ -73,7 +73,7 @@ fun phoneAlertControlTool() = ToolDefinition(
 // MEDIA PLAYBACK
 // ---------------------------------------------------------
 
-fun mediaPlaybackControlTool() = ToolDefinition(
+fun mediaPlaybackControlTool() = toolSpec(
     name = "media_playback_control",
     description = universalToolDescription(
         purpose = "Controls play/pause/stop, track changes, or approximate seeking in the active media session.",
@@ -124,7 +124,7 @@ fun mediaPlaybackControlTool() = ToolDefinition(
 // MEDIA VOLUME
 // ---------------------------------------------------------
 
-fun mediaVolumeControlTool() = ToolDefinition(
+fun mediaVolumeControlTool() = toolSpec(
     name = "media_volume_control",
     description = universalToolDescription(
         purpose = "Reads or changes media (`STREAM_MUSIC`) volume and returns the resulting level.",
@@ -180,7 +180,7 @@ fun mediaVolumeControlTool() = ToolDefinition(
 // MEDIA STATUS
 // ---------------------------------------------------------
 
-fun getMediaStatusTool() = ToolDefinition(
+fun getMediaStatusTool() = toolSpec(
     name = "get_media_status",
     description = universalToolDescription(
         purpose = "Reads current playback/audio status without changing settings.",

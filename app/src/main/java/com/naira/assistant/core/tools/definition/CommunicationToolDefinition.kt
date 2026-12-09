@@ -1,14 +1,14 @@
 
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-fun composeEmailTool() = ToolDefinition(
+fun composeEmailTool() = toolSpec(
     name = "compose_email",
     description = universalToolDescription(
         purpose = "Prepares an email draft for the user to review and send.",
@@ -52,7 +52,7 @@ fun composeEmailTool() = ToolDefinition(
     }
 )
 
-fun findEmailContactTool() = ToolDefinition(
+fun findEmailContactTool() = toolSpec(
     name = "find_email_contact",
     description = universalToolDescription(
         purpose = "Searches saved email contacts by name/address and returns matching contact details.",
@@ -74,7 +74,7 @@ fun findEmailContactTool() = ToolDefinition(
     },
 )
 
-fun composeTextMessageTool() = ToolDefinition(
+fun composeTextMessageTool() = toolSpec(
     name = "compose_text_message",
     description = universalToolDescription(
         purpose = "Prepares an SMS/text draft for the user to review and send.",
@@ -109,7 +109,7 @@ fun composeTextMessageTool() = ToolDefinition(
     }
 )
 
-fun shareTextTool() = ToolDefinition(
+fun shareTextTool() = toolSpec(
     name = "share_text",
     description = universalToolDescription(
         purpose = "Opens Android's Sharesheet so the user can choose an app and recipient for supplied text.",

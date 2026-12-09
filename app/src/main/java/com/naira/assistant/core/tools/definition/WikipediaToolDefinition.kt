@@ -1,6 +1,6 @@
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -12,7 +12,7 @@ private const val MAX_SEARCH_LIMIT = 10
 private const val DEFAULT_ARTICLE_CHARS = 1_000
 private const val MAX_ARTICLE_CHARS = 1_200
 
-fun searchWikipediaTool() = ToolDefinition(
+fun searchWikipediaTool() = toolSpec(
     name = "search_wikipedia",
     description = universalToolDescription(
         purpose = "Searches Wikipedia and returns matching article titles, plain-text " +
@@ -51,7 +51,7 @@ fun searchWikipediaTool() = ToolDefinition(
     },
 )
 
-fun readWikipediaArticleTool() = ToolDefinition(
+fun readWikipediaArticleTool() = toolSpec(
     name = "read_wikipedia_article",
     description = universalToolDescription(
         purpose = "Reads a bounded plain-text extract from a Wikipedia article and returns " +

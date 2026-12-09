@@ -1,5 +1,6 @@
 package com.naira.assistant.core.tools
 
+import com.naira.assistant.tool.ToolRegistry
 import android.content.Context
 import com.naira.assistant.ai.AssistantToolResult
 import com.naira.assistant.ai.DELEGATE_TOOL_NAME
@@ -82,6 +83,7 @@ import com.naira.assistant.core.tools.executor.executeWeatherReport
 import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.EmailContactStorage
+import com.naira.assistant.tool.domain.ToolSpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -220,10 +222,10 @@ object CommandExecution {
         }
     }
 
-    val definitions
+    val definitions: List<ToolSpec>
         get() = ToolRegistry.definitions
 
-    fun definitionsFor(context: Context): List<ToolDefinition> =
+    fun definitionsFor(context: Context): List<ToolSpec> =
         ToolRegistry.definitionsForInstalledCustomPlugins(installedCustomPluginIds(context))
 
     fun isToolAvailable(context: Context, toolName: String): Boolean {

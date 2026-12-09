@@ -1,6 +1,6 @@
 package com.naira.assistant.core.sound
 
-import com.naira.assistant.core.tools.ToolRegistry
+import com.naira.assistant.tool.ToolRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

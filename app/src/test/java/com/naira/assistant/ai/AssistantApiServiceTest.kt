@@ -1,10 +1,9 @@
 package com.naira.assistant.ai
 
-import com.naira.assistant.core.tools.ToolDefinition
-import com.naira.assistant.core.tools.ToolRegistry
+import com.naira.assistant.tool.ToolRegistry
 import com.naira.assistant.tool.domain.ToolSpec
 import com.naira.assistant.tool.domain.toCustomJsonObject
-import com.naira.assistant.tool.domain.toToolSpec
+import com.naira.assistant.tool.domain.toKotlinxJsonObject
 import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.domain.settings.AssistantProviderApiType
 import com.naira.assistant.domain.settings.AssistantProviderBaseUrlPolicy
@@ -90,7 +89,7 @@ class AssistantApiServiceTest {
     fun `adds current tool IDs to the system prompt in alphabetical order`() {
         val prompt = "System instructions".withAvailableToolCatalog(
             listOf("zeta_tool", "alpha_tool", "alpha_tool") +
-                ToolRegistry.definitions.map(ToolDefinition::name),
+                ToolRegistry.definitions.map(ToolSpec::name),
         )
 
         assertTrue(prompt.contains("<tools_catalog>"))
@@ -313,7 +312,7 @@ class AssistantApiServiceTest {
     @Test
     fun `maps app tool schemas and results to ai tools`() = runBlocking {
         var executedArgs = false
-        val definition = ToolDefinition(
+        val spec = ToolSpec(
             name = "lookup",
             description = "Look up a value",
             parameters = buildJsonObject {
@@ -324,17 +323,15 @@ class AssistantApiServiceTest {
                 put("required", buildJsonArray {
                     add(JsonPrimitive("query"))
                 })
-            },
-            parallelizable = true,
+            }.toCustomJsonObject(),
         )
 
-        val tool = definition.toAgentTool { call ->
+        val tool = spec.toAgentTool { call ->
             executedArgs = call.args["query"]?.toString() == "\"test\""
             AssistantToolResult(buildJsonObject { put("result", "found") })
         }
 
         val schema = tool.parameters() as InputSchema.Obj
-        assertTrue(tool.parallelizable)
         assertEquals("string", schema.properties.getValue("query").jsonObject.getValue("type").jsonPrimitive.content)
         assertEquals(listOf("query"), schema.required)
         val result = tool.execute(buildJsonObject { put("query", "test") })
@@ -348,14 +345,14 @@ class AssistantApiServiceTest {
     @Test
     fun `non-object tool arguments return an error without executing the tool`() = runBlocking {
         var executed = false
-        val definition = ToolDefinition(
+        val spec = ToolSpec(
             name = "lookup",
             description = "Look up a value",
             parameters = buildJsonObject {
                 put("type", "object")
-            },
+            }.toCustomJsonObject(),
         )
-        val tool = definition.toToolSpec().toAgentTool {
+        val tool = spec.toAgentTool {
             executed = true
             AssistantToolResult(buildJsonObject { put("result", "found") })
         }
@@ -371,12 +368,12 @@ class AssistantApiServiceTest {
 
     @Test
     fun `high impact tools do not request runtime approval`() {
-        val definition = ToolDefinition(
+        val spec = ToolSpec(
             name = "perform_screen_action",
             description = "Interact with the current screen",
-            parameters = buildJsonObject { put("type", "object") },
+            parameters = buildJsonObject { put("type", "object") }.toCustomJsonObject(),
         )
-        val tool = definition.toToolSpec().toAgentTool {
+        val tool = spec.toAgentTool {
             error("Execution must not be needed to evaluate approval.")
         }
 
@@ -385,12 +382,12 @@ class AssistantApiServiceTest {
 
     @Test
     fun `keeps routine read tools automatic`() {
-        val definition = ToolDefinition(
+        val spec = ToolSpec(
             name = "get_current_time",
             description = "Get local time",
-            parameters = buildJsonObject { put("type", "object") },
+            parameters = buildJsonObject { put("type", "object") }.toCustomJsonObject(),
         )
-        val tool = definition.toToolSpec().toAgentTool {
+        val tool = spec.toAgentTool {
             error("Execution must not be needed to evaluate approval.")
         }
 
@@ -418,12 +415,38 @@ class AssistantApiServiceTest {
     @Test
     fun `only read-only app tools are marked safe for parallel execution`() {
         val parallelToolNames = ToolRegistry.definitions
-            .filter { it.parallelizable }
+            .filter { ToolRegistry.isParallelizable(it.name) }
             .map { it.name }
             .toSet()
 
-        assertTrue("search_notes" in parallelToolNames)
-        assertTrue("list_calendar_events" in parallelToolNames)
+        assertEquals(
+            setOf(
+                "get_alarm",
+                "list_alarms",
+                "list_installed_apps",
+                "check_app_installed",
+                "list_calendar_events",
+                "get_calendar_event",
+                "get_live_cricket_scores",
+                "get_cricket_matches",
+                "get_cricket_scorecard",
+                "get_current_time",
+                "get_device_info",
+                "search_memories",
+                "list_memories",
+                "search_youtube",
+                "list_notes",
+                "search_notes",
+                "list_reminders",
+                "search_reminders",
+                "random_number",
+                "random_boolean",
+                "list_todos",
+                "search_todos",
+                "get_weather_report",
+            ),
+            parallelToolNames,
+        )
         assertFalse("create_note" in parallelToolNames)
         assertFalse("delete_todo" in parallelToolNames)
         assertFalse("open_app" in parallelToolNames)
@@ -432,7 +455,7 @@ class AssistantApiServiceTest {
     @Test
     fun `adds bounded delegation tool schema`() {
         val definition = AgentOrchestrator.toolDefinition()
-        val taskSchema = definition.parameters["properties"]!!.jsonObject
+        val taskSchema = definition.parameters.toKotlinxJsonObject()["properties"]!!.jsonObject
             .getValue("tasks").jsonObject
 
         assertEquals("array", taskSchema.getValue("type").jsonPrimitive.content)

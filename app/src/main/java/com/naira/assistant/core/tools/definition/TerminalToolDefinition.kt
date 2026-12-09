@@ -1,14 +1,14 @@
 
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-fun findTerminalTool() = ToolDefinition(
+fun findTerminalTool() = toolSpec(
     name = "terminal_find_tool",
     description = universalToolDescription(
         purpose = "Locates one existing Android-shell executable; it does not run commands or modify files.",

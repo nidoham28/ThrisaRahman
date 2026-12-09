@@ -1,12 +1,12 @@
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-fun randomNumberTool() = ToolDefinition(
+fun randomNumberTool() = toolSpec(
     name = "random_number",
     description = universalToolDescription(
         purpose = "Generates one uniformly random integer within the inclusive [min, max] range using the device's cryptographically secure RNG.",
@@ -31,10 +31,9 @@ fun randomNumberTool() = ToolDefinition(
         putJsonArray("required") {}
         put("additionalProperties", false)
     },
-    parallelizable = true,
 )
 
-fun randomBooleanTool() = ToolDefinition(
+fun randomBooleanTool() = toolSpec(
     name = "random_boolean",
     description = universalToolDescription(
         purpose = "Flips a fair coin with the device's cryptographically secure RNG and returns true (yes/heads) or false (no/tails).",
@@ -53,10 +52,9 @@ fun randomBooleanTool() = ToolDefinition(
         putJsonArray("required") {}
         put("additionalProperties", false)
     },
-    parallelizable = true,
 )
 
-fun randomPictureTool() = ToolDefinition(
+fun randomPictureTool() = toolSpec(
     name = "random_picture",
     description = universalToolDescription(
         purpose = "Picks one uniformly random photo from the device's local picture library and attaches it to the conversation.",

@@ -1,5 +1,6 @@
 package com.naira.assistant.core.tools
 
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
@@ -11,7 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ToolExecutorTest {
-    private val definition = ToolDefinition("sample", "sample", buildJsonObject {
+    private val definition = toolSpec("sample", "sample", buildJsonObject {
         putJsonObject("properties") {
             putJsonObject("name") { put("type", "string") }
             putJsonObject("count") { put("type", "integer") }

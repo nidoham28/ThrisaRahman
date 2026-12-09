@@ -1,7 +1,7 @@
 
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -16,7 +16,7 @@ private val nairaInfoTopics = listOf(
     "identity"
 )
 
-fun nairaDeveloperInfoTool() = ToolDefinition(
+fun nairaDeveloperInfoTool() = toolSpec(
     name = "get_naira_info",
     description = universalToolDescription(
         purpose = "Returns public information about Naira Assistant's identity, purpose, capabilities, or developer.",

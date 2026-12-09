@@ -1,6 +1,6 @@
 package com.naira.assistant.core.tools.executor
 
-import com.naira.assistant.core.tools.ToolRegistry
+import com.naira.assistant.tool.ToolRegistry
 import com.naira.assistant.core.tools.executor.NotificationToolExecutor.MessageArguments
 import com.naira.assistant.domain.FunctionCall
 import kotlinx.serialization.json.JsonNull

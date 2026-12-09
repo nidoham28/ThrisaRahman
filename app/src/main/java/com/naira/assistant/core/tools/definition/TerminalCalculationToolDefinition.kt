@@ -1,14 +1,14 @@
 
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-fun terminalCalculationTool() = ToolDefinition(
+fun terminalCalculationTool() = toolSpec(
     name = "terminal_calculate",
     description = universalToolDescription(
         purpose = "Calculates exact integer arithmetic with `+`, `-`, `*`, `/`, `%`, parentheses, and any named integer variables supplied in `variables`; division truncates toward zero.",

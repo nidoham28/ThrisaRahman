@@ -1,7 +1,7 @@
 
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import android.R
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
@@ -10,7 +10,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.schabi.newpipe.extractor.stream.Description
 
-fun createAlarmTool() = ToolDefinition(
+fun createAlarmTool() = toolSpec(
     name = "create_alarm",
     description = universalToolDescription(
         purpose = "Creates a clock-time alarm, optionally repeating on selected days.",
@@ -68,7 +68,7 @@ fun createAlarmTool() = ToolDefinition(
     }
 )
 
-fun listAlarmsTool() = ToolDefinition(
+fun listAlarmsTool() = toolSpec(
     name = "list_alarms",
     description = universalToolDescription(
         purpose = "Lists saved alarms and their IDs, optionally filtering to enabled alarms.",
@@ -94,10 +94,9 @@ fun listAlarmsTool() = ToolDefinition(
         }
         putJsonArray("required") {}
     },
-    parallelizable = true,
 )
 
-fun getAlarmTool() = ToolDefinition(
+fun getAlarmTool() = toolSpec(
     name = "get_alarm",
     description = universalToolDescription(
         purpose = "Returns details for one alarm by ID.",
@@ -118,10 +117,9 @@ fun getAlarmTool() = ToolDefinition(
             add("id")
         }
     },
-    parallelizable = true,
 )
 
-fun updateAlarmTool() = ToolDefinition(
+fun updateAlarmTool() = toolSpec(
     name = "update_alarm",
     description = universalToolDescription(
         purpose = "Updates only specified fields of an existing alarm and preserves the rest.",
@@ -178,7 +176,7 @@ fun updateAlarmTool() = ToolDefinition(
     }
 )
 
-fun deleteAlarmTool() = ToolDefinition(
+fun deleteAlarmTool() = toolSpec(
     name = "delete_alarm",
     description = universalToolDescription(
         purpose = "Permanently deletes one identified alarm.",
@@ -201,7 +199,7 @@ fun deleteAlarmTool() = ToolDefinition(
     }
 )
 
-fun setTimerTool() = ToolDefinition(
+fun setTimerTool() = toolSpec(
     name = "set_timer",
     description = universalToolDescription(
         purpose = "Starts a countdown timer for a specified duration.",
@@ -240,7 +238,7 @@ fun setTimerTool() = ToolDefinition(
     }
 )
 
-fun showAlarmsTool() = ToolDefinition(
+fun showAlarmsTool() = toolSpec(
     name = "show_alarms",
     description = universalToolDescription(
         purpose = "Opens the device Clock app to display alarms and timers.",

@@ -1,6 +1,6 @@
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -19,7 +19,7 @@ import kotlinx.serialization.json.putJsonObject
 // TOAST
 // ---------------------------------------------------------
 
-fun showToastTool() = ToolDefinition(
+fun showToastTool() = toolSpec(
     name = "show_toast",
     description = universalToolDescription(
         purpose = "Shows one short message as an on-screen toast that disappears by itself.",
@@ -44,7 +44,7 @@ fun showToastTool() = ToolDefinition(
 // NOTIFICATION
 // ---------------------------------------------------------
 
-fun showNotificationTool() = ToolDefinition(
+fun showNotificationTool() = toolSpec(
     name = "show_notification",
     description = universalToolDescription(
         purpose = "Posts one message to the Android notification tray, where it stays until the user dismisses it or opens Naira.",

@@ -46,11 +46,10 @@ import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.domain.settings.AssistantVoice
 import com.naira.assistant.domain.FunctionCall
-import com.naira.assistant.core.tools.ToolRegistry as LegacyToolRegistry
 import com.naira.assistant.core.tools.skill.SkillCatalog
+import com.naira.assistant.tool.ToolRegistry
 import com.naira.assistant.tool.domain.ToolSpec
 import com.naira.assistant.tool.domain.toKotlinxJsonObject
-import com.naira.assistant.tool.domain.toToolSpec
 import me.rerere.ai.agent.AgentRequest
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.registry.ModelRegistry
@@ -146,7 +145,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
         val supportsTools = ModelAbility.TOOL in model.abilities
         val tools = if (supportsTools) {
             allTools.map { definition ->
-                val parallelizable = LegacyToolRegistry.find(definition.name)?.parallelizable ?: false
+                val parallelizable = ToolRegistry.isParallelizable(definition.name)
                 definition.toAgentTool(parallelizable = parallelizable) { call ->
                     when (call.name) {
                         SkillTools.FIND_SKILLS -> {

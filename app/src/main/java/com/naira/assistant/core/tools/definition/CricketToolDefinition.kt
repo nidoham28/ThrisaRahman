@@ -1,14 +1,14 @@
 
 package com.naira.assistant.core.tools.definition
 
-import com.naira.assistant.core.tools.ToolDefinition
+import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-fun liveCricketScoresTool() = ToolDefinition(
+fun liveCricketScoresTool() = toolSpec(
     name = "get_live_cricket_scores",
     description = universalToolDescription(
         purpose = "Returns currently live cricket matches and the scores available for them.",
@@ -21,10 +21,9 @@ fun liveCricketScoresTool() = ToolDefinition(
         putJsonObject("properties") {}
         putJsonArray("required") {}
     },
-    parallelizable = true,
 )
 
-fun cricketMatchesTool() = ToolDefinition(
+fun cricketMatchesTool() = toolSpec(
     name = "get_cricket_matches",
     description = universalToolDescription(
         purpose = "Returns a list of recent, live, or upcoming cricket matches.",
@@ -45,10 +44,9 @@ fun cricketMatchesTool() = ToolDefinition(
 
         putJsonArray("required") {}
     },
-    parallelizable = true,
 )
 
-fun cricketScorecardTool() = ToolDefinition(
+fun cricketScorecardTool() = toolSpec(
     name = "get_cricket_scorecard",
     description = universalToolDescription(
         purpose = "Returns a detailed scorecard for one cricket match.",
@@ -74,5 +72,4 @@ fun cricketScorecardTool() = ToolDefinition(
             add(JsonPrimitive("match_id"))
         }
     },
-    parallelizable = true,
 )
