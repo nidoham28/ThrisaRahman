@@ -295,7 +295,7 @@ fun NairaNavScaffold(
                     }
                 },
 
-                onOpenExtensions = {
+                onOpenSkills = {
                     navController.navigate(Routes.Extensions) {
                         launchSingleTop = true
                     }

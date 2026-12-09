@@ -12,6 +12,17 @@ import org.junit.Test
  */
 class SkillCatalogTest {
 
+    @Test
+    fun `chatgpt image skill is the only default skill`() {
+        assertEquals(
+            listOf("create_image_with_chatgpt"),
+            Skills.all.map(SkillDefinition::id),
+        )
+        val skill = SkillCatalog.find("create_image_with_chatgpt")
+        assertEquals(SkillOrigin.BUILT_IN, skill?.origin)
+        assertTrue(skill?.tags.orEmpty().contains("image create"))
+    }
+
     /**
      * The shortlist size these tests treat as the real contract of `find_skills`.
      *
@@ -89,7 +100,7 @@ class SkillCatalogTest {
     }
 
     @Test
-    fun `clearing authored skills leaves the built-ins untouched`() {
+    fun `clearing authored skills leaves the default skill available`() {
         val authored = SkillDefinition(
             id = "temp_rule",
             title = "Temporary rule",
@@ -100,12 +111,15 @@ class SkillCatalogTest {
             origin = SkillOrigin.USER,
         )
         SkillCatalog.refreshAuthored(listOf(authored))
-        assertTrue(SkillCatalog.all.size > Skills.all.size)
+        assertTrue(SkillCatalog.all.isNotEmpty())
 
         SkillCatalog.refreshAuthored(emptyList())
 
         // Sign-out path: no other account's guidance survives a refresh.
-        assertEquals(Skills.all.size, SkillCatalog.all.size)
+        assertEquals(
+            listOf("create_image_with_chatgpt"),
+            SkillCatalog.all.map(SkillDefinition::id),
+        )
         assertTrue(SkillCatalog.authored.isEmpty())
     }
 

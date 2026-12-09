@@ -51,11 +51,19 @@ internal object SkillTools {
                     put("type", "integer")
                     put(
                         "description",
-                        "How many skills to return. Omit for the default; any value at or above " +
-                            "the catalog size returns every skill. There is no upper limit.",
+                        "Top number of matching skill files to return. Omit for the default.",
                     )
                     put("default", SkillCatalog.DEFAULT_SEARCH_LIMIT)
                     put("minimum", 1)
+                }
+                putJsonObject("tags") {
+                    put("type", "array")
+                    put(
+                        "description",
+                        "Optional discovery tags inferred from the request, such as " +
+                            "\"image create\", \"phone control\", \"calendar\", or \"weather\".",
+                    )
+                    putJsonObject("items") { put("type", "string") }
                 }
             }
             putJsonArray("required") { add(JsonPrimitive("query")) }
@@ -73,12 +81,11 @@ internal object SkillTools {
         return listOf(
             ToolSpec(
                 name = FIND_SKILLS,
-                description = "FIND SKILLS ONLY (guidance, not capabilities). Searches the " +
-                    "playbooks and text knowledge written by the developer and the user, and " +
-                    "returns a shortlist of skills. Call it when the request needs a procedure, " +
-                    "a house rule, a tone, or a multi-step device task, then call get_skill for " +
-                    "the chosen id. It does not return tools, schemas, or arguments; those are " +
-                    "already declared directly to you. Do not use for greetings or ordinary chat.",
+                description = "SKILL DISCOVERY (guidance, not capabilities). For every actionable " +
+                    "user request, infer useful tags and return the top matching skill files. " +
+                    "Then read the chosen skill fully with get_skill before calling any other tool. " +
+                    "If no skill matches, continue directly with the required registered tools. " +
+                    "Do not use for greetings or ordinary chat.",
                 parameters = findSchema.toCustomJsonObject(),
             ),
             ToolSpec(
@@ -93,8 +100,8 @@ internal object SkillTools {
     }
 
     /** Builds the `find_skills` response: matching skills as compact summaries. */
-    fun findSkillsResult(query: String, limit: Int): JsonObject {
-        val matches = SkillCatalog.search(query, limit)
+    fun findSkillsResult(query: String, limit: Int, tags: List<String> = emptyList()): JsonObject {
+        val matches = SkillCatalog.search(query, limit, tags)
         return buildJsonObject {
             put("skills", JsonArray(matches.map { it.toSummaryEntry() }))
             if (matches.isEmpty()) {
@@ -138,6 +145,12 @@ internal object SkillTools {
         put("title", title)
         put("summary", summary)
         put("origin", origin.name.lowercase())
+        if (tags.isNotEmpty()) {
+            put("tags", JsonArray(tags.map(::JsonPrimitive)))
+        }
+        if (tags.isNotEmpty()) {
+            put("tags", JsonArray(tags.map(::JsonPrimitive)))
+        }
         put("steps", steps.size)
         if (requiredTools.isNotEmpty()) {
             put("tools", JsonArray(requiredTools.map(::JsonPrimitive)))

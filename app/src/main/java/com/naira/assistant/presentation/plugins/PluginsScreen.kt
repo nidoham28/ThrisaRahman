@@ -21,28 +21,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Notes
-import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.Mail
-import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SportsCricket
-import androidx.compose.material.icons.outlined.TaskAlt
-import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -86,13 +74,6 @@ import kotlinx.coroutines.launch
 
 private val Surface = Color(0xFF0D1622)
 
-private class PluginCategory(
-    val id: String,
-    val title: String,
-    val icon: ImageVector,
-    val toolNames: Set<String>,
-)
-
 private data class MarketPlugin(
     val id: String,
     val title: String,
@@ -123,49 +104,6 @@ private val ConfigurablePlugins = listOf(
         toolNames = ToolRegistry.customPluginTools.getValue("cricket"),
     ),
 )
-private val Categories = listOf(
-    PluginCategory("memory", "Memory", Icons.Outlined.Memory, setOf(
-        "memory_management",
-    )),
-    PluginCategory("notes", "Notes", Icons.AutoMirrored.Outlined.Notes, setOf(
-        "notes_management",
-    )),
-    PluginCategory("todos", "Tasks", Icons.Outlined.TaskAlt, setOf(
-        "todo_management",
-    )),
-    PluginCategory("reminders", "Reminders", Icons.Outlined.NotificationsNone, setOf(
-        "reminder_management",
-    )),
-    PluginCategory("alarms", "Alarms", Icons.Outlined.Alarm, setOf(
-        "alarm_management",
-    )),
-    PluginCategory("calendar", "Calendar", Icons.Outlined.CalendarMonth, setOf(
-        "calendar_management",
-    )),
-    PluginCategory("screen", "Phone control", Icons.Outlined.TouchApp, setOf(
-        "phone_control",
-    )),
-    PluginCategory("apps", "Apps & device", Icons.Outlined.Apps, setOf(
-        "device_management",
-    )),
-    PluginCategory("media", "Media", Icons.Outlined.MusicNote, setOf(
-        "multimedia_management",
-    )),
-    PluginCategory("web", "Web", Icons.Outlined.Public, setOf(
-        "wikipedia_management",
-    )),
-    PluginCategory("communication", "Communication", Icons.Outlined.Mail, setOf(
-        "communicate_management",
-    )),
-    PluginCategory("messages", "Alerts & messages", Icons.Outlined.Campaign, setOf(
-        "phone_control",
-    )),
-    PluginCategory("developer", "Developer", Icons.Outlined.Extension, setOf(
-        "naira_information",
-        "random_management",
-    )),
-)
-
 @Composable
 fun PluginsScreen(
     modifier: Modifier = Modifier,
@@ -205,11 +143,6 @@ fun PluginsScreen(
             } == true),
         )
     }
-    val systemPlugins = remember(definitions) {
-        Categories.filter { category ->
-            definitions.any { it.name in category.toolNames }
-        }
-    }
     val marketPlugins = remember(definitions, configuredKeys) {
         ConfigurablePlugins.map { plugin ->
             val available = plugin.toolNames.all { name -> definitions.any { it.name == name } }
@@ -220,30 +153,9 @@ fun PluginsScreen(
             )
         }
     }
-    val installedPlugins = remember(systemPlugins, marketPlugins) {
-        systemPlugins + marketPlugins
-            .filter { it.installed }
-            .map { status ->
-                PluginCategory(
-                    id = status.plugin.id,
-                    title = status.plugin.title,
-                    icon = status.plugin.icon,
-                    toolNames = status.plugin.toolNames,
-                )
-            }
-    }
 
     var query by rememberSaveable { mutableStateOf("") }
     val trimmedQuery = query.trim()
-    val visibleSystemPlugins = remember(systemPlugins, trimmedQuery) {
-        if (trimmedQuery.isEmpty()) {
-            systemPlugins
-        } else {
-            systemPlugins.filter { plugin ->
-                plugin.title.contains(trimmedQuery, ignoreCase = true)
-            }
-        }
-    }
     val visibleCustomPlugins = remember(marketPlugins, trimmedQuery) {
         marketPlugins.filter { status ->
             val plugin = status.plugin
@@ -274,9 +186,10 @@ fun PluginsScreen(
         }
     }
 
-    val selectedCategory = installedPlugins.firstOrNull { it.id == selectedPluginId }
-        ?: Categories.firstOrNull { it.id == selectedPluginId }
     val selectedMarketPlugin = ConfigurablePlugins.firstOrNull { it.id == selectedPluginId }
+    val selectedMarketStatus = marketPlugins.firstOrNull {
+        it.plugin.id == selectedPluginId
+    }
 
     if (selectedPluginId == null) {
         Column(
@@ -288,7 +201,7 @@ fun PluginsScreen(
         ) {
             SearchField(query = query, onQueryChange = { query = it })
 
-            if (visibleSystemPlugins.isEmpty() && visibleCustomPlugins.isEmpty()) {
+            if (visibleCustomPlugins.isEmpty()) {
                 EmptyState()
             } else {
                 LazyColumn(
@@ -298,79 +211,47 @@ fun PluginsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
                 ) {
-                    item(key = "system-header") {
-                        SectionHeader(title = "System plugins", count = visibleSystemPlugins.size)
+                    item(key = "plugins-header") {
+                        SectionHeader(title = "Plugins", count = visibleCustomPlugins.size)
                     }
-                    item(key = "system-plugins") {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(horizontal = 2.dp),
-                        ) {
-                            items(
-                                count = visibleSystemPlugins.size,
-                                key = { index -> visibleSystemPlugins[index].id },
-                            ) { index ->
-                                val category = visibleSystemPlugins[index]
-                                InstalledPluginCard(
-                                    category = category,
-                                    onClick = { selectedPluginId = category.id },
-                                )
-                            }
-                        }
-                    }
-                    item(key = "custom-header") {
-                        SectionHeader(title = "Custom plugins", count = visibleCustomPlugins.size)
-                    }
-                    if (visibleCustomPlugins.isEmpty()) {
-                        item(key = "custom-empty") {
-                            SectionEmptyMessage("No custom plugins match your search.")
-                        }
-                    } else {
-                        items(
-                            count = visibleCustomPlugins.size,
-                            key = { index -> "custom:${visibleCustomPlugins[index].plugin.id}" },
-                        ) { index ->
-                            val status = visibleCustomPlugins[index]
-                            MarketPluginRow(
-                                plugin = status.plugin,
-                                installed = status.installed,
-                                onClick = { selectedPluginId = status.plugin.id },
-                            )
-                        }
+                    items(
+                        count = visibleCustomPlugins.size,
+                        key = { index -> "custom:${visibleCustomPlugins[index].plugin.id}" },
+                    ) { index ->
+                        val status = visibleCustomPlugins[index]
+                        MarketPluginRow(
+                            plugin = status.plugin,
+                            installed = status.installed,
+                            onClick = { selectedPluginId = status.plugin.id },
+                        )
                     }
                 }
             }
         }
-    } else if (selectedCategory != null || selectedMarketPlugin != null) {
-        val pluginId = selectedPluginId.orEmpty()
-        val title = selectedCategory?.title ?: selectedMarketPlugin?.title
-        val icon = selectedCategory?.icon ?: selectedMarketPlugin?.icon
-        val tools = selectedCategory?.toolNames?.toList() ?: selectedMarketPlugin?.toolNames?.toList()
-        val isCustomPlugin = selectedMarketPlugin != null
-        val description = selectedMarketPlugin?.description
-            ?: "Explore the ${title.orEmpty().lowercase()} tools available in Naira."
-        val isInstalled = installedPlugins.any { it.id == pluginId }
+    } else if (selectedMarketPlugin != null) {
+        val title = selectedMarketPlugin.title
+        val icon = selectedMarketPlugin.icon
+        val tools = selectedMarketPlugin.toolNames.toList()
+        val isCustomPlugin = true
+        val description = selectedMarketPlugin.description
+        val isInstalled = selectedMarketStatus?.installed == true
 
-        if (title != null && icon != null && tools != null) {
-            DescriptionScreen(
-                title = title,
-                description = description,
-                icon = icon,
-                tools = tools,
-                isInstalled = isInstalled,
-                isCustomPlugin = isCustomPlugin,
-                onBack = { selectedPluginId = null },
-                actionLabel = selectedMarketPlugin?.let {
-                    if (isInstalled) "Manage API key" else "Set up API key"
-                },
-                onAction = selectedMarketPlugin?.let {
-                    { configuringPluginId = it.id }
-                },
-                onUninstall = selectedMarketPlugin?.takeIf { isInstalled }?.let {
-                    { saveConfiguredPluginKey(it, "") }
-                },
-            )
-        }
+        DescriptionScreen(
+            title = title,
+            description = description,
+            icon = icon,
+            tools = tools,
+            isInstalled = isInstalled,
+            isCustomPlugin = isCustomPlugin,
+            onBack = { selectedPluginId = null },
+            actionLabel = if (isInstalled) "Manage API key" else "Set up API key",
+            onAction = { configuringPluginId = selectedMarketPlugin.id },
+            onUninstall = if (isInstalled) {
+                { saveConfiguredPluginKey(selectedMarketPlugin, "") }
+            } else {
+                null
+            },
+        )
     }
 
     val configuringPlugin = ConfigurablePlugins.firstOrNull { it.id == configuringPluginId }
@@ -502,29 +383,6 @@ private fun SectionHeader(title: String, count: Int) {
             color = TextSoft,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
-        )
-    }
-}
-
-@Composable
-private fun InstalledPluginCard(
-    category: PluginCategory,
-    onClick: () -> Unit,
-) {
-    Box(
-        Modifier
-            .size(56.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Surface)
-            .border(1.dp, CardStroke.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = category.icon,
-            contentDescription = category.title,
-            tint = Aqua,
-            modifier = Modifier.size(28.dp),
         )
     }
 }

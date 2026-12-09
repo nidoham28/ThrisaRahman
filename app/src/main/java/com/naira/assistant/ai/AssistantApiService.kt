@@ -154,6 +154,12 @@ class AssistantApiService(context: Context) : AutoCloseable {
                                 val limit = (call.args["limit"]?.jsonPrimitive?.intOrNull
                                     ?: SkillCatalog.DEFAULT_SEARCH_LIMIT)
                                     .coerceAtLeast(1)
+                                val tags = call.args["tags"]
+                                    ?.let { value -> value as? JsonArray }
+                                    ?.mapNotNull { element ->
+                                        element.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotBlank)
+                                    }
+                                    .orEmpty()
                                 val query = if (rawQuery.isBlank() ||
                                     resolvedRequest?.message?.contains(rawQuery, ignoreCase = true) == true
                                 ) {
@@ -164,8 +170,9 @@ class AssistantApiService(context: Context) : AutoCloseable {
                                 } else {
                                     rawQuery
                                 }
-                                val cacheKey = "skill|$limit|${query.lowercase(Locale.ROOT)}"
-                                val result = skillCache[cacheKey] ?: SkillTools.findSkillsResult(query, limit)
+                                val cacheKey = "skill|$limit|${tags.sorted().joinToString("|")}|" +
+                                    query.lowercase(Locale.ROOT)
+                                val result = skillCache[cacheKey] ?: SkillTools.findSkillsResult(query, limit, tags)
                                     .also { skillCache[cacheKey] = it }
                                 AssistantToolResult(result)
                         }
@@ -628,12 +635,15 @@ internal fun String.withSkillWorkflow(skillsAvailable: Boolean): String =
         this
     } else {
         "$this\n\n<skill_playbooks>\n" +
-                "find_skills searches written guidance only: playbooks and rules from the " +
-                "developer and the user. It never returns tools or schemas. When a request needs " +
-                "a procedure, or the right way to do it is unclear, call find_skills with the " +
-                "goal, then get_skill with the exact id it returned.\n" +
-                "A skill is guidance, not an action: call the named registered tool directly with the " +
-                        "step's arguments, and never skip a step because the outcome looks obvious.\n</skill_playbooks>"
+                "For every actionable user request, infer one or more discovery tags (for example " +
+                "\"image create\", \"phone control\", \"calendar\", or \"weather\") and call " +
+                "find_skills with the user's goal, tags, and a top-N limit. Read the top matching " +
+                "skill file in full with get_skill before calling any non-skill tool.\n" +
+                "If no matching skill file exists, or get_skill finds no applicable skill, use the " +
+                "narrowest required registered tools directly and work from the request. Never call " +
+                "another tool before the applicable skill file is read. A skill is guidance, not an " +
+                "action: follow its steps and call the named registered tools only after reading it.\n" +
+                "</skill_playbooks>"
     }
 
 /**

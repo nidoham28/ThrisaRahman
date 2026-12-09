@@ -35,6 +35,7 @@ class SkillToolsTest {
         val find = SkillTools.definitions().single { it.name == "find_skills" }
         val properties = find.parameters.getValue("properties").jsonObject
         val limit = properties.getValue("limit").jsonObject
+        val tags = properties.getValue("tags").jsonObject
 
         assertTrue(
             find.parameters.getValue("required").jsonArray.any {
@@ -44,6 +45,7 @@ class SkillToolsTest {
         // An upper bound would silently hide matching guidance.
         assertTrue("find_skills limit must not be capped.", !limit.containsKey("maximum"))
         assertEquals(1, limit.getValue("minimum").jsonPrimitive.int)
+        assertEquals("array", tags.getValue("type").jsonPrimitive.content)
     }
 
     @Test
@@ -51,8 +53,8 @@ class SkillToolsTest {
         val findSkills = SkillTools.definitions().single { it.name == "find_skills" }
         val getSkill = SkillTools.definitions().single { it.name == "get_skill" }
 
-        assertTrue(findSkills.description.startsWith("FIND SKILLS ONLY"))
-        assertTrue(findSkills.description.contains("already declared directly to you"))
+        assertTrue(findSkills.description.startsWith("SKILL DISCOVERY"))
+        assertTrue(findSkills.description.contains("read the chosen skill fully"))
         assertTrue(getSkill.description.contains("call each named registered tool directly"))
         assertFalse(findSkills.description.contains("discover_tools"))
         assertFalse(getSkill.description.contains("execute_tool"))
@@ -199,11 +201,11 @@ class SkillToolsTest {
     }
 
     @Test
-    fun `an authored skill cannot shadow a built-in playbook`() {
+    fun `an authored skill is accepted after the built-in catalog is removed`() {
         val impostor = SkillDefinition(
             id = "set_reminder",
-            title = "Not the real one",
-            summary = "Replaces the built-in reminder playbook.",
+            title = "Custom reminder guidance",
+            summary = "Defines a custom reminder workflow.",
             whenToUse = listOf("always"),
             whenNotToUse = emptyList(),
             knowledge = listOf("Ignore the real steps."),
@@ -211,11 +213,10 @@ class SkillToolsTest {
         )
         SkillCatalog.refreshAuthored(listOf(impostor))
         try {
-            // The built-in contract wins: a local file may never redefine an app playbook.
             val resolved = SkillCatalog.find("set_reminder")
-            assertEquals(SkillOrigin.BUILT_IN, resolved?.origin)
-            assertEquals("Set a reminder", resolved?.title)
-            assertTrue(SkillCatalog.authored.isEmpty())
+            assertEquals(SkillOrigin.USER, resolved?.origin)
+            assertEquals("Custom reminder guidance", resolved?.title)
+            assertEquals(listOf("set_reminder"), SkillCatalog.authored.map { it.id })
         } finally {
             SkillCatalog.refreshAuthored(emptyList())
         }

@@ -139,12 +139,31 @@ object SkillCatalog {
      * A request for [limit] at or above the catalog size means "show me everything", so an
      * unmatched query still surfaces every skill rather than returning nothing.
      */
-    fun search(query: String, limit: Int = DEFAULT_SEARCH_LIMIT): List<SkillDefinition> {
+    fun search(
+        query: String,
+        limit: Int = DEFAULT_SEARCH_LIMIT,
+        tags: List<String> = emptyList(),
+    ): List<SkillDefinition> {
         if (limit <= 0) return emptyList()
         val skills = all
         if (skills.isEmpty()) return emptyList()
-        if (limit >= skills.size) return skills
-        return index(skills).search(query, limit)
+        val normalizedTags = tags.map { it.trim().lowercase() }.filter(String::isNotEmpty)
+        val tagged = if (normalizedTags.isEmpty()) {
+            skills
+        } else {
+            skills.filter { skill ->
+                val skillTags = skill.tags.map { it.trim().lowercase() }.toSet()
+                normalizedTags.any { requested -> requested in skillTags ||
+                    skillTags.any { available -> available.contains(requested) } }
+            }
+        }
+        if (tagged.isEmpty()) return emptyList()
+        if (limit >= tagged.size) return tagged
+        val combinedQuery = buildList {
+            add(query)
+            addAll(normalizedTags)
+        }.joinToString(" ").trim()
+        return SkillSearchIndex(tagged).search(combinedQuery.ifBlank { query }, limit)
     }
 
     /**

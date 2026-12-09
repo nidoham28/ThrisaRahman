@@ -23,6 +23,7 @@ data class StoredSkill(
     val id: String,
     val title: String,
     val summary: String,
+    val tags: List<String> = emptyList(),
     val whenToUse: List<String> = emptyList(),
     val whenNotToUse: List<String> = emptyList(),
     val knowledge: List<String> = emptyList(),
@@ -37,6 +38,7 @@ data class StoredSkill(
         id = id,
         title = title,
         summary = summary,
+        tags = tags,
         // A text-only skill still needs selection rules, so the summary doubles as the fallback.
         // Without it a hand-edited or older record would be unreachable from `find_skills`.
         whenToUse = whenToUse.ifEmpty { listOf(summary) },

@@ -83,7 +83,7 @@ fun MainScreen(
     onOpenSettings: () -> Unit = {},
     onOpenSchedule: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
-    onOpenExtensions: () -> Unit = {},
+    onOpenSkills: () -> Unit = {},
     onOpenMemories: () -> Unit = {},
     onDrawerAction: (DrawerAction) -> Unit = {},
 ) {
@@ -239,7 +239,7 @@ fun MainScreen(
                         DrawerAction.SETTINGS -> onOpenSettings()
                         DrawerAction.SCHEDULE -> onOpenSchedule()
                         DrawerAction.PLUGINS -> onOpenPlugins()
-                        DrawerAction.EXTENSIONS -> onOpenExtensions()
+                        DrawerAction.SKILLS -> onOpenSkills()
                         DrawerAction.MEMORIES -> onOpenMemories()
                         else -> onDrawerAction(action)
                     }

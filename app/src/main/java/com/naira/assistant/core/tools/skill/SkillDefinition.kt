@@ -91,6 +91,7 @@ data class SkillDefinition(
     val id: String,
     val title: String,
     val summary: String,
+    val tags: List<String> = emptyList(),
     val whenToUse: List<String>,
     val whenNotToUse: List<String>,
     val steps: List<SkillStep> = emptyList(),
@@ -106,6 +107,12 @@ data class SkillDefinition(
     /** True when the skill is guidance only and never touches a tool. */
     val isTextOnly: Boolean get() = steps.isEmpty()
 
+    /** Matches a UI or discovery query against all searchable skill text. */
+    fun matches(query: String): Boolean {
+        val needle = query.trim().lowercase()
+        return needle.isEmpty() || searchableText.lowercase().contains(needle)
+    }
+
     /**
      * Text indexed for search: the id, title, summary, selection rules, step instructions and
      * knowledge lines. Tool names are added by the catalog so "delete note" also reaches the
@@ -118,6 +125,8 @@ data class SkillDefinition(
             append(title)
             append(' ')
             append(summary)
+            append(' ')
+            append(tags.joinToString(" "))
             append(' ')
             append(whenToUse.joinToString(" "))
             append(' ')
