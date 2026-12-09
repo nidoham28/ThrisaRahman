@@ -22,11 +22,6 @@ import com.naira.assistant.core.tools.executor.AlarmToolExecutor.executeUpdateAl
 import com.naira.assistant.core.tools.executor.AppToolExecutor.executeCheckAppInstalled
 import com.naira.assistant.core.tools.executor.AppToolExecutor.executeListInstalledApps
 import com.naira.assistant.core.tools.executor.AppToolExecutor.executeOpenApp
-import com.naira.assistant.core.tools.executor.CalendarToolExecutor.executeCreateCalendarEvent
-import com.naira.assistant.core.tools.executor.CalendarToolExecutor.executeDeleteCalendarEvent
-import com.naira.assistant.core.tools.executor.CalendarToolExecutor.executeGetCalendarEvent
-import com.naira.assistant.core.tools.executor.CalendarToolExecutor.executeListCalendarEvents
-import com.naira.assistant.core.tools.executor.CalendarToolExecutor.executeUpdateCalendarEvent
 import com.naira.assistant.core.tools.executor.CommunicationToolExecutor.executeComposeEmail
 import com.naira.assistant.core.tools.executor.CommunicationToolExecutor.executeFindEmailContact
 import com.naira.assistant.core.tools.executor.CommunicationToolExecutor.executeComposeTextMessage
@@ -61,13 +56,6 @@ import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executeCapture
 import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executePerformScreenAction
 import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executeReadScreenText
 import com.naira.assistant.core.tools.executor.TimeToolExecutor.executeGetCurrentTime
-import com.naira.assistant.core.tools.executor.TodoToolExecutor.executeCreateTodo
-import com.naira.assistant.core.tools.executor.TodoToolExecutor.executeDeleteTodo
-import com.naira.assistant.core.tools.executor.TodoToolExecutor.executeListTodos
-import com.naira.assistant.core.tools.executor.TodoToolExecutor.executeMarkTodoDone
-import com.naira.assistant.core.tools.executor.TodoToolExecutor.executeMarkTodoUndone
-import com.naira.assistant.core.tools.executor.TodoToolExecutor.executeSearchTodos
-import com.naira.assistant.core.tools.executor.TodoToolExecutor.executeUpdateTodo
 import com.naira.assistant.core.tools.executor.executeWeatherReport
 import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.ApiKeyStorage
@@ -75,6 +63,8 @@ import com.naira.assistant.domain.settings.EmailContactStorage
 import com.naira.assistant.tool.domain.ToolSpec
 import com.naira.assistant.tool.domain.ToolCall
 import com.naira.assistant.tool.database.FirebaseMemoryStore
+import com.naira.assistant.tool.database.AndroidCalendarStore
+import com.naira.assistant.tool.database.SqliteTodoStore
 import com.naira.assistant.tool.database.SqliteNotesStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +77,18 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 
+private fun managementResult(result: String) =
+    if (result.startsWith("Error:")) {
+        buildJsonObject {
+            put("success", false)
+            put("error", result.removePrefix("Error:").trim())
+        }
+    } else {
+        buildJsonObject {
+            put("success", true)
+            put("result", result)
+        }
+    }
 
 /** Applies app-level tool policy and routes a model tool request to its handler. */
 class ToolCallDispatcher(
@@ -175,11 +177,6 @@ class ToolCallDispatcher(
             "check_app_installed",
             "open_app",
             "control_flashlight",
-            "create_calendar_event",
-            "list_calendar_events",
-            "get_calendar_event",
-            "update_calendar_event",
-            "delete_calendar_event",
             // NewPipeExtractor performs blocking network I/O.
             "search_youtube",
             "get_youtube_video_info",
@@ -192,6 +189,7 @@ class ToolCallDispatcher(
     private fun error(message: String) = buildJsonObject {
         put("error", message)
     }
+
 }
 
 object CommandExecution {
@@ -268,6 +266,8 @@ object CommandExecution {
             ToolRegistry.default(
                 FirebaseMemoryStore(memoryRepo),
                 SqliteNotesStore(noteRepo),
+                SqliteTodoStore(todoRepo),
+                AndroidCalendarStore(appContext),
             )
         }
 
@@ -417,20 +417,14 @@ object CommandExecution {
 
                     // ── Calendar ───────────────────────────────────
 
-                    "create_calendar_event" ->
-                        executeCreateCalendarEvent(call, appContext)
-
-                    "list_calendar_events" ->
-                        executeListCalendarEvents(call, appContext)
-
-                    "get_calendar_event" ->
-                        executeGetCalendarEvent(call, appContext)
-
-                    "update_calendar_event" ->
-                        executeUpdateCalendarEvent(call, appContext)
-
-                    "delete_calendar_event" ->
-                        executeDeleteCalendarEvent(call, appContext)
+                    "calendar_management" ->
+                        memoryToolRegistry.invoke(
+                            ToolCall(
+                                id = "calendar_management",
+                                name = call.name,
+                                arguments = call.args.toString(),
+                            )
+                        ).let { result -> managementResult(result) }
 
                     // ── Alarms & Timers ────────────────────────────
 
@@ -526,26 +520,14 @@ object CommandExecution {
 
                     // ── To-do ──────────────────────────────────────
 
-                    "create_todo" ->
-                        executeCreateTodo(call, todoRepo)
-
-                    "update_todo" ->
-                        executeUpdateTodo(call, todoRepo)
-
-                    "delete_todo" ->
-                        executeDeleteTodo(call, todoRepo)
-
-                    "list_todos" ->
-                        executeListTodos(call, todoRepo)
-
-                    "search_todos" ->
-                        executeSearchTodos(call, todoRepo)
-
-                    "mark_todo_done" ->
-                        executeMarkTodoDone(call, todoRepo)
-
-                    "mark_todo_undone" ->
-                        executeMarkTodoUndone(call, todoRepo)
+                    "todo_management" ->
+                        memoryToolRegistry.invoke(
+                            ToolCall(
+                                id = "todo_management",
+                                name = call.name,
+                                arguments = call.args.toString(),
+                            )
+                        ).let { result -> managementResult(result) }
 
                     // ── Screen Access ──────────────────────────────
 

@@ -133,8 +133,7 @@ private val Categories = listOf(
         "notes_management",
     )),
     PluginCategory("todos", "Tasks", Icons.Outlined.TaskAlt, setOf(
-        "create_todo", "update_todo", "delete_todo", "list_todos",
-        "search_todos", "mark_todo_done", "mark_todo_undone",
+        "todo_management",
     )),
     PluginCategory("reminders", "Reminders", Icons.Outlined.NotificationsNone, setOf(
         "create_reminder", "update_reminder", "delete_reminder",
@@ -146,8 +145,7 @@ private val Categories = listOf(
         "list_alarms", "get_alarm", "show_alarms", "set_timer",
     )),
     PluginCategory("calendar", "Calendar", Icons.Outlined.CalendarMonth, setOf(
-        "create_calendar_event", "update_calendar_event",
-        "delete_calendar_event", "list_calendar_events", "get_calendar_event",
+        "calendar_management",
     )),
     PluginCategory("screen", "Screen control", Icons.Outlined.TouchApp, setOf(
         "capture_screen", "read_screen_text", "perform_screen_action",

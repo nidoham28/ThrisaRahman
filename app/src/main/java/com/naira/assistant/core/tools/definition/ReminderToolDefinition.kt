@@ -76,7 +76,7 @@ fun createReminderTool() = toolSpec(
     description = universalToolDescription(
         purpose = "Creates a reminder with a title and future trigger time in Unix milliseconds; supports recurrence and priority.",
         trigger = "The user asks to set a reminder for a date/time or recurring schedule.",
-        notFor = "Use `create_alarm` for a clock-time alarm and `create_calendar_event` for a calendar event.",
+        notFor = "Use `create_alarm` for a clock-time alarm and `calendar_management` for a calendar event.",
         prerequisite = "A `title` and future `trigger_at_ms` are required; clarify ambiguous times. Use contextual timestamp/local timezone, or `get_current_time` if stale.",
     ),
     parameters = objectTool(

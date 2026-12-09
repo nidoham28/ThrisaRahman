@@ -402,7 +402,8 @@ class AssistantApiServiceTest {
             "perform_screen_action",
             "memory_management",
             "notes_management",
-            "delete_todo",
+            "todo_management",
+            "calendar_management",
         )
 
         assertTrue(protectedTools.all { it in ToolRegistry.settingsPermissionRequiredNames })
@@ -425,8 +426,6 @@ class AssistantApiServiceTest {
                 "list_alarms",
                 "list_installed_apps",
                 "check_app_installed",
-                "list_calendar_events",
-                "get_calendar_event",
                 "get_live_cricket_scores",
                 "get_cricket_matches",
                 "get_cricket_scorecard",
@@ -437,14 +436,13 @@ class AssistantApiServiceTest {
                 "search_reminders",
                 "random_number",
                 "random_boolean",
-                "list_todos",
-                "search_todos",
                 "get_weather_report",
             ),
             parallelToolNames,
         )
         assertFalse("notes_management" in parallelToolNames)
-        assertFalse("delete_todo" in parallelToolNames)
+        assertFalse("todo_management" in parallelToolNames)
+        assertFalse("calendar_management" in parallelToolNames)
         assertFalse("open_app" in parallelToolNames)
     }
 

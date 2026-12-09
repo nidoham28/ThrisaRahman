@@ -224,7 +224,7 @@ private class IntentRule(
                 "calculate", "calculation", "percentage", "percent of",
                 "হিসাব", "শতাংশ", "গণনা",
             )),
-            IntentRule("create_calendar_event", "add something to the calendar", listOf(
+            IntentRule("calendar_management", "manage calendar events", listOf(
                 "calendar", "meeting", "appointment", "schedule a", "book a",
                 "ক্যালেন্ডার", "মিটিং", "অ্যাপয়েন্টমেন্ট",
             )),

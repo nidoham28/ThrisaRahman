@@ -39,17 +39,14 @@ internal object Skills {
                 optional = true,
             ),
             SkillStep(
-                tool = "create_calendar_event",
+                tool = "calendar_management",
                 instruction = "Create the event with a title and an absolute start time.",
-                arguments = "`title` and `start_time_ms` are required and must be Unix epoch " +
-                    "milliseconds. Omit `end_time_ms` to accept the one-hour default, or for an " +
-                    "all-day event set `all_day` true with the date's local midnight. Add " +
-                    "`location` and `description` only from what the user actually said.",
+                arguments = """Use `{"action":"create_calendar_events","title":"...","start_time_ms":<ms>,...}`; add `location` and `description` only when stated.""",
             ),
             SkillStep(
-                tool = "get_calendar_event",
+                tool = "calendar_management",
                 instruction = "Read the created event back to confirm the stored time.",
-                arguments = "Pass the `event_id` returned by `create_calendar_event`.",
+                arguments = """Use `{"action":"read_calendar_events","event_id":<id>}`.""",
                 optional = true,
             ),
         ),
@@ -83,7 +80,7 @@ internal object Skills {
                 optional = true,
             ),
             SkillStep(
-                tool = "list_calendar_events",
+                tool = "calendar_management",
                 instruction = "List the events that fall inside the requested range.",
                 arguments = "`start_from_ms` and `end_to_ms` are optional epoch milliseconds; " +
                     "omit them for the default today-to-30-days window. Use `query` to filter " +
@@ -224,33 +221,33 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "search_todos",
+                tool = "todo_management",
                 instruction = "Locate the task when the user refers to one without giving its id.",
                 arguments = "`query` is required; narrow with `list_name`. Refine the wording " +
                     "rather than invent a task when nothing matches.",
                 optional = true,
             ),
             SkillStep(
-                tool = "create_todo",
+                tool = "todo_management",
                 instruction = "Add the task when a new one is wanted.",
                 arguments = "`title` is required. Optional: `notes`, `due_at_ms` as epoch " +
                     "milliseconds, `priority` of low/normal/high/urgent, `tags`, and `list_name` " +
                     "which defaults to inbox.",
             ),
             SkillStep(
-                tool = "mark_todo_done",
+                tool = "todo_management",
                 instruction = "Complete a task in one call when completion is the only change.",
                 arguments = "`id` is required; use `mark_todo_undone` to reopen it instead.",
                 optional = true,
             ),
             SkillStep(
-                tool = "update_todo",
+                tool = "todo_management",
                 instruction = "Change any other field of an existing task.",
                 arguments = "`id` is required; send only the fields that change.",
                 optional = true,
             ),
             SkillStep(
-                tool = "delete_todo",
+                tool = "todo_management",
                 instruction = "Delete the task only when the user asked for removal.",
                 arguments = "`id` is required.",
                 optional = true,

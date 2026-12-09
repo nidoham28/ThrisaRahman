@@ -172,6 +172,8 @@ The app's `memory_management` tool is declared by `tool/builtin/MemoryManagement
 
 The app's `notes_management` tool is declared by `tool/builtin/NotesManagement.kt` and exposes `create_notes`, `read_notes`, `update_notes`, `delete_notes`, `list_notes`, and `search_notes` actions through the `NotesStore` callback. `tool/database/SqliteNotesStore.kt` adapts it to `NoteRepository`.
 
+Todo and calendar features are also consolidated under `todo_management` and `calendar_management`. Todo actions use `TodoStore` with `SqliteTodoStore`; calendar actions use `CalendarStore` with `AndroidCalendarStore`.
+
 ### Defensive Execution Guarantees
 
 - **Deduplication:** Duplicate tool names are ignored on construction; registration order always wins.

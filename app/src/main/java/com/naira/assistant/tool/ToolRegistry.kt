@@ -8,33 +8,24 @@ import com.naira.assistant.core.tools.definition.composeEmailTool
 import com.naira.assistant.core.tools.definition.composeTextMessageTool
 import com.naira.assistant.core.tools.definition.controlAudioPlaybackTool
 import com.naira.assistant.core.tools.definition.createAlarmTool
-import com.naira.assistant.core.tools.definition.createCalendarEventTool
 import com.naira.assistant.core.tools.definition.createReminderTool
-import com.naira.assistant.core.tools.definition.createTodoTool
 import com.naira.assistant.core.tools.definition.cricketMatchesTool
 import com.naira.assistant.core.tools.definition.cricketScorecardTool
 import com.naira.assistant.core.tools.definition.deleteAlarmTool
-import com.naira.assistant.core.tools.definition.deleteCalendarEventTool
 import com.naira.assistant.core.tools.definition.deleteReminderTool
-import com.naira.assistant.core.tools.definition.deleteTodoTool
 import com.naira.assistant.core.tools.definition.deviceInfoTool
 import com.naira.assistant.core.tools.definition.findEmailContactTool
 import com.naira.assistant.core.tools.definition.findTerminalTool
 import com.naira.assistant.core.tools.definition.flashlightControlTool
 import com.naira.assistant.core.tools.definition.getAlarmTool
-import com.naira.assistant.core.tools.definition.getCalendarEventTool
 import com.naira.assistant.core.tools.definition.getMediaStatusTool
 import com.naira.assistant.core.tools.definition.getWeatherReportTool
 import com.naira.assistant.core.tools.definition.getYouTubeVideoInfoTool
 import com.naira.assistant.core.tools.definition.listAlarmsTool
-import com.naira.assistant.core.tools.definition.listCalendarEventsTool
 import com.naira.assistant.core.tools.definition.listInstalledAppsTool
 import com.naira.assistant.core.tools.definition.listRemindersTool
-import com.naira.assistant.core.tools.definition.listTodosTool
 import com.naira.assistant.core.tools.definition.liveCricketScoresTool
 import com.naira.assistant.core.tools.definition.markReminderDoneTool
-import com.naira.assistant.core.tools.definition.markTodoDoneTool
-import com.naira.assistant.core.tools.definition.markTodoUndoneTool
 import com.naira.assistant.core.tools.definition.mediaPlaybackControlTool
 import com.naira.assistant.core.tools.definition.mediaVolumeControlTool
 import com.naira.assistant.core.tools.definition.nairaDeveloperInfoTool
@@ -49,7 +40,6 @@ import com.naira.assistant.core.tools.definition.randomPictureTool
 import com.naira.assistant.core.tools.definition.readScreenTextTool
 import com.naira.assistant.core.tools.definition.readWikipediaArticleTool
 import com.naira.assistant.core.tools.definition.searchRemindersTool
-import com.naira.assistant.core.tools.definition.searchTodosTool
 import com.naira.assistant.core.tools.definition.searchWikipediaTool
 import com.naira.assistant.core.tools.definition.searchYouTubeTool
 import com.naira.assistant.core.tools.definition.setTimerTool
@@ -61,19 +51,23 @@ import com.naira.assistant.core.tools.definition.snoozeReminderTool
 import com.naira.assistant.core.tools.definition.terminalCalculationTool
 import com.naira.assistant.core.tools.definition.timeTool
 import com.naira.assistant.core.tools.definition.updateAlarmTool
-import com.naira.assistant.core.tools.definition.updateCalendarEventTool
 import com.naira.assistant.core.tools.definition.updateReminderTool
-import com.naira.assistant.core.tools.definition.updateTodoTool
 import com.naira.assistant.core.tools.definition.wifiControlTool
 import com.naira.assistant.tool.builtin.createMemoryTool
 import com.naira.assistant.tool.builtin.memoryManagementToolSpec
 import com.naira.assistant.tool.builtin.createNotesTool
 import com.naira.assistant.tool.builtin.notesManagementToolSpec
+import com.naira.assistant.tool.builtin.createTodoTool
+import com.naira.assistant.tool.builtin.todoManagementToolSpec
+import com.naira.assistant.tool.builtin.createCalendarTool
+import com.naira.assistant.tool.builtin.calendarManagementToolSpec
 import com.naira.assistant.tool.domain.Tool
 import com.naira.assistant.tool.domain.ToolCall
 import com.naira.assistant.tool.domain.ToolSpec
 import com.naira.assistant.tool.domain.callback.MemoryStore
 import com.naira.assistant.tool.domain.callback.NotesStore
+import com.naira.assistant.tool.domain.callback.TodoStore
+import com.naira.assistant.tool.domain.callback.CalendarStore
 import com.naira.assistant.util.JsonObject
 import com.naira.assistant.util.JsonParser
 import kotlinx.coroutines.CancellationException
@@ -144,9 +138,13 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
         fun default(
             memoryStore: MemoryStore,
             notesStore: NotesStore? = null,
+            todoStore: TodoStore? = null,
+            calendarStore: CalendarStore? = null,
         ): ToolRegistry {
             val tools = mutableListOf<Tool>(createMemoryTool(memoryStore))
             if (notesStore != null) tools += createNotesTool(notesStore)
+            if (todoStore != null) tools += createTodoTool(todoStore)
+            if (calendarStore != null) tools += createCalendarTool(calendarStore)
             // নতুন কোনো টুল বানালে শুধু এখানে যোগ করবেন
             return of(*tools.toTypedArray())
         }
@@ -163,10 +161,8 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
         val settingsPermissionRequiredNames = setOf(
             "memory_management",
             "notes_management",
-            "update_calendar_event",
-            "delete_calendar_event",
-            "update_todo",
-            "delete_todo",
+            "todo_management",
+            "calendar_management",
             "update_alarm",
             "delete_alarm",
             "update_reminder",
@@ -201,18 +197,8 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
         val definitions: List<ToolSpec> = listOf(
             memoryManagementToolSpec(),
             notesManagementToolSpec(),
-            createCalendarEventTool(),
-            listCalendarEventsTool(),
-            getCalendarEventTool(),
-            updateCalendarEventTool(),
-            deleteCalendarEventTool(),
-            createTodoTool(),
-            updateTodoTool(),
-            deleteTodoTool(),
-            listTodosTool(),
-            searchTodosTool(),
-            markTodoDoneTool(),
-            markTodoUndoneTool(),
+            todoManagementToolSpec(),
+            calendarManagementToolSpec(),
             createAlarmTool(),
             listAlarmsTool(),
             getAlarmTool(),
@@ -312,8 +298,6 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             "list_alarms",
             "list_installed_apps",
             "check_app_installed",
-            "list_calendar_events",
-            "get_calendar_event",
             "get_live_cricket_scores",
             "get_cricket_matches",
             "get_cricket_scorecard",
@@ -325,8 +309,6 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             "search_reminders",
             "random_number",
             "random_boolean",
-            "list_todos",
-            "search_todos",
             "get_weather_report",
         )
     }
