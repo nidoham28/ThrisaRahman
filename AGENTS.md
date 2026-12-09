@@ -878,17 +878,17 @@ Definition file AI-facing schema/description তৈরি করে; একই f
 | reminders | `tool/builtin/ReminderManagement.kt` (`reminder_management` actions) | `tool/domain/callback/ReminderStore.kt`, `tool/database/RepositoryReminderStore.kt`, `executor/ReminderToolExecutor.kt`, `core/database/reminder/*`, Firebase reminder sync |
 | notes | `tool/builtin/NotesManagement.kt` (`notes_management` actions: `create_notes`, `read_notes`, `update_notes`, `delete_notes`, `list_notes`, `search_notes`) | `tool/domain/callback/NotesStore.kt`, `tool/database/SqliteNotesStore.kt`, `core/database/note/*` |
 | long-term memory | `tool/builtin/MemoryManagement.kt` (`memory_management` actions: `read_memories`, `insert_memories`, `list_memories`, `search_memories`, `update_memories`, `remove_memories`, `merge_memories`) | `tool/builtin/FirebaseMemoryStore.kt`, `tool/domain/callback/MemoryStore.kt`, `core/tools/ToolCallDispatcher.kt`, `core/database/memory/*`, Firebase memory repository |
-| apps, device info/toggles, current time | `tool/builtin/DeviceManagement.kt` (`device_management` actions) | `ToolCallDispatcher.kt`, `AppToolExecutor.kt`, `DeviceToolExecutor.kt`, `DeviceToggleToolExecutor.kt`, `TimeToolExecutor.kt` |
-| screen capture/read/tap/scroll/type | `ScreenToolDefinition.kt` | `ScreenToolExecutor.kt`, `core/service/screen/NairaAccessibilityService.kt` |
-| media status/playback/volume/phone alert | `MediaToolDefinition.kt` | `MediaToolExecutor.kt`, `core/sound/AppMediaPlayer.kt`, `MediaSessionController.kt`, notification controller |
+| device info/toggles/current time/app installation checks | `tool/builtin/DeviceManagement.kt` (`device_management` actions) | `ToolCallDispatcher.kt`, `AppToolExecutor.kt`, `DeviceToolExecutor.kt`, `DeviceToggleToolExecutor.kt`, `TimeToolExecutor.kt` |
+| phone screen/app/alert/notification control | `tool/builtin/PhoneControl.kt` (`phone_control` actions) | `ToolCallDispatcher.kt`, `ScreenToolExecutor.kt`, `AppToolExecutor.kt`, `MediaToolExecutor.kt`, `NotificationToolExecutor.kt`, `core/service/screen/NairaAccessibilityService.kt` |
+| media status/playback/volume | `tool/builtin/MediaManagement.kt` (`media_management` actions) | `ToolCallDispatcher.kt`, `MediaToolExecutor.kt`, `core/sound/AppMediaPlayer.kt`, `MediaSessionController.kt` |
 | YouTube lookup/playback | `NewPipeToolDefinition.kt` | `NewPipeToolExecutor.kt`, NewPipe utilities, `VideoPlaybackController.kt` |
 | Wikipedia search/read | `WikipediaToolDefinition.kt` | `WikipediaToolExecutor.kt`, `WikipediaApiService.kt` |
 | weather | `WeatherToolDefinition.kt` | `WeatherToolExecutor.kt`, `WeatherService.kt` (weather plugin gate) |
-| cricket scores/fixtures/scorecard | `CricketToolDefinition.kt` | `CricketToolExecutor.kt`, `CricApiService.kt` (cricket plugin gate) |
+| cricket scores/fixtures/scorecard | `tool/builtin/LiveCricketNews.kt` (`live_cricket_news` actions) | `ToolCallDispatcher.kt`, `CricketToolExecutor.kt`, `CricApiService.kt` (cricket plugin gate; no news-feed API) |
 | email/contact/SMS/share | `CommunicationToolDefinition.kt` | `CommunicationToolExecutor.kt`, `EmailContactStorage.kt`, Android intents/permissions |
 | terminal executable lookup/integer math | `TerminalToolDefinition.kt`, `TerminalCalculationToolDefinition.kt` | `TerminalToolExecutor.kt`, `TerminalArithmetic.kt`, `:terminal` |
 | notification/toast | `NotificationToolDefinition.kt` | `NotificationToolExecutor.kt`, `AssistantNotifier.kt` |
-| random number/boolean/photo | `RandomToolDefinition.kt` | `RandomToolExecutor.kt` |
+| random number/boolean/photo | `tool/builtin/RandomManagement.kt` (`random_management` actions) | `ToolCallDispatcher.kt`, `RandomToolExecutor.kt` |
 | assistant info | `NairaDeveloperInfoToolDefinition.kt` | `NairaDeveloperInfoToolExecutor.kt` |
 | tool name/description helper | `UniversalToolDescription.kt` | shared helper for tool schema descriptions |
 

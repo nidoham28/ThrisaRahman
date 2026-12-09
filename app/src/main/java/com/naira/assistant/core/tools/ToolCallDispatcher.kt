@@ -66,6 +66,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
@@ -112,6 +113,15 @@ class ToolCallDispatcher(
 ) {
     private val appContext = context.applicationContext
 
+    private suspend fun executeRandomManagementTool(call: FunctionCall): AssistantToolResult {
+        val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
+        return if (action == "random_picture") {
+            executeRandomPictureTool(call)
+        } else {
+            AssistantToolResult(executeRegisteredTool(call))
+        }
+    }
+
     suspend fun execute(call: FunctionCall): AssistantToolResult {
         if (call.name == DELEGATE_TOOL_NAME) return executeSpecialists(call)
 
@@ -128,9 +138,8 @@ class ToolCallDispatcher(
         }
 
         return when (call.name) {
-            "capture_screen" -> executeScreenTool(call) { ScreenToolExecutor.executeCaptureScreen(call, appContext) }
-            "perform_screen_action" -> executeScreenTool(call) { ScreenToolExecutor.executePerformScreenAction(call, appContext) }
-            "random_picture" -> executeRandomPictureTool(call)
+            "phone_control" -> executePhoneControlTool(call)
+            "random_management" -> executeRandomManagementTool(call)
             else -> AssistantToolResult(
                 if (call.name in ioBoundToolNames) {
                     withContext(Dispatchers.IO) { executeRegisteredTool(call) }
@@ -138,6 +147,17 @@ class ToolCallDispatcher(
                     executeRegisteredTool(call)
                 }
             )
+        }
+    }
+
+    private suspend fun executePhoneControlTool(call: FunctionCall): AssistantToolResult {
+        val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
+        return when (action) {
+            in screenPhoneActions -> executeScreenTool(call) { executeRegisteredTool(call) }
+            "list_apps", "open_app" -> AssistantToolResult(
+                withContext(Dispatchers.IO) { executeRegisteredTool(call) },
+            )
+            else -> AssistantToolResult(executeRegisteredTool(call))
         }
     }
 
@@ -195,6 +215,19 @@ class ToolCallDispatcher(
             "play_youtube_video",
             "memory_management",
         )
+        val screenPhoneActions = setOf(
+            "tap",
+            "long_press",
+            "set_text",
+            "scroll",
+            "swipe",
+            "back",
+            "home",
+            "recents",
+            "notifications",
+            "quick_settings",
+            "capture_screen",
+        )
     }
 
     private fun error(message: String) = buildJsonObject {
@@ -204,6 +237,73 @@ class ToolCallDispatcher(
 }
 
 object CommandExecution {
+
+    private fun executeMediaManagement(
+        call: FunctionCall,
+        context: Context,
+    ): JsonObject {
+        val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
+            ?: return buildJsonObject {
+                put("success", false)
+                put("error", "A valid media management action is required.")
+            }
+        val actionCall = managementActionCall(
+            call,
+            action,
+            useOperation = action in setOf("media_playback_control", "media_volume_control"),
+        )
+        return when (action) {
+            "media_playback_control" -> executeMediaPlaybackControl(actionCall, context)
+            "media_volume_control" -> executeMediaVolumeControl(actionCall, context)
+            "get_media_status" -> executeGetMediaStatus(context)
+            else -> buildJsonObject {
+                put("success", false)
+                put("error", "Unknown media management action '$action'.")
+            }
+        }
+    }
+
+    private suspend fun executeLiveCricketNews(
+        call: FunctionCall,
+        cricketToolExecutor: CricketToolExecutor,
+    ): JsonObject {
+        val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
+            ?: return buildJsonObject {
+                put("success", false)
+                put("error", "A valid cricket information action is required.")
+            }
+        val actionCall = managementActionCall(call, action)
+        return when (action) {
+            "get_live_cricket_scores" -> cricketToolExecutor.getLiveScores()
+            "get_cricket_matches" -> cricketToolExecutor.getMatches(actionCall)
+            "get_cricket_scorecard" -> cricketToolExecutor.getScorecard(actionCall)
+            else -> buildJsonObject {
+                put("success", false)
+                put("error", "Unknown cricket information action '$action'.")
+            }
+        }
+    }
+
+    private fun executeRandomManagement(
+        call: FunctionCall,
+        context: Context,
+    ): JsonObject {
+        val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
+            ?: return buildJsonObject {
+                put("success", false)
+                put("error", "A valid random management action is required.")
+            }
+        val actionCall = managementActionCall(call, action)
+        return when (action) {
+            "random_number" -> RandomToolExecutor.executeRandomNumber(actionCall)
+            "random_boolean" -> RandomToolExecutor.executeRandomBoolean(actionCall)
+            "random_picture" -> RandomToolExecutor.executeRandomPicture(actionCall, context).response
+            else -> buildJsonObject {
+                put("success", false)
+                put("error", "Unknown random management action '$action'.")
+            }
+        }
+    }
 
     private fun executeDeviceManagement(
         call: FunctionCall,
@@ -215,7 +315,7 @@ object CommandExecution {
                 put("error", "A valid device management action is required.")
             }
 
-        val actionCall = deviceActionCall(
+        val actionCall = managementActionCall(
             call,
             action,
             useOperation = action in setOf(
@@ -230,9 +330,7 @@ object CommandExecution {
             "control_flashlight" -> executeFlashlightControl(actionCall, context)
             "control_bluetooth" -> executeBluetoothControl(actionCall, context)
             "control_wifi" -> executeWifiControl(actionCall, context)
-            "list_installed_apps" -> executeListInstalledApps(actionCall, context)
             "check_app_installed" -> executeCheckAppInstalled(actionCall, context)
-            "open_app" -> executeOpenApp(actionCall, context)
             else -> buildJsonObject {
                 put("success", false)
                 put("error", "Unknown device management action '$action'.")
@@ -240,7 +338,107 @@ object CommandExecution {
         }
     }
 
-    private fun deviceActionCall(
+    private suspend fun executePhoneControl(
+        call: FunctionCall,
+        context: Context,
+    ): JsonObject {
+        val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
+            ?: return buildJsonObject {
+                put("success", false)
+                put("error", "A valid phone control action is required.")
+            }
+        val actionCall = phoneActionCall(call)
+
+        return when (action) {
+            "read_screen" -> executeReadScreenText(
+                actionCall.copy(name = "read_screen_text"),
+                context,
+            )
+            "capture_screen" -> executeCaptureScreen(
+                actionCall.copy(name = "capture_screen"),
+                context,
+            )
+            "tap" -> {
+                val tapCount = (call.args["tap_count"] as? JsonPrimitive)?.intOrNull ?: 1
+                val target = (call.args["target"] as? JsonPrimitive)?.contentOrNull
+                if (!target.isNullOrBlank() && tapCount == 2) {
+                    return buildJsonObject {
+                        put("success", false)
+                        put("error", "A double tap needs coordinates from a fresh screenshot; semantic targets support one tap.")
+                    }
+                }
+                val screenAction = when {
+                    !target.isNullOrBlank() -> "click_element"
+                    tapCount == 2 -> "double_tap"
+                    else -> "tap"
+                }
+                executePerformScreenAction(
+                    phoneActionCall(call, screenAction, removeTapCount = true),
+                    context,
+                )
+            }
+            "long_press", "set_text", "swipe", "back", "home", "recents",
+            "notifications", "quick_settings" -> {
+                val screenAction = if (action == "set_text") "type_text" else action
+                executePerformScreenAction(
+                    phoneActionCall(call, screenAction),
+                    context,
+                )
+            }
+            "scroll" -> {
+                val direction = (call.args["direction"] as? JsonPrimitive)?.contentOrNull
+                val screenAction = when (direction) {
+                    "up" -> "scroll_up"
+                    "down" -> "scroll_down"
+                    else -> "scroll_element"
+                }
+                executePerformScreenAction(
+                    phoneActionCall(call, screenAction),
+                    context,
+                )
+            }
+            "list_apps" -> executeListInstalledApps(
+                actionCall.copy(name = "list_installed_apps"),
+                context,
+            )
+            "open_app" -> executeOpenApp(
+                actionCall.copy(name = "open_app"),
+                context,
+            )
+            "phone_alert_control" -> executePhoneAlertControl(
+                phoneActionCall(call, operationAsAction = true)
+                    .copy(name = "phone_alert_control"),
+                context,
+            )
+            "show_notification" -> executeShowNotification(
+                actionCall.copy(name = "show_notification"),
+                context,
+            )
+            else -> buildJsonObject {
+                put("success", false)
+                put("error", "Unknown phone control action '$action'.")
+            }
+        }
+    }
+
+    private fun phoneActionCall(
+        call: FunctionCall,
+        innerAction: String? = null,
+        operationAsAction: Boolean = false,
+        removeTapCount: Boolean = false,
+    ): FunctionCall {
+        val arguments = call.args.toMutableMap()
+        arguments.remove("action")
+        if (operationAsAction) {
+            arguments.remove("operation")?.let { arguments["action"] = it }
+        } else if (innerAction != null) {
+            arguments["action"] = JsonPrimitive(innerAction)
+        }
+        if (removeTapCount) arguments.remove("tap_count")
+        return call.copy(args = JsonObject(arguments))
+    }
+
+    private fun managementActionCall(
         call: FunctionCall,
         action: String,
         useOperation: Boolean = false,
@@ -356,19 +554,13 @@ object CommandExecution {
                     "device_management" ->
                         executeDeviceManagement(call, appContext)
 
-                    "random_number" ->
-                        RandomToolExecutor.executeRandomNumber(call)
-
-                    "random_boolean" ->
-                        RandomToolExecutor.executeRandomBoolean(call)
+                    "random_management" ->
+                        executeRandomManagement(call, appContext)
 
                     // ── User-facing messages ──────────────────────
 
                     "show_toast" ->
                         executeShowToast(call, appContext)
-
-                    "show_notification" ->
-                        executeShowNotification(call, appContext)
 
                     // ── Terminal ──────────────────────────────────
 
@@ -383,14 +575,8 @@ object CommandExecution {
 
                     // ── Cricket ───────────────────────────────────
 
-                    "get_live_cricket_scores" ->
-                        cricketToolExecutor.getLiveScores()
-
-                    "get_cricket_matches" ->
-                        cricketToolExecutor.getMatches(call)
-
-                    "get_cricket_scorecard" ->
-                        cricketToolExecutor.getScorecard(call)
+                    "live_cricket_news" ->
+                        executeLiveCricketNews(call, cricketToolExecutor)
 
                     // ── Wikipedia ──────────────────────────────────
 
@@ -426,17 +612,8 @@ object CommandExecution {
 
                     // ── Media ──────────────────────────────────────
 
-                    "media_playback_control" ->
-                        executeMediaPlaybackControl(call, appContext)
-
-                    "media_volume_control" ->
-                        executeMediaVolumeControl(call, appContext)
-
-                    "get_media_status" ->
-                        executeGetMediaStatus(appContext)
-
-                    "phone_alert_control" ->
-                        executePhoneAlertControl(call, appContext)
+                    "media_management" ->
+                        executeMediaManagement(call, appContext)
 
                     // ── YouTube (NewPipeExtractor) ─────────────────
 
@@ -493,16 +670,10 @@ object CommandExecution {
                     "todo_management" ->
                         invokeManagementTool(memoryToolRegistry, call)
 
+                    "phone_control" ->
+                        executePhoneControl(call, appContext)
+
                     // ── Screen Access ──────────────────────────────
-
-                    "capture_screen" ->
-                        executeCaptureScreen(call, appContext)
-
-                    "read_screen_text" ->
-                        executeReadScreenText(call, appContext)
-
-                    "perform_screen_action" ->
-                        executePerformScreenAction(call, appContext)
 
                     // ── Unknown Tool ───────────────────────────────
 

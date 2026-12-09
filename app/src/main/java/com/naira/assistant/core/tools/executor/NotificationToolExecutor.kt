@@ -13,7 +13,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * Executes the `show_toast` and `show_notification` tools.
+ * Executes `show_toast` and the `phone_control` notification action.
  *
  * Both delegate to [AssistantNotifier], so the tool path and any other in-app feature share
  * one delivery implementation instead of duplicating toast and channel setup.
@@ -55,7 +55,7 @@ object NotificationToolExecutor {
         if (message.length > MAX_TOAST_CHARS) {
             return MessageArguments.Invalid(
                 "Toast messages are limited to $MAX_TOAST_CHARS characters on Android 12 and later. " +
-                    "Shorten the message, or use show_notification for the full text.",
+                    "Shorten the message, or use phone_control with action show_notification for the full text.",
             )
         }
         return MessageArguments.Valid(title = DEFAULT_TITLE, message = message)

@@ -29,7 +29,7 @@ fun searchYouTubeTool() = toolSpec(
         trigger = "The user wants to find YouTube content, or a play request needs a video " +
                 "picked from search results.",
         notFor = "Do not use to open a URL the user already gave (use `play_youtube_audio` or " +
-                "`open_app`), to obtain a stream/audio URL (use `get_youtube_video_info`), or " +
+                "`phone_control` with action `open_app`), to obtain a stream/audio URL (use `get_youtube_video_info`), or " +
                 "to control playback (use `control_audio_playback`).",
         prerequisite = "A specific `query` is required. Results are YouTube only; never invent " +
                 "titles, ids, or view counts that the result does not contain.",
@@ -97,7 +97,7 @@ fun playYouTubeAudioTool() = toolSpec(
                 "what is playing.",
         trigger = "The user asks to play or listen to a song or video by name or link.",
         notFor = "Do not use for local files, other streaming apps, or system volume " +
-                "(use `media_playback_control` and `media_volume_control`). Do not use it to " +
+                "(use `media_management` with the matching action). Do not use it to " +
                 "watch video (use `play_youtube_video`), and do not use it as a search: pass " +
                 "`query` and let the tool pick, or search first.",
         prerequisite = "Provide `video` as a URL/id, or `query` to play the first search " +
@@ -161,8 +161,8 @@ fun controlAudioPlaybackTool() = toolSpec(
         purpose = "Reports, pauses, resumes or stops the audio that `play_youtube_audio` started.",
         trigger = "The user asks what is playing, or asks to pause, resume, or stop the audio " +
                 "this assistant started.",
-        notFor = "Do not use for other apps' playback (use `media_playback_control`), for " +
-                "volume (use `media_volume_control`), or for video (the popup has its own " +
+        notFor = "Do not use for other apps' playback or volume (use `media_management`), " +
+                "or for video (the popup has its own " +
                 "controls).",
         prerequisite = "`action` must be status, pause, resume, or stop. Report honestly when " +
                 "nothing is playing.",

@@ -85,7 +85,7 @@ class InstructionsTest {
     fun `background results are reported through the message tools`() {
         val prompt = prompt()
 
-        assertTrue(prompt.contains("show_notification"))
+        assertTrue(prompt.contains("phone_control"))
         assertTrue(prompt.contains("show_toast"))
         assertTrue(prompt.contains("while no Naira screen is visible"))
         assertTrue(prompt.contains("Report each result once"))

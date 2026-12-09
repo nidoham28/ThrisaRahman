@@ -31,8 +31,7 @@ import kotlin.coroutines.resume
 import androidx.core.graphics.scale
 
 /**
- * The app's accessibility service — the engine behind the AI screen-access tools
- * (capture_screen / read_screen_text / perform_screen_action).
+ * The app's accessibility service — the engine behind the phone_control screen actions.
  *
  * It is enabled by the user in the system accessibility settings (never at
  * runtime), so app code reaches it through the static [instance] holder:
@@ -94,7 +93,7 @@ class NairaAccessibilityService : AccessibilityService() {
 
         /** [lastError] value when the platform is too old for screenshot capture. */
         const val ERROR_NOT_SUPPORTED =
-            "Screen capture needs Android 11 or newer. Use read_screen_text instead."
+            "Screen capture needs Android 11 or newer. Use phone_control with action read_screen instead."
 
         /** [lastError] value when Android's ~1/second screenshot limit was hit. */
         const val ERROR_RATE_LIMITED =
@@ -403,7 +402,7 @@ class NairaAccessibilityService : AccessibilityService() {
             "The current window cannot be captured. Try again."
         ERROR_TAKE_SCREENSHOT_SECURE_WINDOW ->
             "This window is marked secure by its app, so Android blocks screenshots. " +
-                    "Use read_screen_text instead."
+                    "Use phone_control with action read_screen instead."
         else -> "Android could not capture the screen. Try again in a moment."
     }
 

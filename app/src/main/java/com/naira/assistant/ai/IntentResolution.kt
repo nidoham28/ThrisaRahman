@@ -180,8 +180,8 @@ private class IntentRule(
             IntentRule("device_management", "switch Bluetooth", listOf(
                 "bluetooth", "ব্লুটুথ",
             )),
-            IntentRule("device_management", "open an app", listOf(
-                "open app", "launch app", "start app", "খোলো", "ওপেন করো", "চালু করো",
+            IntentRule("phone_control", "open an app", listOf(
+                "open app", "open", "launch app", "launch", "start app", "খোলো", "ওপেন করো", "চালু করো",
             )),
             IntentRule("device_management", "check the device status", listOf(
                 "battery", "charging", "storage", "device info", "phone info",
@@ -197,18 +197,18 @@ private class IntentRule(
             IntentRule("compose_email", "send an email", listOf(
                 "email", "e mail", "mail", "ইমেইল", "মেইল",
             )),
-            IntentRule("media_playback_control", "control playback", listOf(
+            IntentRule("media_management", "control playback", listOf(
                 "play music", "play a song", "pause", "resume", "next song",
                 "previous song", "গান", "সঙ্গীত", "বাজাও", "প্লে",
             )),
-            IntentRule("media_volume_control", "change the volume", listOf(
+            IntentRule("media_management", "change the volume", listOf(
                 "volume", "louder", "quieter", "mute", "unmute", "ভলিউম", "জোরে", "আওয়াজ",
             )),
-            IntentRule("phone_alert_control", "ring the phone", listOf(
+            IntentRule("phone_control", "ring the phone", listOf(
                 "find my phone", "ring the phone", "where is my phone", "phone is missing",
                 "ফোন বাজাও", "ফোন কোথায়",
             )),
-            IntentRule("get_live_cricket_scores", "check live cricket scores", listOf(
+            IntentRule("live_cricket_news", "check live cricket scores", listOf(
                 "cricket", "live score", "match score", "ক্রিকেট", "ম্যাচ", "স্কোর",
             )),
             IntentRule("terminal_calculate", "calculate something", listOf(
@@ -219,17 +219,29 @@ private class IntentRule(
                 "calendar", "meeting", "appointment", "schedule a", "book a",
                 "ক্যালেন্ডার", "মিটিং", "অ্যাপয়েন্টমেন্ট",
             )),
-            IntentRule("capture_screen", "capture the screen", listOf(
+            IntentRule("phone_control", "capture the screen", listOf(
                 "screenshot", "screen shot", "capture screen", "স্ক্রিনশট",
             )),
-            IntentRule("read_screen_text", "read what is on the screen", listOf(
+            IntentRule("phone_control", "read what is on the screen", listOf(
                 "read the screen", "on the screen", "স্ক্রিনে কী",
             )),
-            IntentRule("device_management", "list the installed apps", listOf(
+            IntentRule("phone_control", "list the installed apps", listOf(
                 "installed apps", "list apps", "which apps",
             )),
-            IntentRule("random_number", "pick a random number", listOf(
+            IntentRule("phone_control", "control the phone screen", listOf(
+                "tap screen", "tap the screen", "long press", "set text", "type on screen", "scroll",
+                "swipe", "go back", "back button", "go home", "home screen",
+                "recent apps", "notification shade", "quick settings",
+                "show notification", "show a notification", "post a notification",
+                "send a notification", "ফোনে নোটিফিকেশন",
+            )),
+            IntentRule("media_management", "check media status", listOf(
+                "media status", "what is playing", "what's playing", "is music playing",
+            )),
+            IntentRule("random_management", "pick a random result", listOf(
                 "random number", "random",
+                "coin flip", "flip a coin", "yes or no", "heads or tails",
+                "random photo", "random picture", "surprise me with a photo",
             )),
         )
     }

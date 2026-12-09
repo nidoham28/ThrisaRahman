@@ -1,9 +1,12 @@
 package com.naira.assistant.core.tools.executor
 
 import com.naira.assistant.tool.ToolRegistry
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MediaToolExecutorTest {
@@ -27,6 +30,12 @@ class MediaToolExecutorTest {
 
     @Test
     fun phoneAlertControlIsExposedToTheAssistant() {
-        assertNotNull(ToolRegistry.definitions.find { it.name == "phone_alert_control" })
+        val phoneControl = requireNotNull(ToolRegistry.find("phone_control"))
+        val actions = phoneControl.parameters.getValue("properties")
+            .jsonObject.getValue("action").jsonObject.getValue("enum").jsonArray
+            .map { it.jsonPrimitive.content }
+
+        assertTrue("phone_alert_control" in actions)
+        assertNull(ToolRegistry.find("phone_alert_control"))
     }
 }

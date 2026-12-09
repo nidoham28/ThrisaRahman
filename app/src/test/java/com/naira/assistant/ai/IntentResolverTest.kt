@@ -53,6 +53,42 @@ class IntentResolverTest {
     }
 
     @Test
+    fun `phone interaction requests resolve to the consolidated tool`() {
+        listOf(
+            "read the screen",
+            "tap the screen",
+            "scroll down",
+            "open youtube",
+            "list apps",
+            "show a notification",
+            "find my phone",
+            "open quick settings",
+        ).forEach { request ->
+            assertEquals(
+                request,
+                "phone_control",
+                resolve(request).inferredTools.firstOrNull(),
+            )
+        }
+    }
+
+    @Test
+    fun `media cricket and random requests resolve to grouped tools`() {
+        val requests = mapOf(
+            "play music" to "media_management",
+            "change the volume" to "media_management",
+            "what is playing" to "media_management",
+            "live cricket score" to "live_cricket_news",
+            "flip a coin" to "random_management",
+            "random photo" to "random_management",
+        )
+
+        requests.forEach { (request, expectedTool) ->
+            assertEquals(expectedTool, resolve(request).inferredTools.firstOrNull())
+        }
+    }
+
+    @Test
     fun `a follow up inherits the previous capability`() {
         val resolved = resolve("and tomorrow?", previous = "set an alarm for six")
 
@@ -98,6 +134,7 @@ class IntentResolverTest {
             "how much is 20 percent of 340", "cricket score", "where is my phone",
             "play music", "remind me to call dad", "weather in dhaka",
             "open youtube", "bluetooth off", "what time is it", "email boss",
+            "tap the screen", "quick settings", "show a notification", "list apps",
         )
 
         sampleMessages.forEach { message ->

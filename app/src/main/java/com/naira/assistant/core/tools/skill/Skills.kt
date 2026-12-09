@@ -483,7 +483,7 @@ internal object Skills {
         ),
         whenNotToUse = listOf(
             "The user asks for a specific song, video, or channel — use `watch_or_listen_youtube`.",
-            "The user asks about a ringing phone or its alert mode — call `phone_alert_control` directly.",
+            "The user asks about a ringing phone or its alert mode — use `phone_control` with action `phone_alert_control`.",
         ),
         steps = listOf(
             SkillStep(
@@ -493,21 +493,23 @@ internal object Skills {
                     "volume level.",
             ),
             SkillStep(
-                tool = "media_playback_control",
+                tool = "media_management",
                 instruction = "Change the playback state when a change was asked for.",
-                arguments = "`action` selects what to do; `seconds` applies to a seek-style action.",
+                arguments = "Use `action` `media_playback_control` and set `operation` to the " +
+                    "playback command; `seconds` applies to fast-forward or rewind.",
                 optional = true,
             ),
             SkillStep(
-                tool = "media_volume_control",
+                tool = "media_management",
                 instruction = "Change or check the volume.",
-                arguments = "Use `level_percent` for an absolute level or `steps` to nudge the " +
-                    "current level.",
+                arguments = "Use `action` `media_volume_control` and set `operation` to the " +
+                    "volume command; use `level_percent` or `steps` where appropriate.",
                 optional = true,
             ),
             SkillStep(
-                tool = "get_media_status",
+                tool = "media_management",
                 instruction = "Report the current playback state and volume without changing them.",
+                arguments = """Use `{"action":"get_media_status"}`.""",
                 optional = true,
             ),
         ),
@@ -530,7 +532,7 @@ internal object Skills {
         ),
         whenNotToUse = listOf(
             "The request needs work inside the app — use `drive_another_app`.",
-            "The user only asks what apps are installed — use `device_management` with action `list_installed_apps`.",
+            "The user only asks what apps are installed — use `phone_control` with action `list_apps`.",
         ),
         steps = listOf(
             SkillStep(
@@ -540,9 +542,9 @@ internal object Skills {
                     "found first?",
             ),
             SkillStep(
-                tool = "device_management",
+                tool = "phone_control",
                 instruction = "Resolve an app named loosely, or confirm which package matches.",
-                arguments = """Use `{"action":"list_installed_apps","query":"..."}`; raise `limit` above 50 only when the list is long.""",
+                arguments = """Use `{"action":"list_apps","query":"..."}`; raise `limit` above 50 only when the list is long.""",
                 optional = true,
             ),
             SkillStep(
@@ -552,9 +554,9 @@ internal object Skills {
                 optional = true,
             ),
             SkillStep(
-                tool = "device_management",
+                tool = "phone_control",
                 instruction = "Launch the app the user named.",
-                arguments = """Use `{"action":"open_app","app_name":"..."}` or provide the exact `package_name`; prefer the package returned by `list_installed_apps`.""",
+                arguments = """Use `{"action":"open_app","app_name":"..."}` or provide the exact `package_name`; prefer the package returned by `list_apps`.""",
                 optional = true,
             ),
         ),
@@ -584,32 +586,35 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "device_management",
+                tool = "phone_control",
                 instruction = "Open the app the work happens in.",
                 arguments = """Use `{"action":"open_app","app_name":"..."}` or provide the exact `package_name`.""",
                 optional = true,
             ),
             SkillStep(
-                tool = "read_screen_text",
+                tool = "phone_control",
                 instruction = "Read what is on screen and identify the exact element to use.",
+                arguments = """Use `{"action":"read_screen"}`.""",
                 optional = true,
             ),
             SkillStep(
-                tool = "capture_screen",
+                tool = "phone_control",
                 instruction = "Capture the screen when coordinates are needed.",
+                arguments = """Use `{"action":"capture_screen"}`.""",
                 optional = true,
             ),
             SkillStep(
-                tool = "perform_screen_action",
+                tool = "phone_control",
                 instruction = "Perform the tap, scroll, or text entry the step needs.",
-                arguments = "`action` is required. Prefer semantic actions such as click_element " +
-                    "with `target` over raw coordinates. Take `x`/`y` only from the most recent " +
-                    "capture. `type_text` needs `text` and does not submit.",
+                arguments = "Set `action` to `tap`, `scroll`, `swipe`, or `set_text`. Prefer a " +
+                    "`target` label over raw coordinates. Take coordinates only from the most " +
+                    "recent capture. `set_text` needs `text` and does not submit.",
             ),
             SkillStep(
-                tool = "read_screen_text",
+                tool = "phone_control",
                 instruction = "Re-read the screen after each action to confirm it worked before " +
                     "the next step.",
+                arguments = """Use `{"action":"read_screen"}`.""",
                 optional = true,
             ),
         ),
@@ -755,19 +760,22 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "get_live_cricket_scores",
+                tool = "live_cricket_news",
                 instruction = "Report scores for matches in progress.",
+                arguments = """Use `{"action":"get_live_cricket_scores"}`.""",
             ),
             SkillStep(
-                tool = "get_cricket_matches",
+                tool = "live_cricket_news",
                 instruction = "List fixtures when nothing is live.",
-                arguments = "`offset` pages through the fixture list.",
+                arguments = "Set `action` to `get_cricket_matches`; `offset` pages through " +
+                    "the fixture list.",
                 optional = true,
             ),
             SkillStep(
-                tool = "get_cricket_scorecard",
+                tool = "live_cricket_news",
                 instruction = "Fetch the detailed scorecard for one match.",
-                arguments = "`match_id` is required and comes from the live or fixture list.",
+                arguments = "Set `action` to `get_cricket_scorecard`; `match_id` must come " +
+                    "from the live-score or fixture result.",
                 optional = true,
             ),
         ),
@@ -880,9 +888,10 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "show_notification",
+                tool = "phone_control",
                 instruction = "Post the outcome to the notification tray.",
-                arguments = "`title` and `message` are required; keep the message to the result.",
+                arguments = "Use `action` `show_notification`; include `title` when useful and " +
+                    "keep the required `message` limited to the result.",
             ),
             SkillStep(
                 tool = "show_toast",

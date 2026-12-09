@@ -143,15 +143,14 @@ private val Categories = listOf(
     PluginCategory("calendar", "Calendar", Icons.Outlined.CalendarMonth, setOf(
         "calendar_management",
     )),
-    PluginCategory("screen", "Screen control", Icons.Outlined.TouchApp, setOf(
-        "capture_screen", "read_screen_text", "perform_screen_action",
+    PluginCategory("screen", "Phone control", Icons.Outlined.TouchApp, setOf(
+        "phone_control",
     )),
     PluginCategory("apps", "Apps & device", Icons.Outlined.Apps, setOf(
         "device_management",
     )),
     PluginCategory("media", "Media", Icons.Outlined.MusicNote, setOf(
-        "media_playback_control", "media_volume_control",
-        "get_media_status", "phone_alert_control",
+        "media_management",
     )),
     PluginCategory("youtube", "YouTube", Icons.Outlined.PlayCircle, setOf(
         "search_youtube", "get_youtube_video_info",
@@ -164,11 +163,11 @@ private val Categories = listOf(
         "compose_email", "find_email_contact", "compose_text_message", "share_text",
     )),
     PluginCategory("messages", "Alerts & messages", Icons.Outlined.Campaign, setOf(
-        "show_toast", "show_notification",
+        "show_toast",
     )),
     PluginCategory("developer", "Developer", Icons.Outlined.Terminal, setOf(
         "terminal_find_tool", "terminal_calculate", "get_naira_info",
-        "random_number", "random_boolean", "random_picture",
+        "random_management",
     )),
 )
 

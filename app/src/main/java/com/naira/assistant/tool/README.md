@@ -176,7 +176,13 @@ Todo and calendar features are also consolidated under `todo_management` and `ca
 
 Reminder and alarm actions are consolidated under `reminder_management` and `alarm_management`. `RepositoryReminderStore` delegates reminder operations to the existing Firebase-backed repository/executor, while `AndroidAlarmStore` preserves the alarm repository and Android Clock handoff behavior.
 
-Time, device information, device toggles, and installed-app operations are consolidated under `device_management` in `tool/builtin/DeviceManagement.kt`, with actions `get_current_time`, `get_device_info`, `control_flashlight`, `control_bluetooth`, `control_wifi`, `list_installed_apps`, `check_app_installed`, and `open_app`. Its `action` selects the operation; flashlight, Bluetooth, and Wi-Fi sub-actions use `operation`. `ToolCallDispatcher` maps these actions to the existing Android-aware executors.
+Time, device information, device toggles, and app installation checks are consolidated under `device_management` in `tool/builtin/DeviceManagement.kt`, with actions `get_current_time`, `get_device_info`, `control_flashlight`, `control_bluetooth`, `control_wifi`, and `check_app_installed`. Its `action` selects the operation; flashlight, Bluetooth, and Wi-Fi sub-actions use `operation`.
+
+Screen access, installed-app listing and launch, phone alerts, and notifications are consolidated under `phone_control` in `tool/builtin/PhoneControl.kt`. Its actions include `read_screen`, `tap`, `long_press`, `set_text`, `scroll`, `swipe`, `back`, `home`, `recents`, `notifications`, `quick_settings`, `list_apps`, `open_app`, `capture_screen`, `phone_alert_control`, and `show_notification`. `ToolCallDispatcher` maps the action variants to the existing Android-aware executors; screen actions require Accessibility access and notification delivery requires notification permission.
+
+Media playback, media volume, and current media status are consolidated under `media_management` in `tool/builtin/MediaManagement.kt`. Use `action` to choose `media_playback_control`, `media_volume_control`, or `get_media_status`; playback and volume operations are passed through `operation`.
+
+Cricket scores, fixtures, and scorecards are consolidated under `live_cricket_news` in `tool/builtin/LiveCricketNews.kt` and remain gated by the Cricket plugin. The current CricAPI integration does not provide a separate news feed. Random numbers, boolean/coin-flip results, and random local photos are consolidated under `random_management` in `tool/builtin/RandomManagement.kt`; local photo access is required only for its `random_picture` action.
 
 ### Defensive Execution Guarantees
 

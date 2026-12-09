@@ -203,16 +203,15 @@ class SkillCatalogTest {
 
     @Test
     fun `step state reports availability and permission requirements`() {
-        val skill = SkillCatalog.skillsUsing("media_volume_control").single()
-        val step = skill.steps.first { it.tool == "media_volume_control" }
+        val skill = SkillCatalog.skillsUsing("media_management").single()
+        val step = skill.steps.first { it.tool == "media_management" }
 
         val unavailable = SkillCatalog.stepState(step.tool, availableTools = emptySet())
-        val available = SkillCatalog.stepState(step.tool, availableTools = setOf("media_volume_control"))
+        val available = SkillCatalog.stepState(step.tool, availableTools = setOf("media_management"))
 
         assertFalse(unavailable.available)
         assertTrue(available.available)
-        // Volume control is gated behind a settings permission, so a skill must be able to say so.
-        assertTrue(available.permissionRequired)
+        assertFalse(available.permissionRequired)
 
         val reasoningStep = SkillCatalog.stepState(null, availableTools = emptySet())
         assertTrue("A reasoning-only step is never unavailable.", reasoningStep.available)

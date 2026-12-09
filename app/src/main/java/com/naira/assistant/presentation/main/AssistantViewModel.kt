@@ -917,9 +917,7 @@ class AssistantViewModel(
                     if (tool.toolName == "generate_image") {
                         context.generatedImageUri = imageUri
                         context.generatedImageSavedTo = response["saved_to"]?.jsonPrimitive?.contentOrNull
-                    } else if (tool.toolName == "capture_screen" ||
-                        tool.toolName == "perform_screen_action"
-                    ) {
+                    } else if (tool.toolName == "phone_control") {
                         context.generatedImageUri = imageUri
                         context.generatedImageSavedTo = null
                     }

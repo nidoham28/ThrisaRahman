@@ -133,7 +133,7 @@ class AssistantToolMappingTest {
         val call = listOf(
             AgentPart.Tool(
                 toolCallId = "approval-1",
-                toolName = "perform_screen_action",
+                toolName = "phone_control",
                 input = """{"action":"tap"}""",
             ),
         ).toUiToolCalls().single()

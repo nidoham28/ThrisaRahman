@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,20 +22,25 @@ import org.junit.Test
 class NotificationToolExecutorTest {
 
     @Test
-    fun `both message tools are registered and require only a message`() {
-        listOf("show_toast", "show_notification").forEach { name ->
-            val tool = requireNotNull(ToolRegistry.find(name)) { "$name must be registered." }
-            val required = tool.parameters.getValue("required").jsonArray
-                .map { it.jsonPrimitive.content }
+    fun `toast stays standalone while notifications are a phone control action`() {
+        val toast = requireNotNull(ToolRegistry.find("show_toast"))
+        val toastRequired = toast.parameters.getValue("required").jsonArray
+            .map { it.jsonPrimitive.content }
+        val phoneControl = requireNotNull(ToolRegistry.find("phone_control"))
+        val properties = phoneControl.parameters.getValue("properties").jsonObject
+        val actions = properties.getValue("action").jsonObject
+            .getValue("enum").jsonArray.map { it.jsonPrimitive.content }
 
-            assertEquals(listOf("message"), required)
-            assertTrue(tool.parameters.getValue("properties").jsonObject.containsKey("message"))
-        }
+        assertEquals(listOf("message"), toastRequired)
+        assertTrue(toast.parameters.getValue("properties").jsonObject.containsKey("message"))
+        assertTrue("show_notification" in actions)
+        assertTrue(properties.containsKey("message"))
+        assertNull(ToolRegistry.find("show_notification"))
     }
 
     @Test
     fun `notification title is optional with a schema default`() {
-        val title = requireNotNull(ToolRegistry.find("show_notification"))
+        val title = requireNotNull(ToolRegistry.find("phone_control"))
             .parameters.getValue("properties").jsonObject
             .getValue("title").jsonObject
 
@@ -44,7 +50,7 @@ class NotificationToolExecutorTest {
 
     @Test
     fun `posting to the tray is permission gated but a toast is not`() {
-        assertTrue("show_notification" in ToolRegistry.settingsPermissionRequiredNames)
+        assertTrue("phone_control" in ToolRegistry.settingsPermissionRequiredNames)
         assertTrue("show_toast" !in ToolRegistry.settingsPermissionRequiredNames)
     }
 
@@ -53,10 +59,8 @@ class NotificationToolExecutorTest {
         val toast = requireNotNull(ToolRegistry.find("show_toast"))
 
         // The assistant must not pick a toast for a background result, where it cannot be seen.
+        assertTrue(toast.description.contains("phone_control"))
         assertTrue(toast.description.contains("show_notification"))
-        assertTrue(
-            requireNotNull(ToolRegistry.find("show_notification")).description.contains("show_toast"),
-        )
     }
 
     // ------------------------------------------------------------------

@@ -25,12 +25,11 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Executes AI screen-access tools using NairaAccessibilityService.
+ * Executes phone-control screen operations using NairaAccessibilityService.
  *
  * Supports:
- * - capture_screen
- * - read_screen_text
- * - perform_screen_action
+ * - screenshot capture and screen text reading
+ * - tap, scroll, swipe, and global navigation actions
  * - Computer Use actions
  *
  * Screenshot bytes are consumed separately from screenshot dimensions.
@@ -198,7 +197,7 @@ object ScreenToolExecutor {
         return if (text.isNullOrBlank()) {
             error(
                 "The current window exposes no readable accessibility text. " +
-                        "Try capture_screen instead."
+                        "Use phone_control with action capture_screen instead."
             )
         } else {
             buildJsonObject {
@@ -305,13 +304,17 @@ object ScreenToolExecutor {
                     AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
                 ).toResult("notifications", "Requested the notification shade.")
 
+                "quick_settings" -> service.performGlobal(
+                    AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
+                ).toResult("quick_settings", "Requested Quick Settings.")
+
                 "type_text" -> executeTypeText(service, call)
 
                 else -> error(
                     "Unknown screen action '$action'. Supported actions: " +
                             "tap, double_tap, long_press, click_element, swipe, " +
                             "scroll_element, scroll_up, scroll_down, back, home, " +
-                            "recents, notifications, type_text."
+                            "recents, notifications, quick_settings, type_text."
                 )
             }
         } catch (cancelled: CancellationException) {

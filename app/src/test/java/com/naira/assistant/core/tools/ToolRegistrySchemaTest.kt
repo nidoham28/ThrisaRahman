@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -104,6 +105,52 @@ class ToolRegistrySchemaTest {
     }
 
     @Test
+    fun `media cricket and random actions are grouped under their management tools`() {
+        val groupedActions = mapOf(
+            "media_management" to setOf(
+                "media_playback_control",
+                "media_volume_control",
+                "get_media_status",
+            ),
+            "live_cricket_news" to setOf(
+                "get_live_cricket_scores",
+                "get_cricket_matches",
+                "get_cricket_scorecard",
+            ),
+            "random_management" to setOf(
+                "random_number",
+                "random_boolean",
+                "random_picture",
+            ),
+        )
+
+        groupedActions.forEach { (toolName, expectedActions) ->
+            val tool = ToolRegistry.find(toolName)
+                ?: error("$toolName must be registered.")
+            val actions = tool.parameters.toKotlinxJsonObject()
+                .getValue("properties").jsonObject
+                .getValue("action").jsonObject
+                .getValue("enum").jsonArray
+                .map { it.jsonPrimitive.content }
+
+            assertEquals(expectedActions, actions.toSet())
+        }
+
+        assertNull(ToolRegistry.find("media_playback_control"))
+        assertNull(ToolRegistry.find("media_volume_control"))
+        assertNull(ToolRegistry.find("get_media_status"))
+        assertNull(ToolRegistry.find("get_live_cricket_scores"))
+        assertNull(ToolRegistry.find("get_cricket_matches"))
+        assertNull(ToolRegistry.find("get_cricket_scorecard"))
+        assertNull(ToolRegistry.find("random_number"))
+        assertNull(ToolRegistry.find("random_boolean"))
+        assertNull(ToolRegistry.find("random_picture"))
+        assertTrue(ToolRegistry.isParallelizable("live_cricket_news"))
+        assertFalse(ToolRegistry.isParallelizable("media_management"))
+        assertFalse(ToolRegistry.isParallelizable("random_management"))
+    }
+
+    @Test
     fun `custom tools are only exposed when their plugin is installed`() {
         val systemOnlyNames = ToolRegistry.definitionsForInstalledCustomPlugins(emptySet())
             .map { it.name }
@@ -111,12 +158,17 @@ class ToolRegistrySchemaTest {
         val weatherInstalledNames = ToolRegistry.definitionsForInstalledCustomPlugins(setOf("weather"))
             .map { it.name }
             .toSet()
+        val cricketInstalledNames = ToolRegistry.definitionsForInstalledCustomPlugins(setOf("cricket"))
+            .map { it.name }
+            .toSet()
 
         assertTrue("System tools stay available.", "device_management" in systemOnlyNames)
         assertFalse("Weather tools stay hidden until installed.", "get_weather_report" in systemOnlyNames)
-        assertFalse("Cricket tools stay hidden until installed.", "get_live_cricket_scores" in systemOnlyNames)
+        assertFalse("Cricket tools stay hidden until installed.", "live_cricket_news" in systemOnlyNames)
         assertTrue("Installing Weather exposes its tool.", "get_weather_report" in weatherInstalledNames)
-        assertFalse("Installing Weather does not expose Cricket.", "get_live_cricket_scores" in weatherInstalledNames)
+        assertFalse("Installing Weather does not expose Cricket.", "live_cricket_news" in weatherInstalledNames)
+        assertTrue("Installing Cricket exposes its tool.", "live_cricket_news" in cricketInstalledNames)
+        assertFalse("Installing Cricket does not expose Weather.", "get_weather_report" in cricketInstalledNames)
     }
 
     @Test

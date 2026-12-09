@@ -1,34 +1,20 @@
 package com.naira.assistant.tool
 
 import com.naira.assistant.core.tools.ToolSearchEngine
-import com.naira.assistant.core.tools.definition.captureScreenTool
 import com.naira.assistant.core.tools.definition.composeEmailTool
 import com.naira.assistant.core.tools.definition.composeTextMessageTool
 import com.naira.assistant.core.tools.definition.controlAudioPlaybackTool
-import com.naira.assistant.core.tools.definition.cricketMatchesTool
-import com.naira.assistant.core.tools.definition.cricketScorecardTool
 import com.naira.assistant.core.tools.definition.findEmailContactTool
 import com.naira.assistant.core.tools.definition.findTerminalTool
-import com.naira.assistant.core.tools.definition.getMediaStatusTool
 import com.naira.assistant.core.tools.definition.getWeatherReportTool
 import com.naira.assistant.core.tools.definition.getYouTubeVideoInfoTool
-import com.naira.assistant.core.tools.definition.liveCricketScoresTool
-import com.naira.assistant.core.tools.definition.mediaPlaybackControlTool
-import com.naira.assistant.core.tools.definition.mediaVolumeControlTool
 import com.naira.assistant.core.tools.definition.nairaDeveloperInfoTool
-import com.naira.assistant.core.tools.definition.performScreenActionTool
-import com.naira.assistant.core.tools.definition.phoneAlertControlTool
 import com.naira.assistant.core.tools.definition.playYouTubeAudioTool
 import com.naira.assistant.core.tools.definition.playYouTubeVideoTool
-import com.naira.assistant.core.tools.definition.randomBooleanTool
-import com.naira.assistant.core.tools.definition.randomNumberTool
-import com.naira.assistant.core.tools.definition.randomPictureTool
-import com.naira.assistant.core.tools.definition.readScreenTextTool
 import com.naira.assistant.core.tools.definition.readWikipediaArticleTool
 import com.naira.assistant.core.tools.definition.searchWikipediaTool
 import com.naira.assistant.core.tools.definition.searchYouTubeTool
 import com.naira.assistant.core.tools.definition.shareTextTool
-import com.naira.assistant.core.tools.definition.showNotificationTool
 import com.naira.assistant.core.tools.definition.showToastTool
 import com.naira.assistant.core.tools.definition.terminalCalculationTool
 import com.naira.assistant.tool.builtin.createMemoryTool
@@ -42,6 +28,10 @@ import com.naira.assistant.tool.builtin.calendarManagementToolSpec
 import com.naira.assistant.tool.builtin.alarmManagementToolSpec
 import com.naira.assistant.tool.builtin.reminderManagementToolSpec
 import com.naira.assistant.tool.builtin.deviceManagementToolSpec
+import com.naira.assistant.tool.builtin.phoneControlToolSpec
+import com.naira.assistant.tool.builtin.mediaManagementToolSpec
+import com.naira.assistant.tool.builtin.liveCricketNewsToolSpec
+import com.naira.assistant.tool.builtin.randomManagementToolSpec
 import com.naira.assistant.tool.builtin.createAlarmManagementTool
 import com.naira.assistant.tool.builtin.createReminderManagementTool
 import com.naira.assistant.tool.domain.Tool
@@ -140,11 +130,7 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
 
         val customPluginTools: Map<String, Set<String>> = mapOf(
             "weather" to setOf("get_weather_report"),
-            "cricket" to setOf(
-                "get_live_cricket_scores",
-                "get_cricket_matches",
-                "get_cricket_scorecard",
-            ),
+            "cricket" to setOf("live_cricket_news"),
         )
 
         val settingsPermissionRequiredNames = setOf(
@@ -155,25 +141,14 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             "alarm_management",
             "reminder_management",
             "device_management",
-
-            "capture_screen",
-            "read_screen_text",
-            "perform_screen_action",
-            "phone_alert_control",
-            "media_playback_control",
-            "media_volume_control",
-            "get_media_status",
+            "phone_control",
+            
             "compose_email",
             "compose_text_message",
             "share_text",
             "find_email_contact",
-            "get_live_cricket_scores",
-            "get_cricket_matches",
-            "get_cricket_scorecard",
             "terminal_find_tool",
             "terminal_calculate",
-            "random_picture",
-            "show_notification",
         )
 
         val definitions: List<ToolSpec> = listOf(
@@ -184,13 +159,8 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             alarmManagementToolSpec(),
             reminderManagementToolSpec(),
             deviceManagementToolSpec(),
-            captureScreenTool(),
-            readScreenTextTool(),
-            performScreenActionTool(),
-            mediaPlaybackControlTool(),
-            mediaVolumeControlTool(),
-            getMediaStatusTool(),
-            phoneAlertControlTool(),
+            phoneControlToolSpec(),
+            mediaManagementToolSpec(),
             searchYouTubeTool(),
             searchWikipediaTool(),
             readWikipediaArticleTool(),
@@ -202,18 +172,13 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             composeTextMessageTool(),
             shareTextTool(),
             findEmailContactTool(),
-            liveCricketScoresTool(),
-            cricketMatchesTool(),
-            cricketScorecardTool(),
+            liveCricketNewsToolSpec(),
             findTerminalTool(),
             terminalCalculationTool(),
             nairaDeveloperInfoTool(),
             getWeatherReportTool(),
-            randomNumberTool(),
-            randomBooleanTool(),
-            randomPictureTool(),
+            randomManagementToolSpec(),
             showToastTool(),
-            showNotificationTool(),
         ).also { registered ->
             val duplicateNames = registered.groupingBy(ToolSpec::name)
                 .eachCount()
@@ -257,13 +222,8 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             }).search(query, topK)
 
         private val parallelizableToolNames = setOf(
-            "get_live_cricket_scores",
-            "get_cricket_matches",
-            "get_cricket_scorecard",
+            "live_cricket_news",
             "search_youtube",
-
-            "random_number",
-            "random_boolean",
             "get_weather_report",
         )
     }

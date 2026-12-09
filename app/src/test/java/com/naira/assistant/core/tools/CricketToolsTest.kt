@@ -15,24 +15,22 @@ import org.junit.Test
 class CricketToolsTest {
 
     @Test
-    fun `cricket tools are registered with scorecard match id requirement`() {
-        val tools = ToolRegistry.definitions
-            .filter { it.name.startsWith("get_") && it.name.contains("cricket") }
-            .associateBy { it.name }
+    fun `live cricket tool groups score actions and declares a scorecard match id`() {
+        val tool = ToolRegistry.find("live_cricket_news")
+            ?: error("The live cricket tool must be registered.")
+        val properties = tool.parameters.toKotlinxJsonObject()["properties"]?.jsonObject
+            ?: error("The live cricket tool must declare properties.")
 
         assertEquals(
-            setOf(
-                "get_live_cricket_scores",
-                "get_cricket_matches",
-                "get_cricket_scorecard",
-            ),
-            tools.keys,
+            setOf("get_live_cricket_scores", "get_cricket_matches", "get_cricket_scorecard"),
+            properties.getValue("action").jsonObject.getValue("enum").jsonArray
+                .map { it.jsonPrimitive.content }.toSet(),
         )
         assertEquals(
             "match_id",
-            tools.getValue("get_cricket_scorecard").parameters.toKotlinxJsonObject()["required"]
-                ?.jsonArray?.single()?.jsonPrimitive?.content,
+            properties.getValue("match_id").jsonObject.getValue("type").jsonPrimitive.content,
         )
+        assertFalse(ToolRegistry.definitions.any { it.name.startsWith("get_") && it.name.contains("cricket") })
     }
 
     @Test

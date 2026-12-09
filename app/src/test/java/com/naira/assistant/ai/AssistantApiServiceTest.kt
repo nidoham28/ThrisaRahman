@@ -364,8 +364,8 @@ class AssistantApiServiceTest {
     @Test
     fun `high impact tools do not request runtime approval`() {
         val spec = ToolSpec(
-            name = "perform_screen_action",
-            description = "Interact with the current screen",
+            name = "phone_control",
+            description = "Interact with the current phone",
             parameters = buildJsonObject { put("type", "object") }.toCustomJsonObject(),
         )
         val tool = spec.toAgentTool {
@@ -392,9 +392,7 @@ class AssistantApiServiceTest {
     @Test
     fun `registered privacy and destructive tools require settings permission`() {
         val protectedTools = setOf(
-            "capture_screen",
-            "read_screen_text",
-            "perform_screen_action",
+            "phone_control",
             "memory_management",
             "notes_management",
             "todo_management",
@@ -420,12 +418,8 @@ class AssistantApiServiceTest {
 
         assertEquals(
             setOf(
-                "get_live_cricket_scores",
-                "get_cricket_matches",
-                "get_cricket_scorecard",
+                "live_cricket_news",
                 "search_youtube",
-                "random_number",
-                "random_boolean",
                 "get_weather_report",
             ),
             parallelToolNames,
@@ -434,6 +428,8 @@ class AssistantApiServiceTest {
         assertFalse("todo_management" in parallelToolNames)
         assertFalse("calendar_management" in parallelToolNames)
         assertFalse("device_management" in parallelToolNames)
+        assertFalse("media_management" in parallelToolNames)
+        assertFalse("random_management" in parallelToolNames)
         assertFalse("open_app" in parallelToolNames)
     }
 

@@ -28,9 +28,7 @@ class DeviceManagementToolSchemaTest {
                 "control_flashlight",
                 "control_bluetooth",
                 "control_wifi",
-                "list_installed_apps",
                 "check_app_installed",
-                "open_app",
             ),
             actions,
         )
@@ -59,16 +57,19 @@ class DeviceManagementToolSchemaTest {
     }
 
     @Test
-    fun `installed app list limit matches executor bounds and default`() {
-        val deviceTool = ToolRegistry.find("device_management")
-            ?: error("Device management must be registered.")
-        val limit = deviceTool
+    fun `app listing and launch are consolidated under phone control`() {
+        val phoneTool = ToolRegistry.find("phone_control")
+            ?: error("Phone control must be registered.")
+        val properties = phoneTool
             .parameters.toKotlinxJsonObject()
             .getValue("properties")
             .jsonObject
-            .getValue("limit")
-            .jsonObject
+        val actions = properties.getValue("action").jsonObject
+            .getValue("enum").jsonArray.map { it.jsonPrimitive.content }.toSet()
+        val limit = properties.getValue("limit").jsonObject
 
+        assertTrue("list_apps" in actions)
+        assertTrue("open_app" in actions)
         assertEquals(1, limit.getValue("minimum").jsonPrimitive.intOrNull)
         assertEquals(100, limit.getValue("maximum").jsonPrimitive.intOrNull)
         assertEquals(50, limit.getValue("default").jsonPrimitive.intOrNull)
