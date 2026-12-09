@@ -86,7 +86,7 @@ class SkillToolsTest {
     fun `get skill returns the ordered playbook with arguments and availability`() {
         val result = SkillTools.getSkillResult(
             skillId = "set_reminder",
-            availableTools = setOf("create_reminder", "get_current_time"),
+            availableTools = setOf("reminder_management", "get_current_time"),
         )
 
         assertEquals("true", result.getValue("found").jsonPrimitive.content)
@@ -102,7 +102,9 @@ class SkillToolsTest {
             steps.first().getValue("step").jsonPrimitive.int,
         )
 
-        val create = steps.single { it.getValue("tool").jsonPrimitive.content == "create_reminder" }
+        val create = steps.single {
+            it["arguments"]?.jsonPrimitive?.content.orEmpty().contains("create_reminders")
+        }
         assertTrue(
             "A step must carry the argument guidance the model needs.",
             create.getValue("arguments").jsonPrimitive.content.contains("trigger_at_ms"),
@@ -110,11 +112,11 @@ class SkillToolsTest {
         assertEquals("true", create.getValue("available").jsonPrimitive.content)
 
         // Reporting a tool the user has not enabled lets the model explain before it fails.
-        val unavailable = steps.single {
-            it.getValue("tool").jsonPrimitive.content == "search_reminders"
+        val searchReminder = steps.single {
+            it["arguments"]?.jsonPrimitive?.content.orEmpty().contains("search_reminders")
         }
-        assertEquals("false", unavailable.getValue("available").jsonPrimitive.content)
-        assertEquals("true", unavailable.getValue("optional").jsonPrimitive.content)
+        assertEquals("true", searchReminder.getValue("available").jsonPrimitive.content)
+        assertEquals("true", searchReminder.getValue("optional").jsonPrimitive.content)
     }
 
     @Test

@@ -60,6 +60,50 @@ class ToolRegistrySchemaTest {
     }
 
     @Test
+    fun `reminder and alarm actions are grouped under their management tools`() {
+        val names = ToolRegistry.definitions.map { it.name }.toSet()
+        val expectedActions = mapOf(
+            "reminder_management" to setOf(
+                "create_reminders",
+                "read_reminders",
+                "update_reminders",
+                "delete_reminders",
+                "list_reminders",
+                "search_reminders",
+                "snooze_reminders",
+                "mark_reminders_done",
+            ),
+            "alarm_management" to setOf(
+                "create_alarms",
+                "read_alarms",
+                "list_alarms",
+                "update_alarms",
+                "delete_alarms",
+                "set_timers",
+                "show_alarms",
+            ),
+        )
+
+        expectedActions.forEach { (toolName, actions) ->
+            val tool = ToolRegistry.find(toolName)
+                ?: error("$toolName must be registered.")
+            val actionNames = tool.parameters.toKotlinxJsonObject()
+                .getValue("properties").jsonObject
+                .getValue("action").jsonObject
+                .getValue("enum").jsonArray
+                .map { it.jsonPrimitive.content }
+
+            assertEquals(actions, actionNames.toSet())
+        }
+
+        assertTrue("reminder_management" in names)
+        assertTrue("alarm_management" in names)
+        assertFalse("create_reminder" in names)
+        assertFalse("get_alarm" in names)
+        assertFalse("list_alarms" in names)
+    }
+
+    @Test
     fun `custom tools are only exposed when their plugin is installed`() {
         val systemOnlyNames = ToolRegistry.definitionsForInstalledCustomPlugins(emptySet())
             .map { it.name }

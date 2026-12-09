@@ -872,10 +872,10 @@ Definition file AI-facing schema/description তৈরি করে; একই f
 
 | Feature/capability | Definition | Executor/service/storage |
 |---|---|---|
-| alarm, timer | `definition/AlarmToolDefinition.kt` | `executor/AlarmToolExecutor.kt`, `core/database/alarm/*`, Android Alarm APIs |
+| alarm, timer | `tool/builtin/AlarmManagement.kt` (`alarm_management` actions) | `tool/domain/callback/AlarmStore.kt`, `tool/database/AndroidAlarmStore.kt`, `executor/AlarmToolExecutor.kt`, `core/database/alarm/*`, Android Alarm APIs |
 | calendar events | `tool/builtin/CalendarManagement.kt` (`calendar_management`: `create_calendar_events`, `read_calendar_events`, `list_calendar_events`, `update_calendar_events`, `delete_calendar_events`) | `tool/domain/callback/CalendarStore.kt`, `tool/database/AndroidCalendarStore.kt`, Android Calendar Provider |
 | todos | `tool/builtin/TodoManagement.kt` (`todo_management`: `create_todos`, `read_todos`, `update_todos`, `delete_todos`, `list_todos`, `search_todos`, `mark_todos_done`, `mark_todos_undone`) | `tool/domain/callback/TodoStore.kt`, `tool/database/SqliteTodoStore.kt`, `core/database/todo/*` |
-| reminders | `ReminderToolDefinition.kt` | `ReminderToolExecutor.kt`, `core/database/reminder/*`, Firebase reminder sync |
+| reminders | `tool/builtin/ReminderManagement.kt` (`reminder_management` actions) | `tool/domain/callback/ReminderStore.kt`, `tool/database/RepositoryReminderStore.kt`, `executor/ReminderToolExecutor.kt`, `core/database/reminder/*`, Firebase reminder sync |
 | notes | `tool/builtin/NotesManagement.kt` (`notes_management` actions: `create_notes`, `read_notes`, `update_notes`, `delete_notes`, `list_notes`, `search_notes`) | `tool/domain/callback/NotesStore.kt`, `tool/database/SqliteNotesStore.kt`, `core/database/note/*` |
 | long-term memory | `tool/builtin/MemoryManagement.kt` (`memory_management` actions: `read_memories`, `insert_memories`, `list_memories`, `search_memories`, `update_memories`, `remove_memories`, `merge_memories`) | `tool/builtin/FirebaseMemoryStore.kt`, `tool/domain/callback/MemoryStore.kt`, `core/tools/ToolCallDispatcher.kt`, `core/database/memory/*`, Firebase memory repository |
 | installed apps/open app | `AppToolDefinition.kt` | `AppToolExecutor.kt` |

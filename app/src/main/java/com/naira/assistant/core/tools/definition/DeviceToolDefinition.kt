@@ -9,7 +9,7 @@ fun timeTool() = toolSpec(
     description = universalToolDescription(
         purpose = "Returns the current date and time for an IANA timezone; defaults to `Asia/Dhaka`.",
         trigger = "The user asks for the current time/date, a specific timezone is needed, or the available timestamp may be stale.",
-        notFor = "Do not call again when the contextual timestamp is sufficient; use `create_reminder` for reminders, `calendar_management` for calendar events, or `todo_management` for tasks.",
+        notFor = "Do not call again when the contextual timestamp is sufficient; use `reminder_management` for reminders, `calendar_management` for calendar events, or `todo_management` for tasks.",
         prerequisite = "Provide a valid IANA timezone when requested; otherwise `Asia/Dhaka` is used.",
     ),
     parameters = buildJsonObject {

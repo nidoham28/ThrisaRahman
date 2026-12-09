@@ -68,8 +68,8 @@ class AssistantToolMappingTest {
         val call = listOf(
             AgentPart.Tool(
                 toolCallId = "call-failure",
-                toolName = "create_reminder",
-                input = """{"title":"Take medicine"}""",
+                toolName = "reminder_management",
+                input = """{"action":"create_reminders","title":"Take medicine"}""",
                 output = listOf(
                     AgentPart.Text("""{"success":false,"error":"Invalid timestamp"}""")
                 ),
@@ -100,12 +100,15 @@ class AssistantToolMappingTest {
         val calls = listOf(
             AgentPart.Tool(
                 toolCallId = "call-5",
-                toolName = "create_reminder",
-                input = """{"title":"Take med""", // incomplete JSON mid-stream
+                toolName = "reminder_management",
+                input = """{"action":"create_reminders","title":"Take med""", // incomplete JSON mid-stream
             ),
         ).toUiToolCalls()
 
-        assertEquals("""{"title":"Take med""", calls.single().input)
+        assertEquals(
+            """{"action":"create_reminders","title":"Take med""",
+            calls.single().input,
+        )
     }
 
     @Test

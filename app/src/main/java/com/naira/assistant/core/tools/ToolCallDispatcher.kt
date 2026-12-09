@@ -12,13 +12,6 @@ import com.naira.assistant.core.database.todo.SqliteTodoDatabase
 import com.naira.assistant.core.service.FirebaseAuthService
 import com.naira.assistant.core.sync.FirebaseMemoryRepository
 import com.naira.assistant.core.sync.FirebaseReminderRepository
-import com.naira.assistant.core.tools.executor.AlarmToolExecutor.executeCreateAlarm
-import com.naira.assistant.core.tools.executor.AlarmToolExecutor.executeDeleteAlarm
-import com.naira.assistant.core.tools.executor.AlarmToolExecutor.executeGetAlarm
-import com.naira.assistant.core.tools.executor.AlarmToolExecutor.executeListAlarms
-import com.naira.assistant.core.tools.executor.AlarmToolExecutor.executeSetTimer
-import com.naira.assistant.core.tools.executor.AlarmToolExecutor.executeShowAlarms
-import com.naira.assistant.core.tools.executor.AlarmToolExecutor.executeUpdateAlarm
 import com.naira.assistant.core.tools.executor.AppToolExecutor.executeCheckAppInstalled
 import com.naira.assistant.core.tools.executor.AppToolExecutor.executeListInstalledApps
 import com.naira.assistant.core.tools.executor.AppToolExecutor.executeOpenApp
@@ -44,13 +37,6 @@ import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeMediaVol
 import com.naira.assistant.core.tools.executor.MediaToolExecutor.executePhoneAlertControl
 import com.naira.assistant.core.tools.executor.NotificationToolExecutor.executeShowNotification
 import com.naira.assistant.core.tools.executor.NotificationToolExecutor.executeShowToast
-import com.naira.assistant.core.tools.executor.ReminderToolExecutor.executeCreateReminder
-import com.naira.assistant.core.tools.executor.ReminderToolExecutor.executeDeleteReminder
-import com.naira.assistant.core.tools.executor.ReminderToolExecutor.executeListReminders
-import com.naira.assistant.core.tools.executor.ReminderToolExecutor.executeMarkReminderDone
-import com.naira.assistant.core.tools.executor.ReminderToolExecutor.executeSearchReminders
-import com.naira.assistant.core.tools.executor.ReminderToolExecutor.executeSnoozeReminder
-import com.naira.assistant.core.tools.executor.ReminderToolExecutor.executeUpdateReminder
 import com.naira.assistant.core.tools.executor.ScreenToolExecutor
 import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executeCaptureScreen
 import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executePerformScreenAction
@@ -66,19 +52,44 @@ import com.naira.assistant.tool.database.FirebaseMemoryStore
 import com.naira.assistant.tool.database.AndroidCalendarStore
 import com.naira.assistant.tool.database.SqliteTodoStore
 import com.naira.assistant.tool.database.SqliteNotesStore
+import com.naira.assistant.tool.database.AndroidAlarmStore
+import com.naira.assistant.tool.database.RepositoryReminderStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.put
 
-private fun managementResult(result: String) =
-    if (result.startsWith("Error:")) {
+private suspend fun invokeManagementTool(
+    registry: ToolRegistry,
+    call: FunctionCall,
+): JsonObject = managementResult(
+    registry.invoke(
+        ToolCall(
+            id = call.id ?: call.name,
+            name = call.name,
+            arguments = call.args.toString(),
+        )
+    )
+)
+
+private fun managementResult(result: String): JsonObject {
+    val structuredResult = if (result.trimStart().startsWith("{")) {
+        Json.parseToJsonElement(result) as? JsonObject
+    } else {
+        null
+    }
+    if (structuredResult?.get("success")?.let { (it as? JsonPrimitive)?.booleanOrNull } != null) {
+        return structuredResult
+    }
+    return if (result.startsWith("Error:")) {
         buildJsonObject {
             put("success", false)
             put("error", result.removePrefix("Error:").trim())
@@ -89,6 +100,7 @@ private fun managementResult(result: String) =
             put("result", result)
         }
     }
+}
 
 /** Applies app-level tool policy and routes a model tool request to its handler. */
 class ToolCallDispatcher(
@@ -262,17 +274,18 @@ object CommandExecution {
         val memoryRepo: MemoryRepository by lazy {
             FirebaseMemoryRepository.getInstance()
         }
+        val reminderRepo: ReminderRepository by lazy {
+            FirebaseReminderRepository.getInstance()
+        }
         val memoryToolRegistry by lazy {
             ToolRegistry.default(
                 FirebaseMemoryStore(memoryRepo),
                 SqliteNotesStore(noteRepo),
                 SqliteTodoStore(todoRepo),
                 AndroidCalendarStore(appContext),
+                RepositoryReminderStore(reminderRepo),
+                AndroidAlarmStore(appContext, alarmRepo),
             )
-        }
-
-        val reminderRepo: ReminderRepository by lazy {
-            FirebaseReminderRepository.getInstance()
         }
 
         return { call ->
@@ -428,106 +441,28 @@ object CommandExecution {
 
                     // ── Alarms & Timers ────────────────────────────
 
-                    "create_alarm" ->
-                        executeCreateAlarm(call, appContext, alarmRepo)
-
-                    "list_alarms" ->
-                        executeListAlarms(call, alarmRepo)
-
-                    "get_alarm" ->
-                        executeGetAlarm(call, alarmRepo)
-
-                    "update_alarm" ->
-                        executeUpdateAlarm(call, appContext, alarmRepo)
-
-                    "delete_alarm" ->
-                        executeDeleteAlarm(call, alarmRepo)
-
-                    "set_timer" ->
-                        executeSetTimer(call, appContext)
-
-                    "show_alarms" ->
-                        executeShowAlarms(appContext)
+                    "alarm_management" ->
+                        invokeManagementTool(memoryToolRegistry, call)
 
                     // ── Long-term Memory ───────────────────────────
 
                     "memory_management" ->
-                        memoryToolRegistry.invoke(
-                            ToolCall(
-                                id = "memory_management",
-                                name = call.name,
-                                arguments = call.args.toString(),
-                            )
-                        ).let { result ->
-                            if (result.startsWith("Error:")) {
-                                buildJsonObject {
-                                    put("success", false)
-                                    put("error", result.removePrefix("Error:").trim())
-                                }
-                            } else {
-                                buildJsonObject {
-                                    put("success", true)
-                                    put("result", result)
-                                }
-                            }
-                        }
+                        invokeManagementTool(memoryToolRegistry, call)
 
                     // ── Reminders ──────────────────────────────────
 
-                    "create_reminder" ->
-                        executeCreateReminder(call, reminderRepo)
-
-                    "update_reminder" ->
-                        executeUpdateReminder(call, reminderRepo)
-
-                    "delete_reminder" ->
-                        executeDeleteReminder(call, reminderRepo)
-
-                    "list_reminders" ->
-                        executeListReminders(call, reminderRepo)
-
-                    "search_reminders" ->
-                        executeSearchReminders(call, reminderRepo)
-
-                    "snooze_reminder" ->
-                        executeSnoozeReminder(call, reminderRepo)
-
-                    "mark_reminder_done" ->
-                        executeMarkReminderDone(call, reminderRepo)
+                    "reminder_management" ->
+                        invokeManagementTool(memoryToolRegistry, call)
 
                     // ── Notes ──────────────────────────────────────
 
                     "notes_management" ->
-                        memoryToolRegistry.invoke(
-                            ToolCall(
-                                id = "notes_management",
-                                name = call.name,
-                                arguments = call.args.toString(),
-                            )
-                        ).let { result ->
-                            if (result.startsWith("Error:")) {
-                                buildJsonObject {
-                                    put("success", false)
-                                    put("error", result.removePrefix("Error:").trim())
-                                }
-                            } else {
-                                buildJsonObject {
-                                    put("success", true)
-                                    put("result", result)
-                                }
-                            }
-                        }
+                        invokeManagementTool(memoryToolRegistry, call)
 
                     // ── To-do ──────────────────────────────────────
 
                     "todo_management" ->
-                        memoryToolRegistry.invoke(
-                            ToolCall(
-                                id = "todo_management",
-                                name = call.name,
-                                arguments = call.args.toString(),
-                            )
-                        ).let { result -> managementResult(result) }
+                        invokeManagementTool(memoryToolRegistry, call)
 
                     // ── Screen Access ──────────────────────────────
 

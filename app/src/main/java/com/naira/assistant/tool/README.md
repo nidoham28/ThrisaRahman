@@ -174,6 +174,8 @@ The app's `notes_management` tool is declared by `tool/builtin/NotesManagement.k
 
 Todo and calendar features are also consolidated under `todo_management` and `calendar_management`. Todo actions use `TodoStore` with `SqliteTodoStore`; calendar actions use `CalendarStore` with `AndroidCalendarStore`.
 
+Reminder and alarm actions are consolidated under `reminder_management` and `alarm_management`. `RepositoryReminderStore` delegates reminder operations to the existing Firebase-backed repository/executor, while `AndroidAlarmStore` preserves the alarm repository and Android Clock handoff behavior.
+
 ### Defensive Execution Guarantees
 
 - **Deduplication:** Duplicate tool names are ignored on construction; registration order always wins.

@@ -136,13 +136,10 @@ private val Categories = listOf(
         "todo_management",
     )),
     PluginCategory("reminders", "Reminders", Icons.Outlined.NotificationsNone, setOf(
-        "create_reminder", "update_reminder", "delete_reminder",
-        "list_reminders", "search_reminders", "snooze_reminder",
-        "mark_reminder_done",
+        "reminder_management",
     )),
     PluginCategory("alarms", "Alarms", Icons.Outlined.Alarm, setOf(
-        "create_alarm", "update_alarm", "delete_alarm",
-        "list_alarms", "get_alarm", "show_alarms", "set_timer",
+        "alarm_management",
     )),
     PluginCategory("calendar", "Calendar", Icons.Outlined.CalendarMonth, setOf(
         "calendar_management",

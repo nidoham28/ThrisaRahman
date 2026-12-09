@@ -70,7 +70,7 @@ internal object Skills {
             "The user asks whether they are free at a particular time.",
         ),
         whenNotToUse = listOf(
-            "The user asks about reminder nudges — use `set_reminder` or `search_reminders`.",
+            "The user asks about reminder nudges — use `reminder_management`.",
             "The user asks about tasks — use `manage_todo_task`.",
         ),
         steps = listOf(
@@ -119,17 +119,14 @@ internal object Skills {
                 optional = true,
             ),
             SkillStep(
-                tool = "create_reminder",
+                tool = "reminder_management",
                 instruction = "Create the reminder at the computed moment.",
-                arguments = "`title` and `trigger_at_ms` are required, and `trigger_at_ms` must " +
-                    "be a future Unix epoch millisecond value. Set `recurrence` only when the " +
-                    "user asked to repeat, and add `recurrence_interval` in minutes for a custom " +
-                    "pattern. Use `tags` for a grouping the user mentioned.",
+                arguments = """Use `{"action":"create_reminders","title":"...","trigger_at_ms":<future_ms>}`; set recurrence only when requested.""",
             ),
             SkillStep(
-                tool = "search_reminders",
+                tool = "reminder_management",
                 instruction = "Confirm the reminder now exists when the user asks to see it.",
-                arguments = "`query` is required and matches reminder titles and notes.",
+                arguments = """Use `{"action":"search_reminders","query":"..."}`.""",
                 optional = true,
             ),
         ),
@@ -153,43 +150,39 @@ internal object Skills {
             "The user asks to start a countdown timer.",
         ),
         whenNotToUse = listOf(
-            "The user wants a note-style reminder rather than a ringing alarm — use `set_reminder`.",
+            "The user wants a note-style reminder rather than a ringing alarm — use `reminder_management`.",
             "The user wants a calendar appointment — use `schedule_event`.",
         ),
         steps = listOf(
             SkillStep(
-                tool = "create_alarm",
+                tool = "alarm_management",
                 instruction = "Create the alarm when a new one is wanted.",
-                arguments = "`hour` uses 24-hour form and must be paired with `minute`. Add " +
-                    "`label` when the user names the alarm's purpose, `days` for a weekly repeat, " +
-                    "and `vibrate` only as the user asks.",
+                arguments = """Use `{"action":"create_alarms","hour":<0-23>,"minute":<0-59>}`. Add repeat days only when requested.""",
             ),
             SkillStep(
-                tool = "set_timer",
+                tool = "alarm_management",
                 instruction = "Start a countdown instead, when the request is a duration such as " +
                     "\"in 20 minutes\".",
-                arguments = "`length_seconds` is the duration in seconds; add `label` to name it.",
+                arguments = """Use `{"action":"set_timers","length_seconds":<seconds>}`.""",
                 optional = true,
             ),
             SkillStep(
-                tool = "list_alarms",
+                tool = "alarm_management",
                 instruction = "Find the existing alarm's `id` when the user wants to change or " +
                     "remove one.",
-                arguments = "Set `enabled_only` true to ignore disabled alarms; `limit` pages the " +
-                    "result.",
+                arguments = """Use `{"action":"list_alarms","enabled_only":true}` as needed.""",
                 optional = true,
             ),
             SkillStep(
-                tool = "update_alarm",
+                tool = "alarm_management",
                 instruction = "Change only the fields the user named on an existing alarm.",
-                arguments = "`id` is required and comes from `list_alarms`. Supply only the " +
-                    "changed fields; `hour` and `minute` replace the clock time.",
+                arguments = """Use `{"action":"update_alarms","id":<id>,...}` with only requested fields.""",
                 optional = true,
             ),
             SkillStep(
-                tool = "delete_alarm",
+                tool = "alarm_management",
                 instruction = "Remove an alarm the user asked to delete.",
-                arguments = "`id` is required and comes from `list_alarms`.",
+                arguments = """Use `{"action":"delete_alarms","id":<id>}` with an ID from `list_alarms`.""",
                 optional = true,
             ),
         ),

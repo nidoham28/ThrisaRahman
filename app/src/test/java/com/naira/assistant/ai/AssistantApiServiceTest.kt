@@ -404,6 +404,8 @@ class AssistantApiServiceTest {
             "notes_management",
             "todo_management",
             "calendar_management",
+            "reminder_management",
+            "alarm_management",
         )
 
         assertTrue(protectedTools.all { it in ToolRegistry.settingsPermissionRequiredNames })
@@ -422,8 +424,6 @@ class AssistantApiServiceTest {
 
         assertEquals(
             setOf(
-                "get_alarm",
-                "list_alarms",
                 "list_installed_apps",
                 "check_app_installed",
                 "get_live_cricket_scores",
@@ -432,8 +432,6 @@ class AssistantApiServiceTest {
                 "get_current_time",
                 "get_device_info",
                 "search_youtube",
-                "list_reminders",
-                "search_reminders",
                 "random_number",
                 "random_boolean",
                 "get_weather_report",

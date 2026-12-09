@@ -193,7 +193,7 @@ class SkillCatalogTest {
 
     @Test
     fun `a tool reports the skills that explain how to use it`() {
-        val reminderUsers = SkillCatalog.skillsUsing("create_reminder").map(SkillDefinition::id)
+        val reminderUsers = SkillCatalog.skillsUsing("reminder_management").map(SkillDefinition::id)
         val calendarUsers = SkillCatalog.skillsUsing("calendar_management").map(SkillDefinition::id)
 
         assertTrue("set_reminder" in reminderUsers)

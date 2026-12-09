@@ -144,26 +144,17 @@ private class IntentRule(
 
     companion object {
         /**
-         * Ordered by specificity: inspection tools come before their create counterparts so
-         * "show my alarms" prefers `list_alarms`, while both are still hinted (up to
-         * [IntentResolver.MAX_HINTS]) so the model can pick the right one.
+         * Ordered by specificity so alarm/reminder management is suggested for relevant requests.
          */
         val catalog: List<IntentRule> = listOf(
-            IntentRule("list_alarms", "list the saved alarms", listOf(
-                "my alarms", "list alarms", "show alarms",
+            IntentRule("alarm_management", "manage alarms", listOf(
+                "my alarms", "list alarms", "show alarms", "alarm", "wake me", "wake up at",
+                "set a timer", "timer", "countdown", "জাগাও", "জাগাবেন", "ঘুম থেকে",
+                "এলার্ম", "অ্যালার্ম", "টাইমার",
             )),
-            IntentRule("create_alarm", "set an alarm", listOf(
-                "alarm", "wake me", "wake up at", "জাগাও", "জাগাবেন", "ঘুম থেকে",
-                "এলার্ম", "অ্যালার্ম",
-            )),
-            IntentRule("set_timer", "start a timer", listOf(
-                "timer", "countdown", "টাইমার",
-            )),
-            IntentRule("list_reminders", "list the saved reminders", listOf(
-                "my reminders", "list reminders",
-            )),
-            IntentRule("create_reminder", "set a reminder", listOf(
-                "remind", "reminder", "রিমাইন্ডার", "মনে করিয়ে", "মনে করান",
+            IntentRule("reminder_management", "manage reminders", listOf(
+                "my reminders", "list reminders", "remind", "reminder", "রিমাইন্ডার",
+                "মনে করিয়ে", "মনে করান",
             )),
             IntentRule("notes_management", "manage saved notes", listOf(
                 "my notes", "list notes", "show notes", "take a note", "make a note",

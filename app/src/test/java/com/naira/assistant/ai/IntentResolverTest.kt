@@ -56,7 +56,7 @@ class IntentResolverTest {
     fun `a follow up inherits the previous capability`() {
         val resolved = resolve("and tomorrow?", previous = "set an alarm for six")
 
-        assertEquals("create_alarm", resolved.inferredTools.first())
+        assertEquals("alarm_management", resolved.inferredTools.first())
         assertTrue(resolved.interpretation.orEmpty().contains("continues"))
     }
 
@@ -124,7 +124,7 @@ class IntentResolverTest {
         val resolved = resolve("show my alarms")
 
         assertTrue(resolved.inferredTools.size <= IntentResolver.MAX_HINTS)
-        assertEquals("list_alarms", resolved.inferredTools.first())
+        assertEquals("alarm_management", resolved.inferredTools.first())
     }
 
     @Test
