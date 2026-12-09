@@ -400,6 +400,7 @@ class AssistantApiServiceTest {
             "reminder_management",
             "alarm_management",
             "device_management",
+            "communicate_management",
         )
 
         assertTrue(protectedTools.all { it in ToolRegistry.settingsPermissionRequiredNames })

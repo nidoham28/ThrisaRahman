@@ -19,13 +19,13 @@ import java.util.Locale
 /**
  * Opens user-controlled Android composers with assistant-prepared content.
  *
- * Supported tools:
+ * Supported actions:
  * - compose_email
  * - find_email_contact
- * - compose_text_message
+ * - compose_message
  * - share_text
  *
- * These tools never send messages automatically.
+ * These actions never send messages automatically.
  * The user must review and confirm the action in the target application.
  */
 object CommunicationToolExecutor {
@@ -112,7 +112,7 @@ object CommunicationToolExecutor {
         }
     }
 
-    fun executeComposeTextMessage(
+    fun executeComposeMessage(
         call: FunctionCall,
         context: Context,
     ): JsonObject {

@@ -184,6 +184,8 @@ Media playback, media volume, and current media status are consolidated under `m
 
 Cricket scores, fixtures, and scorecards are consolidated under `live_cricket_news` in `tool/builtin/LiveCricketNews.kt` and remain gated by the Cricket plugin. The current CricAPI integration does not provide a separate news feed. Random numbers, boolean/coin-flip results, and random local photos are consolidated under `random_management` in `tool/builtin/RandomManagement.kt`; local photo access is required only for its `random_picture` action.
 
+Email contact lookup, email drafts, text-message drafts, and text sharing are consolidated under `communicate_management` in `tool/builtin/CommunicateManagement.kt`. Its actions are `find_email_contact`, `compose_email`, `compose_message`, and `share_text`; in particular, use `compose_message` for the SMS draft action. The manager routes to `CommunicationToolExecutor`, and these actions open drafts or a Sharesheet rather than sending messages.
+
 ### Defensive Execution Guarantees
 
 - **Deduplication:** Duplicate tool names are ignored on construction; registration order always wins.

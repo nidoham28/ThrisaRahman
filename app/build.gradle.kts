@@ -112,7 +112,6 @@ dependencies {
     implementation(project(":ai"))
     implementation(project(":common"))
     implementation(project(":speech"))
-    implementation(project(":terminal"))
     implementation(project(":onnx"))
 
     implementation(libs.newpipeextractor)

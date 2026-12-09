@@ -151,6 +151,12 @@ class ToolRegistrySchemaTest {
     }
 
     @Test
+    fun `terminal tools are not exposed to the assistant`() {
+        assertNull(ToolRegistry.find("terminal_find_tool"))
+        assertNull(ToolRegistry.find("terminal_calculate"))
+    }
+
+    @Test
     fun `custom tools are only exposed when their plugin is installed`() {
         val systemOnlyNames = ToolRegistry.definitionsForInstalledCustomPlugins(emptySet())
             .map { it.name }
@@ -215,27 +221,29 @@ class ToolRegistrySchemaTest {
     }
 
     @Test
-    fun `email lookup tool accepts a required query`() {
-        val tool = ToolRegistry.definitions.single { it.name == "find_email_contact" }
+    fun `communication management groups actions and declares their arguments`() {
+        val tool = ToolRegistry.definitions.single { it.name == "communicate_management" }
         val parameters = tool.parameters.toKotlinxJsonObject()
         val properties = parameters.getValue("properties").jsonObject
         val query = properties.getValue("query").jsonObject
+        val actions = properties.getValue("action").jsonObject
+            .getValue("enum").jsonArray
+            .map { it.jsonPrimitive.content }
 
+        assertEquals(
+            setOf("compose_email", "compose_message", "share_text", "find_email_contact"),
+            actions.toSet(),
+        )
         assertTrue(query.getValue("type").jsonPrimitive.content == "string")
-        assertTrue(parameters.getValue("required").jsonArray.any {
-            it.jsonPrimitive.content == "query"
-        })
-    }
-
-    @Test
-    fun `terminal calculator accepts arbitrary variable names`() {
-        val tool = ToolRegistry.definitions.single { it.name == "terminal_calculate" }
-        val variables = tool.parameters.toKotlinxJsonObject().getValue("properties").jsonObject
-            .getValue("variables").jsonObject
-
-        assertTrue(variables.getValue("type").jsonPrimitive.content == "object")
-        assertTrue(variables.getValue("additionalProperties").jsonObject
-            .getValue("type").jsonPrimitive.content == "integer")
+        assertTrue(properties.getValue("body").jsonObject
+            .getValue("type").jsonPrimitive.content == "string")
+        assertTrue(properties.getValue("phone_number").jsonObject
+            .getValue("type").jsonPrimitive.content == "string")
+        assertTrue(parameters.getValue("required").jsonArray.any { it.jsonPrimitive.content == "action" })
+        assertNull(ToolRegistry.find("compose_email"))
+        assertNull(ToolRegistry.find("compose_text_message"))
+        assertNull(ToolRegistry.find("share_text"))
+        assertNull(ToolRegistry.find("find_email_contact"))
     }
 
     @Test

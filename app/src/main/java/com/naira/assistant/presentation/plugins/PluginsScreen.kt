@@ -42,7 +42,6 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SportsCricket
 import androidx.compose.material.icons.outlined.TaskAlt
-import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -160,13 +159,13 @@ private val Categories = listOf(
         "search_wikipedia", "read_wikipedia_article",
     )),
     PluginCategory("communication", "Communication", Icons.Outlined.Mail, setOf(
-        "compose_email", "find_email_contact", "compose_text_message", "share_text",
+        "communicate_management",
     )),
     PluginCategory("messages", "Alerts & messages", Icons.Outlined.Campaign, setOf(
         "show_toast",
     )),
-    PluginCategory("developer", "Developer", Icons.Outlined.Terminal, setOf(
-        "terminal_find_tool", "terminal_calculate", "get_naira_info",
+    PluginCategory("developer", "Developer", Icons.Outlined.Extension, setOf(
+        "get_naira_info",
         "random_management",
     )),
 )

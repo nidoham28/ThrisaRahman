@@ -17,16 +17,14 @@ import com.naira.assistant.core.tools.executor.AppToolExecutor.executeListInstal
 import com.naira.assistant.core.tools.executor.AppToolExecutor.executeOpenApp
 import com.naira.assistant.core.tools.executor.CommunicationToolExecutor.executeComposeEmail
 import com.naira.assistant.core.tools.executor.CommunicationToolExecutor.executeFindEmailContact
-import com.naira.assistant.core.tools.executor.CommunicationToolExecutor.executeComposeTextMessage
+import com.naira.assistant.core.tools.executor.CommunicationToolExecutor.executeComposeMessage
 import com.naira.assistant.core.tools.executor.CommunicationToolExecutor.executeShareText
 import com.naira.assistant.core.tools.executor.CricketToolExecutor
 import com.naira.assistant.core.tools.executor.DeviceToggleToolExecutor.executeBluetoothControl
 import com.naira.assistant.core.tools.executor.DeviceToggleToolExecutor.executeFlashlightControl
 import com.naira.assistant.core.tools.executor.DeviceToggleToolExecutor.executeWifiControl
 import com.naira.assistant.core.tools.executor.DeviceToolExecutor.executeGetDeviceInfo
-import com.naira.assistant.core.tools.executor.executeFindTerminalTool
 import com.naira.assistant.core.tools.executor.executeNairaDeveloperInfo
-import com.naira.assistant.core.tools.executor.executeTerminalCalculation
 import com.naira.assistant.core.tools.executor.RandomPictureResult
 import com.naira.assistant.core.tools.executor.RandomToolExecutor
 import com.naira.assistant.core.tools.executor.NewPipeToolExecutor
@@ -237,6 +235,39 @@ class ToolCallDispatcher(
 }
 
 object CommandExecution {
+
+    private fun executeCommunicationManagement(
+        call: FunctionCall,
+        context: Context,
+        emailContactStorage: EmailContactStorage,
+        userId: String?,
+    ): JsonObject {
+        val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
+            ?: return buildJsonObject {
+                put("success", false)
+                put("error", "A valid communication action is required.")
+            }
+        val actionCall = managementActionCall(call, action)
+
+        return when (action) {
+            "find_email_contact" ->
+                executeFindEmailContact(actionCall, emailContactStorage, userId)
+
+            "compose_email" ->
+                executeComposeEmail(
+                    actionCall,
+                    context,
+                    emailContactStorage.getContacts(userId),
+                )
+
+            "compose_message" -> executeComposeMessage(actionCall, context)
+            "share_text" -> executeShareText(actionCall, context)
+            else -> buildJsonObject {
+                put("success", false)
+                put("error", "Unknown communication action '$action'.")
+            }
+        }
+    }
 
     private fun executeMediaManagement(
         call: FunctionCall,
@@ -567,12 +598,6 @@ object CommandExecution {
                     "get_naira_info" ->
                         executeNairaDeveloperInfo(call)
 
-                    "terminal_find_tool" ->
-                        executeFindTerminalTool(call, appContext)
-
-                    "terminal_calculate" ->
-                        executeTerminalCalculation(call, appContext)
-
                     // ── Cricket ───────────────────────────────────
 
                     "live_cricket_news" ->
@@ -590,25 +615,13 @@ object CommandExecution {
 
                     // ── Communication ─────────────────────────────
 
-                    "find_email_contact" ->
-                        executeFindEmailContact(
+                    "communicate_management" ->
+                        executeCommunicationManagement(
                             call,
+                            appContext,
                             emailContactStorage,
                             authService.currentUser()?.uid,
                         )
-
-                    "compose_email" ->
-                        executeComposeEmail(
-                            call,
-                            appContext,
-                            emailContactStorage.getContacts(authService.currentUser()?.uid),
-                        )
-
-                    "compose_text_message" ->
-                        executeComposeTextMessage(call, appContext)
-
-                    "share_text" ->
-                        executeShareText(call, appContext)
 
                     // ── Media ──────────────────────────────────────
 

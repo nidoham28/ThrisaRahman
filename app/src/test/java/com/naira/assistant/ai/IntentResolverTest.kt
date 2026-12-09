@@ -89,6 +89,24 @@ class IntentResolverTest {
     }
 
     @Test
+    fun `communication requests resolve to the communication manager`() {
+        val requests = listOf(
+            "write an email",
+            "send a text message",
+            "share this text",
+            "find email contact",
+        )
+
+        requests.forEach { request ->
+            assertEquals(
+                request,
+                "communicate_management",
+                resolve(request).inferredTools.firstOrNull(),
+            )
+        }
+    }
+
+    @Test
     fun `a follow up inherits the previous capability`() {
         val resolved = resolve("and tomorrow?", previous = "set an alarm for six")
 

@@ -1,11 +1,7 @@
 package com.naira.assistant.tool
 
 import com.naira.assistant.core.tools.ToolSearchEngine
-import com.naira.assistant.core.tools.definition.composeEmailTool
-import com.naira.assistant.core.tools.definition.composeTextMessageTool
 import com.naira.assistant.core.tools.definition.controlAudioPlaybackTool
-import com.naira.assistant.core.tools.definition.findEmailContactTool
-import com.naira.assistant.core.tools.definition.findTerminalTool
 import com.naira.assistant.core.tools.definition.getWeatherReportTool
 import com.naira.assistant.core.tools.definition.getYouTubeVideoInfoTool
 import com.naira.assistant.core.tools.definition.nairaDeveloperInfoTool
@@ -14,9 +10,7 @@ import com.naira.assistant.core.tools.definition.playYouTubeVideoTool
 import com.naira.assistant.core.tools.definition.readWikipediaArticleTool
 import com.naira.assistant.core.tools.definition.searchWikipediaTool
 import com.naira.assistant.core.tools.definition.searchYouTubeTool
-import com.naira.assistant.core.tools.definition.shareTextTool
 import com.naira.assistant.core.tools.definition.showToastTool
-import com.naira.assistant.core.tools.definition.terminalCalculationTool
 import com.naira.assistant.tool.builtin.createMemoryTool
 import com.naira.assistant.tool.builtin.memoryManagementToolSpec
 import com.naira.assistant.tool.builtin.createNotesTool
@@ -32,6 +26,7 @@ import com.naira.assistant.tool.builtin.phoneControlToolSpec
 import com.naira.assistant.tool.builtin.mediaManagementToolSpec
 import com.naira.assistant.tool.builtin.liveCricketNewsToolSpec
 import com.naira.assistant.tool.builtin.randomManagementToolSpec
+import com.naira.assistant.tool.builtin.communicateManagementToolSpec
 import com.naira.assistant.tool.builtin.createAlarmManagementTool
 import com.naira.assistant.tool.builtin.createReminderManagementTool
 import com.naira.assistant.tool.domain.Tool
@@ -142,13 +137,8 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             "reminder_management",
             "device_management",
             "phone_control",
-            
-            "compose_email",
-            "compose_text_message",
-            "share_text",
-            "find_email_contact",
-            "terminal_find_tool",
-            "terminal_calculate",
+
+            "communicate_management",
         )
 
         val definitions: List<ToolSpec> = listOf(
@@ -168,13 +158,8 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             playYouTubeAudioTool(),
             playYouTubeVideoTool(),
             controlAudioPlaybackTool(),
-            composeEmailTool(),
-            composeTextMessageTool(),
-            shareTextTool(),
-            findEmailContactTool(),
+            communicateManagementToolSpec(),
             liveCricketNewsToolSpec(),
-            findTerminalTool(),
-            terminalCalculationTool(),
             nairaDeveloperInfoTool(),
             getWeatherReportTool(),
             randomManagementToolSpec(),

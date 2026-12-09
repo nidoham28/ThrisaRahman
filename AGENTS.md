@@ -113,7 +113,7 @@ ToolSpec support tool added day by day.
 | `common` | বিভিন্ন module-এ ভাগ করা Android, HTTP/SSE ও utility primitives | shared helper বা multiple module integration-এ |
 | `search` | search/scrape service abstraction ও provider adapters | web search/scraping capability পরিবর্তনে |
 | `speech` | ASR/TTS provider adapters, audio chunk model, synthesis, playback controller | speech recognition, text-to-speech বা audio playback-এ |
-| `terminal` | PTY transport, terminal session/emulator, screen buffer ও key protocol | local shell/terminal emulation বা app terminal tool-এ |
+| `terminal` | PTY transport, terminal session/emulator, screen buffer ও key protocol | standalone terminal-library কাজ |
 | `onnx` | ONNX Runtime/model inference සහ bundled model/assets | on-device model, wake-word inference বা ONNX asset-এ |
 
 ## প্রধান application flow
@@ -736,7 +736,7 @@ ASR flow: app provider setting-কে `ModuleSpeechToText.kt`-এর factory দ
 
 ## ১. উদ্দেশ্য ও দ্রুত class বাছাই
 
-`terminal` হলো `com.termux.terminal` package-এর Android library। এটি pseudoterminal-এ চলা process-এর input/output নিয়ে VT/xterm-ধাঁচের terminal state, screen, scrollback, escape sequence, color ও Unicode cell layout পরিচালনা করে। AI tool থেকে shell command চালাতে app-এর `TerminalToolExecutor` এই library-র session ব্যবহার করে। কাজের ধরন অনুযায়ী পড়ো:
+`terminal` হলো `com.termux.terminal` package-এর standalone Android library। এটি pseudoterminal-এ চলা process-এর input/output নিয়ে VT/xterm-ধাঁচের terminal state, screen, scrollback, escape sequence, color ও Unicode cell layout পরিচালনা করে। বর্তমানে app-এর AI tool system এই module ব্যবহার করে না। কাজের ধরন অনুযায়ী পড়ো:
 
 | দরকার | শুরু করবে | ভূমিকা |
 |---|---|---|
@@ -778,13 +778,13 @@ ASR flow: app provider setting-কে `ModuleSpeechToText.kt`-এর factory দ
 - `TerminalColorScheme.java`: 259 indexed color-এর default xterm palette (16 base, 216 cube, grayscale, foreground/background/cursor) রাখে। `Properties` দিয়ে `colorN`, `foreground`, `background`, `cursor` override করে; invalid key/color-এ exception দেয়। Theme/palette defaults পরিবর্তনে এখানে শুরু করো।
 - `TerminalColors.java`: current palette instance—theme default copy/reset এবং OSC control sequence থেকে runtime indexed color override। `parse()` `#RGB/#RRGGBB/#RRRGGGBBB/#RRRRGGGGBBBB` ও `rgb:r/g/b` format parse করে; invalid input sentinel 0। Default scheme class-wide shared; multi-theme isolation দরকার হলে static scheme ownership খেয়াল করো।
 
-## ৫. ব্যবহার প্রবাহ ও app integration
+## ৫. ব্যবহার প্রবাহ
 
-1. App `TerminalSession`-কে concrete `TerminalTransport` (এই repo-তে `LocalPtyTransport`) এবং `TerminalSessionClient` দিয়ে বানায়। Local constructor সরাসরি shell path/cwd/args/env নেয়; remote transport চাইলে interface constructor ব্যবহার করা যায়।
+1. কোনো consumer concrete `TerminalTransport` (এই module-এ `LocalPtyTransport`) এবং `TerminalSessionClient` দিয়ে `TerminalSession` তৈরি করে। Local constructor shell path/cwd/args/env নেয়; remote transport একই interface implement করতে পারে।
 2. `updateSize(columns, rows)` আগে ডাকো—এতেই emulator তৈরি ও process start হয়। এরপর stream I/O background thread-এ চলে; screen/state mutation ও callbacks main thread-এ প্রত্যাশিত।
 3. Process output → `TerminalSession` reader/queue → `TerminalEmulator.append()` → `TerminalBuffer/TerminalRow` update → client text-changed callback। User/key input → `write()`/`writeCodePoint()` → output queue → transport stream → process।
 4. Session শেষ/বন্ধ হলে `finishIfRunning()` force kill করে; session callback-এ finish event আসে এবং cleanup transport/queue close করে। UI client reference stale হলে `updateTerminalSessionClient()` ব্যবহার করো।
-5. App integration-এর উদাহরণ `app/src/main/java/com/naira/assistant/core/tools/executor/TerminalToolExecutor.kt`: `/system/bin/sh`-এ fixed environment/cwd দিয়ে script চালায়, 120x24 terminal allocate করে, transcript-এ exit marker parse করে, 10-second timeout-এ non-cancellable main-thread cleanup/kill করে। Tool name regex-এ এক executable নামেই সীমিত; arithmetic expression validate/parse করে shell arithmetic-এ যাচাই করে। এই executor library API-র বাইরে app policy; command execution বদলালে input validation, timeout, exit marker ও guaranteed cleanup অক্ষত রাখো।
+5. App-এ আর AI-facing shell বা terminal tool নেই; `:terminal` স্বাধীন library module হিসেবে রাখা হয়েছে।
 
 ## ৬. Test ও build file map
 
@@ -799,8 +799,7 @@ ASR flow: app provider setting-কে `ModuleSpeechToText.kt`-এর factory দ
 2. PTY/native পরিবর্তনে `TerminalTransport` contract, Java `JNI` declaration, C++ JNI symbol, CMake target/library name, fd/PID lifetime, process exit ও child cleanup একসঙ্গে যাচাই করো।
 3. Session callback/queue পরিবর্তনে thread ownership, bounded-queue backpressure, startup pending input, shutdown wake-up, output drain এবং main-thread nonblocking নিয়ম বজায় রাখো।
 4. Parser/storage পরিবর্তনে partial escape sequence-এর মাঝখানে chunk boundary, main/alternate screen, scrollback, resize/reflow, wide/combining glyph, protected cell এবং OSC color/reset behavior বিবেচনা করো।
-5. App tool path পরিবর্তনে arbitrary shell interpolation অনুমান করে নিরাপদ ভাবো না—`TerminalToolExecutor`-এর validation ও fixed command construction-ই তার বর্তমান সীমা; shell কাজের input surface বদলালে আলাদা security review করো।
-6. সংশ্লিষ্ট JVM test চালাও বা স্পষ্টভাবে না চালানোর কথা জানাও; native C++/JNI পরিবর্তনে Android ABI build/load পথও যাচাই করতে হবে। Generated `terminal/build` ও `.cxx` সম্পাদনা কোরো না।
+5. সংশ্লিষ্ট JVM test চালাও বা স্পষ্টভাবে না চালানোর কথা জানাও; native C++/JNI পরিবর্তনে Android ABI build/load পথও যাচাই করতে হবে। Generated `terminal/build` ও `.cxx` সম্পাদনা কোরো না।
 
 ---
 
@@ -808,7 +807,7 @@ ASR flow: app provider setting-কে `ModuleSpeechToText.kt`-এর factory দ
 
 ## ১. Scope ও কোথা থেকে শুরু করবে
 
-`app` হলো Android application module `com.naira.assistant`; এটি `:ai`, `:common`, `:speech`, `:terminal`, `:onnx` এবং Firebase, NewPipe, Ktor, Media3, Compose dependencies একত্র করে। `app/src/main/java`-তে 211টি Kotlin source file আছে। দ্রুত routing:
+`app` হলো Android application module `com.naira.assistant`; এটি `:ai`, `:common`, `:speech`, `:onnx` এবং Firebase, NewPipe, Ktor, Media3, Compose dependencies একত্র করে। `app/src/main/java`-তে 211টি Kotlin source file আছে। দ্রুত routing:
 
 | কাজ | প্রথমে পড়বে |
 |---|---|
@@ -885,8 +884,7 @@ Definition file AI-facing schema/description তৈরি করে; একই f
 | Wikipedia search/read | `WikipediaToolDefinition.kt` | `WikipediaToolExecutor.kt`, `WikipediaApiService.kt` |
 | weather | `WeatherToolDefinition.kt` | `WeatherToolExecutor.kt`, `WeatherService.kt` (weather plugin gate) |
 | cricket scores/fixtures/scorecard | `tool/builtin/LiveCricketNews.kt` (`live_cricket_news` actions) | `ToolCallDispatcher.kt`, `CricketToolExecutor.kt`, `CricApiService.kt` (cricket plugin gate; no news-feed API) |
-| email/contact/SMS/share | `CommunicationToolDefinition.kt` | `CommunicationToolExecutor.kt`, `EmailContactStorage.kt`, Android intents/permissions |
-| terminal executable lookup/integer math | `TerminalToolDefinition.kt`, `TerminalCalculationToolDefinition.kt` | `TerminalToolExecutor.kt`, `TerminalArithmetic.kt`, `:terminal` |
+| email/contact/SMS/share | `tool/builtin/CommunicateManagement.kt` (`communicate_management`: `compose_email`, `compose_message`, `share_text`, `find_email_contact`) | `ToolCallDispatcher.kt`, `CommunicationToolExecutor.kt`, `EmailContactStorage.kt`, Android intents/permissions |
 | notification/toast | `NotificationToolDefinition.kt` | `NotificationToolExecutor.kt`, `AssistantNotifier.kt` |
 | random number/boolean/photo | `tool/builtin/RandomManagement.kt` (`random_management` actions) | `ToolCallDispatcher.kt`, `RandomToolExecutor.kt` |
 | assistant info | `NairaDeveloperInfoToolDefinition.kt` | `NairaDeveloperInfoToolExecutor.kt` |
@@ -974,11 +972,11 @@ UI files সাধারণত Compose presentation; state/domain logic বদ�
 
 ## ৮. Permissions, manifest, build, assets ও tests
 
-- `app/build.gradle.kts`: application id `com.naira.assistant`, minSdk 26, targetSdk 37, compileSdk 37.1, version metadata, ABI split (armeabi-v7a/arm64-v8a/x86/x86_64), Compose/serialization, Firebase, Ktor, Media3, `:ai/:common/:speech/:terminal/:onnx` dependencies। Wake-word tests onnx assets path input হিসেবে নিবন্ধিত।
+- `app/build.gradle.kts`: application id `com.naira.assistant`, minSdk 26, targetSdk 37, compileSdk 37.1, version metadata, ABI split (armeabi-v7a/arm64-v8a/x86/x86_64), Compose/serialization, Firebase, Ktor, Media3, `:ai/:common/:speech/:onnx` dependencies। Wake-word tests onnx assets path input হিসেবে নিবন্ধিত।
 - `app/src/main/AndroidManifest.xml`: internet/network, RECORD_AUDIO/audio settings/foreground service, media, calendar, alarm/notification, wake lock, settings, boot, Bluetooth/Wi-Fi/app discovery permissions ও speech/TTS/package queries; launcher/ASSIST `MainActivity`, microphone+media `WakeWordForegroundService`, exported AccessibilityService declaration। Permission/API-level behavior বদলালে manifest, `SettingsPermissions`, runtime caller, service declaration ও tests সব দেখো।
 - Resources: `res/values/{strings.xml,colors.xml,themes.xml}`, `values-night/themes.xml`, `xml/{backup_rules.xml,data_extraction_rules.xml,accessibility_service_config.xml}`, launcher/stat drawable ও mipmap density variants, Google sign-in icon, login/app artwork, Inter variable font/raw OFL license, `keepRules/rules.keep`; user-facing string/resource/theme, backup/privacy, accessibility config ও release shrinking নিজ নিজ ফাইলে।
 - `google-services.json` app module-এ আছে—Firebase configuration secret/identifier log বা প্রকাশ কোরো না।
-- Unit tests `app/src/test/java`: AI/agent (`AssistantApiServiceTest`, `AgentOrchestratorTest`, `AgentContinuationPolicyTest`, `AssistantSamplingTest`, `ConversationHistoryTest`, `IntentResolverTest`, `SkillToolsTest`); tool schema/dispatch/search (`ToolRegistrySchemaTest`, `ToolExecutorTest`, `ToolSearchEngineTest`, `DeviceManagementToolSchemaTest`, `ToolArgumentParsingTest`); executor tests currently cover app, calendar, communication, media, notification, random, reminder, todo, Wikipedia, cricket and terminal arithmetic; alarm/screen/device executor end-to-end tests নেই। Domain/settings (`ApiKeyStorageTest`, `AssistantVoiceTest`, `LanguageManagerTest`, `EmailContactTest`, `LegacySettingsCleanupTest`, `PermissionRequestOutcomeTest`); sound/live (`VoiceSessionFactoryTest`, `SpokenSpeechTrackerTest`, `SpeechRecognizerErrorTest`, `WakeWordKeywordsTest`, `AsrProviderSettingsTest`, `GeminiLiveProtocolTest`, `GeminiLiveServerMessageTest`, `GeminiSchemaSanitizerTest`, `AppMediaPlayerStateTest`); persistence/sync (`FirebaseRecordMappingTest`, `ChatLabelTest`); service (`WikipediaApiServiceTest`, `ScreenAccessEnablementTest`); `SkillCatalogTest`, `SkillStoreRulesTest`, `InstructionsTest`, `YouTubeLinkFormatTest`, `AssistantTurnDecodingTest`, `AssistantToolMappingTest`, `AssistantMoodTest`, `AssistantModelSelectionTest`, `AssistantErrorMappingTest`, `ExampleUnitTest`-ও আছে। Behavior বদলালে closest test বেছে নাও এবং এই coverage boundary মনে রাখো।
+- Unit tests `app/src/test/java`: AI/agent (`AssistantApiServiceTest`, `AgentOrchestratorTest`, `AgentContinuationPolicyTest`, `AssistantSamplingTest`, `ConversationHistoryTest`, `IntentResolverTest`, `SkillToolsTest`); tool schema/dispatch/search (`ToolRegistrySchemaTest`, `ToolExecutorTest`, `ToolSearchEngineTest`, `DeviceManagementToolSchemaTest`, `ToolArgumentParsingTest`); executor tests currently cover app, calendar, communication, media, notification, random, reminder, todo, Wikipedia and cricket; alarm/screen/device executor end-to-end tests নেই। Domain/settings (`ApiKeyStorageTest`, `AssistantVoiceTest`, `LanguageManagerTest`, `EmailContactTest`, `LegacySettingsCleanupTest`, `PermissionRequestOutcomeTest`); sound/live (`VoiceSessionFactoryTest`, `SpokenSpeechTrackerTest`, `SpeechRecognizerErrorTest`, `WakeWordKeywordsTest`, `AsrProviderSettingsTest`, `GeminiLiveProtocolTest`, `GeminiLiveServerMessageTest`, `GeminiSchemaSanitizerTest`, `AppMediaPlayerStateTest`); persistence/sync (`FirebaseRecordMappingTest`, `ChatLabelTest`); service (`WikipediaApiServiceTest`, `ScreenAccessEnablementTest`); `SkillCatalogTest`, `SkillStoreRulesTest`, `InstructionsTest`, `YouTubeLinkFormatTest`, `AssistantTurnDecodingTest`, `AssistantToolMappingTest`, `AssistantMoodTest`, `AssistantModelSelectionTest`, `AssistantErrorMappingTest`, `ExampleUnitTest`-ও আছে। Behavior বদলালে closest test বেছে নাও এবং এই coverage boundary মনে রাখো।
 - `app/src/androidTest/.../ExampleInstrumentedTest.kt` instrumentation scaffold। `app/.gitignore` build output ignore করে; generated `app/build` edit কোরো না।
 
 ## ৯. App feature-এ পরিবর্তনের ধাপ

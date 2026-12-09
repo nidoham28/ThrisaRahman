@@ -84,8 +84,8 @@ class AssistantToolMappingTest {
         val calls = listOf(
             AgentPart.Tool(
                 toolCallId = "call-4",
-                toolName = "share_text",
-                input = "{}",
+                toolName = "communicate_management",
+                input = """{"action":"share_text"}""",
                 output = listOf(AgentPart.Text("plain text result")),
             ),
         ).toUiToolCalls()

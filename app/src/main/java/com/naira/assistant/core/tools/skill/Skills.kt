@@ -367,21 +367,21 @@ internal object Skills {
         ),
         whenNotToUse = listOf(
             "The user wants a text message — use `send_text_message`.",
-            "The user wants text shared to another app — call `share_text` directly.",
+            "The user wants text shared to another app — use `communicate_management` with action `share_text`.",
         ),
         steps = listOf(
             SkillStep(
-                tool = "find_email_contact",
+                tool = "communicate_management",
                 instruction = "Resolve a recipient given only by name.",
-                arguments = "`query` is required — the contact's name or address. Never guess an " +
-                    "address when the search returns nothing.",
+                arguments = "Use action `find_email_contact`; `query` is required. Never guess " +
+                    "an address when the search returns nothing.",
                 optional = true,
             ),
             SkillStep(
-                tool = "compose_email",
+                tool = "communicate_management",
                 instruction = "Open the draft with the resolved recipient and written body.",
-                arguments = "`body` is required. `to` takes comma-separated names or addresses, " +
-                    "`subject` may be an empty string. This opens a draft only.",
+                arguments = "Use action `compose_email`. `body` is required. `to` takes " +
+                    "comma-separated names or addresses; `subject` is optional. This opens a draft only.",
             ),
         ),
         pitfalls = listOf(
@@ -407,10 +407,10 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "compose_text_message",
+                tool = "communicate_management",
                 instruction = "Open the message draft.",
-                arguments = "`body` is required. Omit `phone_number` when it is unknown so the " +
-                    "user picks the recipient; never invent a number.",
+                arguments = "Use action `compose_message`; `body` is required. Omit " +
+                    "`phone_number` when it is unknown so the user picks the recipient; never invent a number.",
             ),
         ),
         pitfalls = listOf(
@@ -852,24 +852,21 @@ internal object Skills {
             "Multi-step arithmetic where a mental error is likely.",
         ),
         whenNotToUse = listOf(
-            "The calculation needs decimals, functions, or units — this tool is integers only.",
-            "The user wants an arbitrary shell command run.",
+            "The user asks for a shell command or terminal operation.",
         ),
         steps = listOf(
             SkillStep(
-                tool = "terminal_calculate",
-                instruction = "Evaluate the expression exactly.",
-                arguments = "`expression` is required and limited to 128 characters with " +
-                    "+ - * / % and parentheses. Put each named value in `variables` as an " +
-                    "integer; division truncates toward zero.",
+                instruction = "Work through the arithmetic directly and verify the result.",
+                arguments = "Keep units explicit, avoid estimating, and state any assumptions " +
+                    "when the question is ambiguous.",
             ),
         ),
         pitfalls = listOf(
-            "Rounding a result the tool returned exactly.",
-            "Using decimals or functions the tool does not support.",
+            "Skipping an intermediate step in a multi-step calculation.",
+            "Giving a precise result when the input or units are ambiguous.",
         ),
         successCriteria = listOf(
-            "The reported number equals the tool result.",
+            "The reported result follows from the user's values and assumptions.",
         ),
     )
 

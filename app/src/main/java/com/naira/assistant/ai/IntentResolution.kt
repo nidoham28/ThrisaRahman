@@ -191,11 +191,15 @@ private class IntentRule(
                 "current time", "what time", "time is it", "today's date", "what date",
                 "what day is it", "কয়টা বাজে", "সময় কত", "আজকের তারিখ", "আজ কী বার",
             )),
-            IntentRule("compose_text_message", "message someone", listOf(
+            IntentRule("communicate_management", "draft a text message", listOf(
                 "text message", "send a text", "send a message", "sms", "মেসেজ", "এসএমএস",
             )),
-            IntentRule("compose_email", "send an email", listOf(
+            IntentRule("communicate_management", "prepare an email", listOf(
                 "email", "e mail", "mail", "ইমেইল", "মেইল",
+            )),
+            IntentRule("communicate_management", "share or find communication details", listOf(
+                "share this text", "share the text", "share this message",
+                "find email contact", "email address for",
             )),
             IntentRule("media_management", "control playback", listOf(
                 "play music", "play a song", "pause", "resume", "next song",
@@ -210,10 +214,6 @@ private class IntentRule(
             )),
             IntentRule("live_cricket_news", "check live cricket scores", listOf(
                 "cricket", "live score", "match score", "ক্রিকেট", "ম্যাচ", "স্কোর",
-            )),
-            IntentRule("terminal_calculate", "calculate something", listOf(
-                "calculate", "calculation", "percentage", "percent of",
-                "হিসাব", "শতাংশ", "গণনা",
             )),
             IntentRule("calendar_management", "manage calendar events", listOf(
                 "calendar", "meeting", "appointment", "schedule a", "book a",
