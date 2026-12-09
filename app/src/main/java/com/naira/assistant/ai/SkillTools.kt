@@ -1,9 +1,10 @@
 ﻿package com.naira.assistant.ai
 
-import com.naira.assistant.core.tools.ToolDefinition
 import com.naira.assistant.core.tools.skill.SkillCatalog
 import com.naira.assistant.core.tools.skill.SkillDefinition
 import com.naira.assistant.core.tools.skill.SkillStep
+import com.naira.assistant.tool.domain.ToolSpec
+import com.naira.assistant.tool.domain.toCustomJsonObject
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -34,7 +35,7 @@ internal object SkillTools {
     const val GET_SKILL = "get_skill"
 
     /** Tool definitions advertised to the model alongside `discover_tools` / `execute_tool`. */
-    fun definitions(): List<ToolDefinition> {
+    fun definitions(): List<ToolSpec> {
         val findSchema = buildJsonObject {
             put("type", "object")
             putJsonObject("properties") {
@@ -71,7 +72,7 @@ internal object SkillTools {
             putJsonArray("required") { add(JsonPrimitive("skill_id")) }
         }
         return listOf(
-            ToolDefinition(
+            ToolSpec(
                 name = FIND_SKILLS,
                 description = "FIND SKILLS ONLY (guidance, not capabilities). Searches the " +
                     "playbooks and text knowledge written by the developer and the user, and " +
@@ -79,15 +80,15 @@ internal object SkillTools {
                     "a house rule, a tone, or a multi-step device task, then call get_skill for " +
                     "the chosen id. It does not return tools, schemas, or arguments: for those " +
                     "use discover_tools. Do not use for greetings or ordinary chat.",
-                parameters = findSchema,
+                parameters = findSchema.toCustomJsonObject(),
             ),
-            ToolDefinition(
+            ToolSpec(
                 name = GET_SKILL,
                 description = "Read one skill in full by its exact id from find_skills: the " +
                     "selection rules, ordered steps with their tool arguments, free-form " +
                     "knowledge, pitfalls, and success criteria. Returns guidance only; run any " +
                     "step's tool through discover_tools and execute_tool.",
-                parameters = getSchema,
+                parameters = getSchema.toCustomJsonObject(),
             ),
         )
     }

@@ -1,4 +1,15 @@
 
+
+{
+Workspace:
+Required replace old tool system ToolDefinition to new tools system ToolSpec (ToolDefinition > ToolSpec).
+remove all added tools. it's not needed. just add tool support Schema. that help when added tools its easily added and well maintainable
+ToolSpec support tool added day by day.
+}
+
+
+
+
 # AI Agent-এর কাজের নির্দেশিকা
 
 এই অংশটি repository-তে কাজ করা AI agent-এর জন্য উচ্চ-অগ্রাধিকারের project workflow। User-এর অনুমোদিত কাজ সম্পূর্ণ করো; নিচের ধাপগুলো কাজকে ছোট, যাচাইযোগ্য ও রক্ষণাবেক্ষণযোগ্য রাখার জন্য। শুধু পরিকল্পনা লিখে থেমে যেয়ো না।

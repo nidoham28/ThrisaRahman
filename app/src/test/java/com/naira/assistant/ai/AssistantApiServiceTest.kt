@@ -2,6 +2,8 @@ package com.naira.assistant.ai
 
 import com.naira.assistant.core.tools.ToolDefinition
 import com.naira.assistant.core.tools.ToolRegistry
+import com.naira.assistant.tool.domain.ToolSpec
+import com.naira.assistant.tool.domain.toToolSpec
 import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.domain.settings.AssistantProviderApiType
 import com.naira.assistant.domain.settings.AssistantProviderBaseUrlPolicy
@@ -71,7 +73,7 @@ class AssistantApiServiceTest {
     fun `exposes only discovery and execution functions to the model`() {
         assertEquals(
             setOf("discover_tools", "execute_tool", "find_skills", "get_skill"),
-            coreToolDefinitions().map(ToolDefinition::name).toSet(),
+            coreToolDefinitions().map(ToolSpec::name).toSet(),
         )
     }
 
@@ -357,7 +359,7 @@ class AssistantApiServiceTest {
                 put("type", "object")
             },
         )
-        val tool = definition.toAgentTool {
+        val tool = definition.toToolSpec().toAgentTool {
             executed = true
             AssistantToolResult(buildJsonObject { put("result", "found") })
         }
@@ -378,7 +380,7 @@ class AssistantApiServiceTest {
             description = "Interact with the current screen",
             parameters = buildJsonObject { put("type", "object") },
         )
-        val tool = definition.toAgentTool {
+        val tool = definition.toToolSpec().toAgentTool {
             error("Execution must not be needed to evaluate approval.")
         }
 
@@ -392,7 +394,7 @@ class AssistantApiServiceTest {
             description = "Get local time",
             parameters = buildJsonObject { put("type", "object") },
         )
-        val tool = definition.toAgentTool {
+        val tool = definition.toToolSpec().toAgentTool {
             error("Execution must not be needed to evaluate approval.")
         }
 

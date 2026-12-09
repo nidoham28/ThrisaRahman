@@ -3,8 +3,6 @@ package com.naira.assistant.core.tools.definition
 
 import com.naira.assistant.core.tools.ToolDefinition
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.add
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray

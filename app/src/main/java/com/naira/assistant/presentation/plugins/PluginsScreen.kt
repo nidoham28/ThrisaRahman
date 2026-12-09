@@ -79,9 +79,9 @@ import com.naira.assistant.core.theme.CardStroke
 import com.naira.assistant.core.theme.Night
 import com.naira.assistant.core.theme.TextHigh
 import com.naira.assistant.core.theme.TextSoft
-import com.naira.assistant.core.tools.ToolRegistry
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.presentation.settings.component.ApiKeyDialog
+import com.naira.assistant.tool.ToolRegistry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch

@@ -35,6 +35,7 @@ import com.naira.assistant.domain.settings.AssistantLanguage
 import com.naira.assistant.domain.settings.AssistantSettingsStorage
 import com.naira.assistant.domain.settings.Gender
 import com.naira.assistant.domain.settings.UserSettingsStorage
+import com.naira.assistant.tool.domain.toToolSpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -870,7 +871,7 @@ class AssistantViewModel(
             apiKey = context.apiKey,
             messages = requestHistory,
             systemPrompt = buildInstructions(),
-            toolDefinitions = CommandExecution.definitionsFor(appContext),
+            toolDefinitions = CommandExecution.definitionsFor(appContext).map { it.toToolSpec() },
             executeTool = executeTool,
             streaming = context.streaming,
             provider = context.provider,

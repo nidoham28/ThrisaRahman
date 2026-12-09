@@ -1,7 +1,7 @@
 package com.naira.assistant.ai
 
-import com.naira.assistant.core.tools.ToolRegistry
 import com.naira.assistant.core.tools.definition.universalToolDescription
+import com.naira.assistant.core.tools.ToolRegistry
 import me.rerere.ai.agent.AgentFinishReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

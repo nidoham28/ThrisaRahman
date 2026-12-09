@@ -7,11 +7,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -21,8 +19,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
 import me.rerere.ai.agent.AgentEvent
 import me.rerere.ai.agent.AgentFinishReason
 import me.rerere.ai.agent.AgentHooks
@@ -44,15 +40,17 @@ import me.rerere.tts.provider.TTSProviderException
 import me.rerere.tts.provider.TTSProviderSetting
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
-import com.naira.assistant.core.tools.ToolDefinition
-import com.naira.assistant.core.tools.ToolRegistry
-import com.naira.assistant.core.tools.skill.SkillCatalog
 import com.naira.assistant.domain.settings.AssistantProviderApiType
 import com.naira.assistant.domain.settings.AssistantProviderBaseUrlPolicy
 import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.domain.settings.AssistantVoice
 import com.naira.assistant.domain.FunctionCall
+import com.naira.assistant.core.tools.ToolRegistry as LegacyToolRegistry
+import com.naira.assistant.core.tools.skill.SkillCatalog
+import com.naira.assistant.tool.domain.ToolSpec
+import com.naira.assistant.tool.domain.toKotlinxJsonObject
+import com.naira.assistant.tool.domain.toToolSpec
 import me.rerere.ai.agent.AgentRequest
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.registry.ModelRegistry
@@ -115,6 +113,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
             },
         )
     }
+
     private val ttsManager by lazy {
         TTSManager(appContext)
     }
@@ -123,7 +122,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
         apiKey: String,
         messages: List<UIMessage>,
         systemPrompt: String,
-        toolDefinitions: List<ToolDefinition>,
+        toolDefinitions: List<ToolSpec>,
         executeTool: suspend (FunctionCall) -> AssistantToolResult,
         streaming: Boolean = true,
         provider: AssistantProvider = AssistantProvider.GEMINI,
@@ -140,97 +139,22 @@ class AssistantApiService(context: Context) : AutoCloseable {
 
         val setting = createAssistantProviderSetting(provider, apiKey, providerBaseUrl)
         val model = createAssistantModel(modelId)
-        val availableTools = toolDefinitions
-        val availableToolNames = availableTools.map(ToolDefinition::name).toSet()
-        val registeredToolNames = toolDefinitions.map(ToolDefinition::name).toSet()
-        // Tool schemas are immutable for the whole run, so a repeated goal is served
-        // from the first search - a duplicate discovery round trip costs a model
-        // step, which is the slowest part of a tool-using turn.
-        val discoveryCache = java.util.concurrent.ConcurrentHashMap<String, JsonObject>()
-        // Skill lookups are immutable for the whole run too, and a repeated goal is served from
-        // the first search, so a second find_skills never costs a model step.
+        val availableToolNames = toolDefinitions.map(ToolSpec::name).toSet()
         val skillCache = java.util.concurrent.ConcurrentHashMap<String, JsonObject>()
-        // Capabilities the newest message most likely needs. Discovery returns these schemas
-        // even when keyword search misses, so a two-word request ("torch", "battery") or a
-        // Bangla request still resolves to the right tool without asking the user to rephrase.
-        // Every inferred capability is kept: a cap here would silently hide the tool the
-        // request most likely meant.
-        val inferredTools = resolvedRequest
-            ?.inferredTools
-            .orEmpty()
-            .mapNotNull { name -> availableTools.firstOrNull { it.name == name } }
-            .distinctBy(ToolDefinition::name)
-        val coreTools = coreToolDefinitions()
+        val skillTools = SkillTools.definitions()
+        val allTools = toolDefinitions + skillTools
         val supportsTools = ModelAbility.TOOL in model.abilities
         val tools = if (supportsTools) {
-            coreTools.map { definition ->
-                    definition.toAgentTool { call ->
-                        when (call.name) {
-                            "discover_tools" -> withContext(Dispatchers.Default) {
-                                val rawQuery = call.args["query"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
-                                // No ceiling: the model asks for exactly as many matches as it needs.
-                                val topK = (call.args["top_k"]?.jsonPrimitive?.intOrNull
-                                    ?: DEFAULT_DISCOVERY_TOP_K)
-                                    .coerceAtLeast(1)
-                                // The model's own goal wins. Only when it searches with the raw
-                                // user words do we widen with the resolved reading, which is what
-                                // makes "torch" or "টর্চ" reach control_flashlight.
-                                val query = if (rawQuery.isBlank() ||
-                                    resolvedRequest?.message?.contains(rawQuery, ignoreCase = true) == true
-                                ) {
-                                    listOfNotNull(resolvedRequest?.searchQuery?.takeIf(String::isNotBlank), rawQuery)
-                                        .joinToString(" ")
-                                        .trim()
-                                } else {
-                                    rawQuery
-                                }
-                                val cacheKey = "$topK|${query.lowercase(Locale.ROOT)}"
-                                discoveryCache[cacheKey]?.let {
-                                    return@withContext AssistantToolResult(it)
-                                }
-                                val searched = ToolRegistry.search(query, topK)
-                                // Inferred capabilities are added back even when their wording is
-                                // missing from the query, so the model can act on a short request.
-                                val matches = (inferredTools + searched)
-                                    .distinctBy(ToolDefinition::name)
-                                    .filter { it.name in registeredToolNames }
-                                val result = buildJsonObject {
-                                    put(
-                                        "tools",
-                                        JsonArray(matches.map { match ->
-                                            match.toDiscoveryEntry(match.name in availableToolNames)
-                                        }),
-                                    )
-                                }
-                                discoveryCache[cacheKey] = result
-                                AssistantToolResult(result)
-                            }
-                            "execute_tool" -> {
-                                val calls = call.args["calls"] as? JsonArray
-                                if (calls == null) AssistantToolResult(buildJsonObject { put("error", "calls must be an array") })
-                                else {
-                                    // Independent calls in one batch run concurrently and
-                                    // each one is isolated: a single failing tool must not
-                                    // discard the results the model already earned.
-                                    val results = coroutineScope {
-                                        calls.map { item ->
-                                            async(Dispatchers.IO) { executeBatchedTool(item, registeredToolNames, executeTool) }
-                                        }.awaitAll()
-                                    }
-                                    AssistantToolResult(buildJsonObject { put("results", JsonArray(results)) })
-                                }
-                            }
-                            SkillTools.FIND_SKILLS -> withContext(Dispatchers.Default) {
+            allTools.map { definition ->
+                val parallelizable = LegacyToolRegistry.find(definition.name)?.parallelizable ?: false
+                definition.toAgentTool(parallelizable = parallelizable) { call ->
+                    when (call.name) {
+                        SkillTools.FIND_SKILLS -> {
                                 val rawQuery = call.args["query"]?.jsonPrimitive?.contentOrNull
                                     .orEmpty().trim()
-                                // Same rule as discover_tools: the model asks for exactly as
-                                // many matches as it needs, and there is no ceiling.
                                 val limit = (call.args["limit"]?.jsonPrimitive?.intOrNull
                                     ?: SkillCatalog.DEFAULT_SEARCH_LIMIT)
                                     .coerceAtLeast(1)
-                                // When the model searches with the user's own words, the
-                                // resolver's reading widens the query so a terse or Bangla
-                                // request ("টর্চ", "subh") still reaches the right playbook.
                                 val query = if (rawQuery.isBlank() ||
                                     resolvedRequest?.message?.contains(rawQuery, ignoreCase = true) == true
                                 ) {
@@ -242,29 +166,26 @@ class AssistantApiService(context: Context) : AutoCloseable {
                                     rawQuery
                                 }
                                 val cacheKey = "skill|$limit|${query.lowercase(Locale.ROOT)}"
-                                skillCache[cacheKey]?.let {
-                                    return@withContext AssistantToolResult(it)
-                                }
-                                val result = SkillTools.findSkillsResult(query, limit)
-                                skillCache[cacheKey] = result
+                                val result = skillCache[cacheKey] ?: SkillTools.findSkillsResult(query, limit)
+                                    .also { skillCache[cacheKey] = it }
                                 AssistantToolResult(result)
-                            }
-                            SkillTools.GET_SKILL -> withContext(Dispatchers.Default) {
+                        }
+                        SkillTools.GET_SKILL -> {
                                 val skillId = call.args["skill_id"]?.jsonPrimitive?.contentOrNull
                                     .orEmpty().trim()
                                 AssistantToolResult(
                                     SkillTools.getSkillResult(skillId, availableToolNames),
                                 )
-                            }
-                            else -> executeTool(call)
                         }
+                        else -> executeTool(call)
                     }
                 }
+            }
         } else {
             emptyList()
         }
         val currentToolIds = if (supportsTools) {
-            (coreTools + toolDefinitions).map(ToolDefinition::name)
+            allTools.map(ToolSpec::name)
         } else {
             emptyList()
         }
@@ -279,7 +200,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
             UIMessage.system(
                 systemPrompt
                     .withToolCapabilityNotice(supportsTools)
-                    .withSkillWorkflow(skillsAvailable = coreTools.any { it.name == SkillTools.FIND_SKILLS })
+                    .withSkillWorkflow(skillsAvailable = skillTools.any { it.name == SkillTools.FIND_SKILLS })
                     .withAvailableToolCatalog(currentToolIds)
                     .let { prompt ->
                         // The note is per turn, so it is appended here rather than baked into the
@@ -293,8 +214,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
         // One user request is answered by as many model rounds as the work needs. A round that
         // stops only because it spent its own step budget is resumed on the same assistant
         // message, so the remaining steps happen here instead of being handed back to the user.
-        // The discovery cache and its counter are shared across rounds on purpose: a resumed
-        // round must not rediscover a tool that an earlier round already resolved.
+        // The skill cache is shared across rounds so guidance lookups do not repeat.
         return flow {
             var resume: UIMessage? = null
             var continuations = 0
@@ -726,17 +646,20 @@ internal suspend fun executeBatchedTool(
     }
 }
 
-internal fun ToolDefinition.toDiscoveryEntry(available: Boolean): JsonObject = buildJsonObject {
+internal fun ToolSpec.toDiscoveryEntry(available: Boolean): JsonObject = buildJsonObject {
     put("name", name)
     put("description", description)
-    put("parameters", parameters)
-    put("example_intents", JsonArray(exampleIntents.map(::JsonPrimitive)))
-    put("parallelizable", parallelizable)
+    put("parameters", parameters.toKotlinxJsonObject())
+    put("parallelizable", false)
     put("permission_required", name in ToolRegistry.settingsPermissionRequiredNames)
     put("available", available)
 }
 
-internal fun coreToolDefinitions(): List<ToolDefinition> {
+internal fun com.naira.assistant.core.tools.ToolDefinition.toDiscoveryEntry(
+    available: Boolean,
+): JsonObject = toToolSpec().toDiscoveryEntry(available)
+
+internal fun coreToolDefinitions(): List<ToolSpec> {
     val querySchema = buildJsonObject {
         put("type", "object")
         putJsonObject("properties") {
@@ -778,15 +701,15 @@ internal fun coreToolDefinitions(): List<ToolDefinition> {
         putJsonArray("required") { add(kotlinx.serialization.json.JsonPrimitive("calls")) }
     }
     return listOf(
-        ToolDefinition(
+        ToolSpec(
             name = "discover_tools",
             description = "FIND TOOLS ONLY (capabilities, not guidance). Searches the executable app, device, memory, and integration tools by user goal and returns their exact names and JSON schemas. Use before answering or asking the user whenever a required lookup or action may be available but its tool schema is not already present. It does not return procedures or house rules: for those use find_skills. Do not claim no tool exists until this search has been tried. Do not use for greetings or ordinary conversation.",
-            parameters = querySchema,
+            parameters = querySchema.toCustomJsonObject(),
         ),
-        ToolDefinition(
+        ToolSpec(
             name = "execute_tool",
             description = "Execute one or more calls to tools returned by discover_tools. Use their exact names and arguments, batch independent calls, and wait for results before answering or starting dependent actions.",
-            parameters = batchSchema,
+            parameters = batchSchema.toCustomJsonObject(),
         ),
         // Skill discovery is part of the core surface: the model finds the playbook for a goal
         // before it looks up individual tool schemas.
@@ -940,11 +863,13 @@ internal fun createAssistantModel(modelId: String): Model {
     )
 }
 
-internal fun ToolDefinition.toAgentTool(
+internal fun ToolSpec.toAgentTool(
+    parallelizable: Boolean = false,
     executeTool: suspend (FunctionCall) -> AssistantToolResult,
 ): AiTool {
-    val properties = parameters["properties"] as? JsonObject ?: JsonObject(emptyMap())
-    val required = (parameters["required"] as? JsonArray)
+    val kotlinParameters = parameters.toKotlinxJsonObject()
+    val properties = kotlinParameters["properties"] as? JsonObject ?: JsonObject(emptyMap())
+    val required = (kotlinParameters["required"] as? JsonArray)
         ?.mapNotNull { it.jsonPrimitive.contentOrNull }
     return AiTool(
         name = name,

@@ -1,0 +1,172 @@
+# Naira Assistant Tool System
+
+A lightweight, provider-agnostic Kotlin tool framework for defining JSON-Schema capabilities, grouping related sub-actions into a single tool, and safely dispatching model tool calls.
+
+## Architecture Overview
+
+| Component | Package | Purpose |
+| :--- | :--- | :--- |
+| `Tool` | `com.naira.assistant.tool.domain` | Core interface for any capability exposed to the model |
+| `tool(...)` | `com.naira.assistant.tool.domain` | Factory function for stateless, single-action tools |
+| `actionTool(...)` | `com.naira.assistant.tool.domain` | DSL builder for multi-action tools routed via `"action"` |
+| `ToolSchema` | `com.naira.assistant.tool.domain` | Ordered JSON-Schema builders for tool parameters |
+| `ToolSpec` | `com.naira.assistant.tool.domain` | Wire-agnostic tool declaration sent to model providers |
+| `ToolCall` | `com.naira.assistant.tool.domain` | Model-requested invocation with raw and parsed JSON arguments |
+| `ToolRegistry` | `com.naira.assistant.tool` | Deduplicated tool catalog with defensive `invoke(...)` handling |
+
+---
+
+## 1. JSON Schema Builders (`ToolSchema`)
+
+`ToolSchema` preserves property insertion order (`LinkedHashMap`) so generated schemas remain deterministic across logs and provider requests.
+
+| Builder | JSON Schema Output | Notes |
+| :--- | :--- | :--- |
+| `ToolSchema.objectSchema(vararg properties, required, description)` | `{"type":"object","properties":{...},"required":[...]}` | Supports both `vararg` pairs and `Map<String, JsonValue>` |
+| `ToolSchema.noArguments()` | `{"type":"object","properties":{}}` | Default schema for `Tool.parametersSchema` |
+| `ToolSchema.string(description, values)` | `{"type":"string","enum":[...]}` | Omit `values` for free-form strings |
+| `ToolSchema.integer(description)` | `{"type":"integer"}` | Whole numbers only |
+| `ToolSchema.number(description)` | `{"type":"number"}` | Any finite decimal |
+| `ToolSchema.boolean(description)` | `{"type":"boolean"}` | True/false flags |
+| `ToolSchema.array(items, description)` | `{"type":"array","items":{...}}` | Pass any `ToolSchema` builder as `items` |
+
+### Nested Schema Example
+
+```kotlin
+val reminderSchema = ToolSchema.objectSchema(
+    "title" to ToolSchema.string("Short reminder title."),
+    "priority" to ToolSchema.string("Urgency level.", values = listOf("low", "medium", "high")),
+    "tags" to ToolSchema.array(
+        items = ToolSchema.string("Tag name."),
+        description = "Optional labels for grouping.",
+    ),
+    required = listOf("title"),
+)
+```
+
+---
+
+## 2. Defining Tools
+
+### Single-Action Tool (`tool`)
+
+Use `tool(...)` for simple, stateless capabilities that do not require subclassing:
+
+```kotlin
+val weatherTool = tool(
+    name = "weather",
+    description = "Reports the forecast for a city.",
+    parameters = ToolSchema.objectSchema(
+        "city" to ToolSchema.string("City name, e.g. \"Dhaka\"."),
+        "days" to ToolSchema.integer("Forecast length in days."),
+        required = listOf("city"),
+    ),
+) { arguments ->
+    val city = arguments.field("city").asStringOrNull()
+        ?: return@tool "Error: 'city' is required."
+    val days = arguments.field("days").asIntOrNull() ?: 1
+    fetchForecast(city, days)
+}
+```
+
+### Multi-Action Tool (`actionTool`)
+
+Use `actionTool(...)` when a domain has several related operations (such as phone UI automation, file management, or media playback). Instead of registering a separate tool for every operation, `actionTool`:
+
+1. Merges all action parameters into one flat `object` schema (compatible with Gemini, OpenAI, Claude, and local models without `oneOf`).
+2. Exposes `"action"` as a required string `enum`.
+3. Appends a concise summary of each action and its required fields to the tool description.
+4. Validates `"action"` and per-action `required` fields at runtime before dispatching to the matching handler.
+
+```kotlin
+val phoneControl = actionTool(
+    name = "phone_control",
+    description = "Inspects and interacts with the Android screen.",
+) {
+    action(
+        name = "read_screen",
+        description = "Returns the current UI hierarchy text and clickable elements.",
+    ) { _ ->
+        readCurrentScreen()
+    }
+
+    action(
+        name = "tap",
+        description = "Taps at screen coordinates.",
+        "x" to ToolSchema.integer("X coordinate in pixels (used by tap, long_press)."),
+        "y" to ToolSchema.integer("Y coordinate in pixels (used by tap, long_press)."),
+        required = listOf("x", "y"),
+    ) { args ->
+        val x = args.field("x").asIntOrNull() ?: return@action "Error: 'x' must be an integer."
+        val y = args.field("y").asIntOrNull() ?: return@action "Error: 'y' must be an integer."
+        performTap(x, y)
+    }
+
+    action(
+        name = "long_press",
+        description = "Long-presses at screen coordinates.",
+        "x" to ToolSchema.integer("X coordinate in pixels (used by tap, long_press)."),
+        "y" to ToolSchema.integer("Y coordinate in pixels (used by tap, long_press)."),
+        "duration_ms" to ToolSchema.integer("Hold duration in milliseconds (default 600)."),
+        required = listOf("x", "y"),
+    ) { args ->
+        val x = args.field("x").asIntOrNull() ?: return@action "Error: 'x' must be an integer."
+        val y = args.field("y").asIntOrNull() ?: return@action "Error: 'y' must be an integer."
+        val duration = args.field("duration_ms").asIntOrNull() ?: 600
+        performLongPress(x, y, duration)
+    }
+}
+```
+
+### Stateful Tool (Implementing `Tool` Directly)
+
+Implement the `Tool` interface directly when a tool needs constructor-injected dependencies, caches, or lifecycle state:
+
+```kotlin
+class ContactsTool(private val repo: ContactsRepository) : Tool {
+    override val name = "contacts"
+    override val description = "Looks up saved contacts by name."
+    override val parametersSchema = ToolSchema.objectSchema(
+        "query" to ToolSchema.string("Name or partial match."),
+        required = listOf("query"),
+    )
+
+    override suspend fun invoke(arguments: JsonValue): String {
+        val query = arguments.field("query").asStringOrNull()
+            ?: return "Error: 'query' is required."
+        return repo.search(query).joinToString("\n")
+    }
+}
+```
+
+---
+
+## 3. Registering & Invoking Tools (`ToolRegistry`)
+
+Register tools once and pass `specs()` to your model provider:
+
+```kotlin
+val registry = ToolRegistry.of(
+    weatherTool,
+    phoneControl,
+    ContactsTool(contactsRepo),
+)
+
+// Send tool declarations to the model
+val toolSpecs: List<ToolSpec> = registry.specs()
+
+// Execute a model tool call
+val call = ToolCall(
+    id = "call_1",
+    name = "phone_control",
+    arguments = """{"action":"tap","x":540,"y":1200}""",
+)
+val result: String = registry.invoke(call)
+```
+
+### Defensive Execution Guarantees
+
+- **Deduplication:** Duplicate tool names are ignored on construction; registration order always wins.
+- **Blank Arguments:** Empty or whitespace-only `ToolCall.arguments` are treated as `{}` so no-argument tools succeed reliably.
+- **Graceful Errors:** Unknown tool names, malformed JSON, missing required fields, and non-cancellation exceptions return clear `"Error: ..."` strings so the model can self-correct on the next turn.
+- **Cancellation Safety:** `CancellationException` is rethrown unconditionally to preserve structured concurrency and timeouts.
