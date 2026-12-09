@@ -9,11 +9,10 @@ package com.naira.assistant.ai
  *
  * @param message the user's message exactly as typed.
  * @param reading plain-language description of what the message most likely asks for.
- * @param searchQuery text used for tool discovery: the normalized message plus the words of
- *        every inferred capability, so an English tool description matches Bangla or
- *        shorthand input.
- * @param inferredTools exact registered tool names this message most likely needs, highest
- *        priority first. Discovery returns these schemas even when keyword search misses.
+ * @param searchQuery contextual text used to improve skill-guidance searches for terse or
+ *        multilingual requests.
+ * @param inferredTools exact registered tool names that informed [reading], highest priority
+ *        first. Tool selection and invocation remain with the model.
  * @param interpretation line handed to the model for this turn, or `null` when the message
  *        already reads unambiguously and needs no note.
  */
@@ -32,7 +31,7 @@ data class ResolvedRequest(
  * Maps a user message onto the app's registered tools using deterministic rules.
  *
  * This is deliberately not a model call: it is cheap, offline, explainable, and unit tested.
- * It never executes anything — it only widens tool discovery so the model can act on a short
+ * It never selects or executes a tool — it only supplies context so the model can act on a short
  * request instead of asking the user to repeat it with complete detail.
  */
 internal object IntentResolver {

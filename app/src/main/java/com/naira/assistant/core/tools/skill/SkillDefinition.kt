@@ -41,8 +41,8 @@ enum class SkillOrigin {
  * One step of a [SkillDefinition]: an instruction plus the exact registered tool it needs.
  *
  * A step is advice, not an action. Nothing here executes anything — the model still calls
- * [tool] through `discover_tools` and `execute_tool`, which keeps every permission gate and
- * argument validator in the existing execution path.
+ * [tool] directly, which keeps every permission gate and argument validator in the existing
+ * execution path.
  *
  * @param tool exact registered tool name, or `null` for a reasoning-only step (for example
  *        "decide which saved event the user means") where no tool is the right answer.

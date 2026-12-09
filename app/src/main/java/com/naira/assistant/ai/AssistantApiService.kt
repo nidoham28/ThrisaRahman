@@ -568,9 +568,8 @@ internal fun String.withAvailableToolCatalog(toolIds: List<String>): String {
         append(this@withAvailableToolCatalog)
         append(
             "\n\n<tools_catalog>\n" +
-                "Every exact ID below is a registered tool, including permission-gated ones. This is\n" +
-                "the complete inventory and it deliberately carries no descriptions or schemas; take\n" +
-                "those from discover_tools and call app tools only through execute_tool.\n",
+                "The assistant can call the registered tools below directly. Choose the most\n" +
+                "appropriate tool and use its declared arguments; never invent a tool name or schema.\n",
         )
         sortedToolIds.forEach { toolId ->
             append("- ")
@@ -578,13 +577,10 @@ internal fun String.withAvailableToolCatalog(toolIds: List<String>): String {
             append('\n')
         }
         append(
-            "A tool discover_tools marks unavailable stays out of reach until the user enables its\n" +
-                "setting.\n</tools_catalog>",
+            "Permission-gated tools still require their normal app permission or setting.\n</tools_catalog>",
         )
     }
 }
-
-private const val DEFAULT_DISCOVERY_TOP_K = 5
 
 /**
  * Appends the resolver's reading of the newest message as a `<request_reading>` block.
@@ -606,114 +602,6 @@ internal fun String.withRequestInterpretation(interpretation: String): String {
                 "Act on that reading, including any tool it implies.\n</request_reading>",
         )
     }
-}
-
-/**
- * Executes one entry of an `execute_tool` batch.
- *
- * Each entry is isolated: an invalid entry, an unknown tool, or a tool that
- * throws produces a per-call error object, so one bad call in a batch never
- * discards the results of the others. Cancellation still propagates.
- */
-internal suspend fun executeBatchedTool(
-    item: kotlinx.serialization.json.JsonElement,
-    registeredToolNames: Set<String>,
-    executeTool: suspend (FunctionCall) -> AssistantToolResult,
-): JsonObject {
-    val obj = item as? JsonObject
-    val name = obj?.get("tool_name")?.jsonPrimitive?.contentOrNull
-    val arguments = obj?.get("arguments") as? JsonObject
-    return when {
-        name == null || arguments == null ->
-            buildJsonObject { put("error", "Invalid tool call; provide a registered tool_name and object arguments.") }
-        name !in registeredToolNames ->
-            buildJsonObject { put("error", "Unknown tool; discover a registered tool and use its exact name and schema.") }
-        else -> try {
-            executeTool(FunctionCall(name = name, args = arguments)).response
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (exception: Exception) {
-            buildJsonObject {
-                put("success", false)
-                put(
-                    "error",
-                    "Tool '$name' failed: " +
-                        (exception.message?.takeIf(String::isNotBlank)
-                            ?: exception::class.simpleName.orEmpty()),
-                )
-            }
-        }
-    }
-}
-
-internal fun ToolSpec.toDiscoveryEntry(available: Boolean): JsonObject = buildJsonObject {
-    put("name", name)
-    put("description", description)
-    put("parameters", parameters.toKotlinxJsonObject())
-    put("parallelizable", false)
-    put("permission_required", name in ToolRegistry.settingsPermissionRequiredNames)
-    put("available", available)
-}
-
-internal fun com.naira.assistant.core.tools.ToolDefinition.toDiscoveryEntry(
-    available: Boolean,
-): JsonObject = toToolSpec().toDiscoveryEntry(available)
-
-internal fun coreToolDefinitions(): List<ToolSpec> {
-    val querySchema = buildJsonObject {
-        put("type", "object")
-        putJsonObject("properties") {
-            putJsonObject("query") {
-                put("type", "string")
-                put("description", "Describe the user goal, needed data, or action to find a matching app tool.")
-            }
-            putJsonObject("top_k") {
-                put("type", "integer")
-                put(
-                    "description",
-                    "How many matching tool schemas to return. Omit for the default; any request at " +
-                        "or above the registry size returns every tool. There is no upper limit.",
-                )
-                put("default", DEFAULT_DISCOVERY_TOP_K)
-                put("minimum", 1)
-            }
-        }
-        putJsonArray("required") { add(kotlinx.serialization.json.JsonPrimitive("query")) }
-    }
-    val batchSchema = buildJsonObject {
-        put("type", "object")
-        putJsonObject("properties") {
-            putJsonObject("calls") {
-                put("type", "array")
-                putJsonObject("items") {
-                    put("type", "object")
-                    putJsonObject("properties") {
-                        putJsonObject("tool_name") { put("type", "string") }
-                        putJsonObject("arguments") { put("type", "object") }
-                    }
-                    putJsonArray("required") {
-                        add(kotlinx.serialization.json.JsonPrimitive("tool_name"))
-                        add(kotlinx.serialization.json.JsonPrimitive("arguments"))
-                    }
-                }
-            }
-        }
-        putJsonArray("required") { add(kotlinx.serialization.json.JsonPrimitive("calls")) }
-    }
-    return listOf(
-        ToolSpec(
-            name = "discover_tools",
-            description = "FIND TOOLS ONLY (capabilities, not guidance). Searches the executable app, device, memory, and integration tools by user goal and returns their exact names and JSON schemas. Use before answering or asking the user whenever a required lookup or action may be available but its tool schema is not already present. It does not return procedures or house rules: for those use find_skills. Do not claim no tool exists until this search has been tried. Do not use for greetings or ordinary conversation.",
-            parameters = querySchema.toCustomJsonObject(),
-        ),
-        ToolSpec(
-            name = "execute_tool",
-            description = "Execute one or more calls to tools returned by discover_tools. Use their exact names and arguments, batch independent calls, and wait for results before answering or starting dependent actions.",
-            parameters = batchSchema.toCustomJsonObject(),
-        ),
-        // Skill discovery is part of the core surface: the model finds the playbook for a goal
-        // before it looks up individual tool schemas.
-    ) + SkillTools.definitions()
 }
 
 internal fun String.withToolCapabilityNotice(supportsTools: Boolean): String =
@@ -745,9 +633,8 @@ internal fun String.withSkillWorkflow(skillsAvailable: Boolean): String =
                 "developer and the user. It never returns tools or schemas. When a request needs " +
                 "a procedure, or the right way to do it is unclear, call find_skills with the " +
                 "goal, then get_skill with the exact id it returned.\n" +
-                "A skill is guidance, not an action: run every step's tool through execute_tool " +
-                "with the arguments discover_tools returned, and never skip a step because the " +
-                "outcome looks obvious.\n</skill_playbooks>"
+                "A skill is guidance, not an action: call the named registered tool directly with the " +
+                        "step's arguments, and never skip a step because the outcome looks obvious.\n</skill_playbooks>"
     }
 
 /**

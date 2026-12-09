@@ -179,9 +179,9 @@ object SkillCatalog {
     /**
      * Marks a step's tool with its availability and permission state.
      *
-     * A skill is guidance, not authorization: the model still runs the real tool through
-     * `execute_tool`, which enforces permissions. Reporting the state here lets the model tell
-     * the user what is missing before it tries, instead of failing mid-playbook.
+     * A skill is guidance, not authorization: the model still calls the registered tool directly,
+     * which enforces permissions. Reporting the state here lets the model tell the user what is
+     * missing before it tries, instead of failing mid-playbook.
      */
     fun stepState(toolName: String?, availableTools: Set<String>): SkillStepState {
         if (toolName == null) return SkillStepState(tool = null, permissionRequired = false, available = true)

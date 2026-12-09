@@ -3,6 +3,7 @@ package com.naira.assistant.ai
 import com.naira.assistant.core.tools.ToolDefinition
 import com.naira.assistant.core.tools.ToolRegistry
 import com.naira.assistant.tool.domain.ToolSpec
+import com.naira.assistant.tool.domain.toCustomJsonObject
 import com.naira.assistant.tool.domain.toToolSpec
 import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.domain.settings.AssistantProviderApiType
@@ -57,54 +58,49 @@ class AssistantApiServiceTest {
     }
 
     @Test
-    fun `execute tool schema declares calls as an array of objects`() {
-        val tool = coreToolDefinitions().single { it.name == "execute_tool" }
-        val calls = tool.parameters.getValue("properties").jsonObject
-            .getValue("calls").jsonObject
-        val item = calls.getValue("items").jsonObject
-
-        assertEquals("array", calls.getValue("type").jsonPrimitive.content)
-        assertEquals("object", item.getValue("type").jsonPrimitive.content)
-        assertTrue(item.getValue("properties").jsonObject.containsKey("tool_name"))
-        assertTrue(item.getValue("properties").jsonObject.containsKey("arguments"))
-    }
-
-    @Test
-    fun `exposes only discovery and execution functions to the model`() {
-        assertEquals(
-            setOf("discover_tools", "execute_tool", "find_skills", "get_skill"),
-            coreToolDefinitions().map(ToolSpec::name).toSet(),
+    fun `maps a declared tool schema to a directly callable agent tool`() = runBlocking {
+        var received: com.naira.assistant.domain.FunctionCall? = null
+        val spec = ToolSpec(
+            name = "get_current_time",
+            description = "Read the current local time.",
+            parameters = buildJsonObject {
+                put("type", "object")
+                putJsonObject("properties") {
+                    putJsonObject("timezone") { put("type", "string") }
+                }
+                put("required", buildJsonArray { add(JsonPrimitive("timezone")) })
+            }.toCustomJsonObject(),
         )
+
+        val tool = spec.toAgentTool { call ->
+            received = call
+            AssistantToolResult(buildJsonObject { put("time", "09:00") })
+        }
+        val schema = tool.parameters() as InputSchema.Obj
+
+        assertEquals("get_current_time", tool.name)
+        assertTrue(schema.properties.containsKey("timezone"))
+        assertEquals(listOf("timezone"), schema.required)
+        tool.execute(buildJsonObject { put("timezone", "UTC") })
+        assertEquals("get_current_time", received?.name)
+        assertEquals("UTC", received?.args?.getValue("timezone")?.jsonPrimitive?.content)
     }
 
     @Test
     fun `adds current tool IDs to the system prompt in alphabetical order`() {
         val prompt = "System instructions".withAvailableToolCatalog(
-            listOf("zeta_tool", "alpha_tool", "execute_tool", "discover_tools", "alpha_tool") +
+            listOf("zeta_tool", "alpha_tool", "alpha_tool") +
                 ToolRegistry.definitions.map(ToolDefinition::name),
         )
 
         assertTrue(prompt.contains("<tools_catalog>"))
-        assertTrue(prompt.contains("call app tools only through execute_tool"))
+        assertTrue(prompt.contains("call the registered tools below directly"))
         assertTrue(prompt.contains("- insert_memory"))
         assertTrue(prompt.contains("- delete_note"))
-        assertTrue(prompt.indexOf("- alpha_tool") < prompt.indexOf("- discover_tools"))
-        assertTrue(prompt.indexOf("- discover_tools") < prompt.indexOf("- execute_tool"))
-        assertTrue(prompt.indexOf("- execute_tool") < prompt.indexOf("- zeta_tool"))
+        assertTrue(prompt.indexOf("- alpha_tool") < prompt.indexOf("- zeta_tool"))
         assertTrue(prompt.contains("</tools_catalog>"))
         assertFalse(prompt.contains("tool_name"))
         assertEquals(1, Regex("- alpha_tool").findAll(prompt).count())
-    }
-
-    @Test
-    fun `discovery includes complete guidance and reports permission availability`() {
-        val restrictedTool = ToolRegistry.definitions.single { it.name == "delete_note" }
-
-        val result = restrictedTool.toDiscoveryEntry(available = false)
-
-        assertEquals(restrictedTool.description, result.getValue("description").jsonPrimitive.content)
-        assertEquals("true", result.getValue("permission_required").jsonPrimitive.content)
-        assertEquals("false", result.getValue("available").jsonPrimitive.content)
     }
 
     @Test
@@ -145,7 +141,7 @@ class AssistantApiServiceTest {
         assertTrue(prompt.trimEnd().endsWith("</skill_playbooks>"))
         assertTrue(prompt.contains("find_skills"))
         assertTrue(prompt.contains("get_skill"))
-        assertTrue(prompt.contains("run every step's tool through execute_tool"))
+        assertTrue(prompt.contains("call the named registered tool directly with the step's arguments"))
         // The finder must never be described as a way to reach tools.
         assertTrue(prompt.contains("It never returns tools or schemas"))
     }

@@ -119,7 +119,7 @@ ToolSpec support tool added day by day.
 ## প্রধান application flow
 
 1. `app`-এর `NairaApp` Firebase, media, NewPipe ও app-level observers initialize করে; `MainActivity` Compose navigation/theme host করে।
-2. Chat UI ও `AssistantViewModel` user input এবং conversation state পরিচালনা করে। `app/ai/AssistantApiService` settings, `:ai` provider/agent runtime, tool discovery/execution ও streamed events-কে যুক্ত করে।
+2. Chat UI ও `AssistantViewModel` user input এবং conversation state পরিচালনা করে। `app/ai/AssistantApiService` settings, `:ai` provider/agent runtime, directly declared tool schemas/execution ও streamed events-কে যুক্ত করে।
 3. Tool capability সাধারণত `app/core/tools/definition`-এ AI-facing schema, `ToolRegistry`-তে registration এবং `executor`-এ বাস্তব action পায়; executor এরপর database, Android API বা service ব্যবহার করে।
 4. Voice pipeline `app/core/sound`-এ app orchestration করে; ASR/TTS implementation `:speech`, Gemini Live protocol/audio app-এর live sound package, wake-word inference `:onnx`, এবং background lifecycle foreground service-এ থাকে।
 5. Feature data app domain/repository layer দিয়ে local SQLite, SharedPreferences/Keystore বা Firebase-এ যায়। UI, tool schema, executor, storage এবং sync-কে আলাদা স্তর হিসেবে বজায় রাখো।
@@ -837,9 +837,9 @@ Feature work-এ entry point → schema/definition → dispatcher/executor → s
 
 ## ৩. AI request, agent, history ও prompt
 
-- `ai/AssistantApiService.kt`: provider/model setting তৈরি, `ProviderManager` ও TTS manager ব্যবহার, `streamChat()`-এ system/user messages + tool schemas দিয়ে `runAgent` stream করে। Tool discovery/skill lookup cache, inferred request capability, batched independent tool call, retry/step continuation এবং specialist delegation-এর central API। Provider/model/tool behavior বদলালে এখানে orchestration এবং `AssistantViewModel` event handling একসঙ্গে অনুসরণ করো। `AssistantToolResult` text JSON-এর সঙ্গে optional image bytes/MIME বহন করে। `close()`/request cancel lifecycle-ও এখানকার।
+- `ai/AssistantApiService.kt`: provider/model setting তৈরি, `ProviderManager` ও TTS manager ব্যবহার, `streamChat()`-এ system/user messages + registered tool schemas দিয়ে `runAgent` stream করে। Concrete tools সরাসরি model-কে দেওয়া হয়; skill lookup cache, inferred request interpretation, batched independent tool calls, retry/step continuation এবং specialist delegation-এর central API। Provider/model/tool behavior বদলালে এখানে orchestration এবং `AssistantViewModel` event handling একসঙ্গে অনুসরণ করো। `AssistantToolResult` text JSON-এর সঙ্গে optional image bytes/MIME বহন করে। `close()`/request cancel lifecycle-ও এখানকার।
 - `ai/AgentOrchestrator.kt`: specialist role/task/delegation model, সীমা এবং progress/result orchestration; parallel specialist work বা progress UI-র জন্য।
-- `ai/IntentResolution.kt`: user-এর সরাসরি/সংক্ষিপ্ত/বাংলা request normalize করে `ResolvedRequest` (interpretation, search query, inferred tools) দেয়; tool discovery search-কে সহায়তা করে। এটি actual tool execution নয়।
+- `ai/IntentResolution.kt`: user-এর সরাসরি/সংক্ষিপ্ত/বাংলা request normalize করে `ResolvedRequest` (interpretation, contextual skill-search query, inferred capability hints) দেয়; prompt interpretation ও skill lookup-এ সহায়তা করে, actual tool execution নয়।
 - `ai/ConversationHistory.kt`: AI message-কে app-এর persisted chat history/UI message representation-এ রূপান্তর ও trimming/selection policy; history prompt construction বদলালে এখানেও দেখো।
 - `ai/AssistantSampling.kt`: model, reasoning level ও thinking mode অনুযায়ী sampling/generation params নির্বাচন; provider support logic বদলালে test রাখো।
 - `ai/SkillTools.kt`: `find_skills` ও `get_skill` tool result বানায়, catalog skill schema/tool availability দিয়ে filtering করে।
@@ -848,11 +848,11 @@ Feature work-এ entry point → schema/definition → dispatcher/executor → s
 - `core/prompt/character/util/Character.kt`, `CharacterGender.kt`, `core/prompt/user/User.kt`: prompt persona/user profile-এর ছোট model।
 - `core/prompt/character/{naira,venom,jervis}`-এর prompt file-এ শুধু সংশ্লিষ্ট persona update করো; shared instruction rule `Instructions`-এ।
 
-## ৪. Tool discovery, schemas, dispatch ও skills
+## ৪. Tool schemas, direct dispatch ও skills
 
 - `core/tools/ToolDefinition.kt`: tool name, description, JSON Schema parameters, parallelizable flag, example intents, optional embeddings—provider/tool declaration-এর app model।
-- `core/tools/ToolRegistry.kt`: সব built-in tool definition register, unique name/required permission-tool invariant যাচাই, plugin-specific tool grouping ও lazy `ToolSearchEngine` search। নতুন tool-কে definition, registry list, executor dispatcher ও tests-এ সম্পূর্ণ wire করতে হবে।
-- `core/tools/ToolSearchEngine.kt`: tool নাম/description/argument/intent tokens দিয়ে BM25 search; precomputed embedding থাকলে cosine semantic score মিশিয়ে top-K rank করে। Model discovery schema exposure-এ ব্যবহৃত হয়; query search-কে execution ভেবে নিও না।
+- `core/tools/ToolRegistry.kt`: সব built-in tool definition register, unique name/required permission-tool invariant যাচাই, plugin-specific tool grouping ও lazy `ToolSearchEngine` search। Chat model-কে registry-র enabled concrete tool schemas সরাসরি দেওয়া হয়; নতুন tool-কে definition, registry list, executor dispatcher ও tests-এ সম্পূর্ণ wire করতে হবে।
+- `core/tools/ToolSearchEngine.kt`: tool নাম/description/argument/intent tokens দিয়ে BM25 search; precomputed embedding থাকলে cosine semantic score মিশিয়ে top-K rank করে। এটি registry compatibility/search helper, chat model-এর `discover_tools` meta-tool নয়; search result নিজে execution নয়।
 - `core/tools/Bm25Index.kt`: shared tokenization/BM25 score implementation—tool search ও skills search উভয় ব্যবহার করে। Token/ranking change দুই feature-এর behavior বদলায়।
 - `core/tools/ToolExecutor.kt`: schema subset validation—required field, primitive/object/array type ও enum check; tool handler নিজস্ব semantic validation-এর বিকল্প নয়।
 - `core/tools/ToolCallDispatcher.kt`: plugin availability, registered name, schema validation, permission-gated screen/random-photo execution, IO dispatch এবং error/cancellation normalization; `FunctionCall`-কে registered executor-এ পাঠায়। Policy/timeout/permission/cancellation behavior বদলালে এখানেই শুরু করো।

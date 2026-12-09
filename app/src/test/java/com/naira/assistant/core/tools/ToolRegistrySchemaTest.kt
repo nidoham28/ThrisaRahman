@@ -1,7 +1,6 @@
 package com.naira.assistant.core.tools
 
 import com.naira.assistant.ai.AgentOrchestrator
-import com.naira.assistant.ai.coreToolDefinitions
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -116,22 +115,6 @@ class ToolRegistrySchemaTest {
         assertTrue(variables.getValue("type").jsonPrimitive.content == "object")
         assertTrue(variables.getValue("additionalProperties").jsonObject
             .getValue("type").jsonPrimitive.content == "integer")
-    }
-
-    @Test
-    fun `tool selection is never capped`() {
-        // Discovery must be able to surface every tool, so its count argument has a floor but
-        // no ceiling. A `maximum` here would reintroduce a cap on which tools the model can see.
-        val topK = coreToolDefinitions()
-            .single { it.name == "discover_tools" }
-            .parameters.getValue("properties").jsonObject
-            .getValue("top_k").jsonObject
-
-        assertTrue(topK.containsKey("minimum"))
-        assertTrue(
-            "discover_tools top_k must not be capped.",
-            !topK.containsKey("maximum"),
-        )
     }
 
     @Test

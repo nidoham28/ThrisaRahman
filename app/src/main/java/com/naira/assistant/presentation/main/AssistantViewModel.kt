@@ -451,8 +451,8 @@ class AssistantViewModel(
     /**
      * Function declarations advertised to the live model.
      *
-     * The text pipeline hides concrete tools behind `discover_tools`, but a live session
-     * declares them directly: the model cannot browse a discovery response mid-speech.
+     * Both text and live pipelines declare concrete tools directly. Keep each tool's schema
+     * and execution path identical.
      */
     fun liveFunctionDeclarations(): List<GeminiLiveFunctionDeclaration> =
         VoiceSessionFactory.liveFunctionDeclarations(CommandExecution.definitionsFor(appContext))

@@ -41,28 +41,21 @@ class SkillToolsTest {
                 it.jsonPrimitive.content == "query"
             },
         )
-        // Same rule as discover_tools: an upper bound would silently hide skills.
+        // An upper bound would silently hide matching guidance.
         assertTrue("find_skills limit must not be capped.", !limit.containsKey("maximum"))
         assertEquals(1, limit.getValue("minimum").jsonPrimitive.int)
     }
 
     @Test
-    fun `the two finders are described as disjoint`() {
-        // The whole point of the fix: a skill is guidance, a tool is a capability. Each finder
-        // must say so, and must point at the other for the question it cannot answer.
+    fun `skill tools are guidance and app tools are directly declared`() {
         val findSkills = SkillTools.definitions().single { it.name == "find_skills" }
-        val findTools = coreToolDefinitions().single { it.name == "discover_tools" }
+        val getSkill = SkillTools.definitions().single { it.name == "get_skill" }
 
         assertTrue(findSkills.description.startsWith("FIND SKILLS ONLY"))
-        assertTrue(findTools.description.startsWith("FIND TOOLS ONLY"))
-        assertTrue(
-            "The skill finder must send schema lookups to the tool finder.",
-            findSkills.description.contains("use discover_tools"),
-        )
-        assertTrue(
-            "The tool finder must send guidance lookups to the skill finder.",
-            findTools.description.contains("use find_skills"),
-        )
+        assertTrue(findSkills.description.contains("already declared directly to you"))
+        assertTrue(getSkill.description.contains("call each named registered tool directly"))
+        assertFalse(findSkills.description.contains("discover_tools"))
+        assertFalse(getSkill.description.contains("execute_tool"))
     }
 
     @Test
@@ -85,7 +78,7 @@ class SkillToolsTest {
         assertTrue(entry.getValue("title").jsonPrimitive.content.isNotBlank())
         assertTrue(entry.getValue("summary").jsonPrimitive.content.isNotBlank())
         assertTrue(entry.getValue("steps").jsonPrimitive.int > 0)
-        // The summary stays cheap on purpose; schemas come from get_skill / discover_tools.
+        // The summary stays cheap on purpose; get_skill contains the full playbook.
         assertFalse(entry.containsKey("parameters"))
     }
 
@@ -143,9 +136,7 @@ class SkillToolsTest {
     }
 
     @Test
-    fun `every playbook step names a tool that discover and execute accept`() {
-        // A step's tool is only useful if the model can look up its schema and call it, so every
-        // name must resolve through the same registry the executor validates against.
+    fun `every playbook step names a directly registered tool`() {
         SkillCatalog.all.forEach { skill ->
             val result = SkillTools.getSkillResult(skill.id, availableTools = emptySet())
             val tools = result.getValue("steps").jsonArray
@@ -166,8 +157,8 @@ class SkillToolsTest {
         val result = SkillTools.findSkillsResult("zzzz", limit = 0)
 
         assertEquals(0, (result.getValue("skills") as JsonArray).size)
-        // With no shortlist the model must not dead-end: the note names the other finder.
-        assertTrue(result.getValue("note").jsonPrimitive.content.contains("discover_tools"))
+        // With no shortlist the note directs the model to the registered action tools.
+        assertTrue(result.getValue("note").jsonPrimitive.content.contains("registered tool directly"))
     }
 
     @Test

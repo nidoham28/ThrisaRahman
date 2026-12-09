@@ -14,27 +14,26 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 /**
- * The two skill tools: the "how" layer above `discover_tools` / `execute_tool`.
+ * The two tools for searching and reading written procedural guidance.
  *
- * These are the **skill finder**. They are deliberately separate from the tool finder:
+ * These are the **skill finder**:
  *
  * - `find_skills` / `get_skill` search *guidance*: playbooks and text knowledge authored by the
  *   developer or the user. They return prose — rules, ordered steps, pitfalls, house knowledge.
- * - `discover_tools` searches *capabilities*: executable calls with JSON schemas.
+ * - App capabilities are declared directly to the model with their JSON schemas.
  *
- * Neither finder can answer the other's question, which is why the model is never told one is a
- * substitute for the other: asking the tool finder "how should a refund be handled" returns
- * nothing useful, and asking the skill finder "what arguments does create_note take" does too.
+ * The skill finder cannot provide app capabilities or tool schemas; those are declared directly
+ * to the model. It only supplies written procedures and domain-specific guidance.
  *
- * Neither tool acts. Every step still runs through `execute_tool`, which keeps argument
- * validation and permission gating in the one place that already enforces them.
+ * Neither skill tool acts. Each concrete app tool still passes through the normal dispatcher,
+ * which owns argument validation and permission gating.
  */
 internal object SkillTools {
 
     const val FIND_SKILLS = "find_skills"
     const val GET_SKILL = "get_skill"
 
-    /** Tool definitions advertised to the model alongside `discover_tools` / `execute_tool`. */
+    /** Tool definitions advertised alongside the app's directly callable tools. */
     fun definitions(): List<ToolSpec> {
         val findSchema = buildJsonObject {
             put("type", "object")
@@ -78,16 +77,16 @@ internal object SkillTools {
                     "playbooks and text knowledge written by the developer and the user, and " +
                     "returns a shortlist of skills. Call it when the request needs a procedure, " +
                     "a house rule, a tone, or a multi-step device task, then call get_skill for " +
-                    "the chosen id. It does not return tools, schemas, or arguments: for those " +
-                    "use discover_tools. Do not use for greetings or ordinary chat.",
+                    "the chosen id. It does not return tools, schemas, or arguments; those are " +
+                    "already declared directly to you. Do not use for greetings or ordinary chat.",
                 parameters = findSchema.toCustomJsonObject(),
             ),
             ToolSpec(
                 name = GET_SKILL,
                 description = "Read one skill in full by its exact id from find_skills: the " +
                     "selection rules, ordered steps with their tool arguments, free-form " +
-                    "knowledge, pitfalls, and success criteria. Returns guidance only; run any " +
-                    "step's tool through discover_tools and execute_tool.",
+                    "knowledge, pitfalls, and success criteria. Returns guidance only; call " +
+                    "each named registered tool directly with the step's arguments.",
                 parameters = getSchema.toCustomJsonObject(),
             ),
         )
@@ -102,8 +101,8 @@ internal object SkillTools {
                 put(
                     "note",
                     "No skill matched that goal. Either the request is ordinary conversation, " +
-                        "or it needs a capability rather than guidance: use discover_tools for " +
-                        "a tool and its schema.",
+                        "or it needs an action rather than guidance: choose and call the matching " +
+                            "registered tool directly.",
                 )
             }
         }
