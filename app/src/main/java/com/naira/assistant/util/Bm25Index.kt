@@ -1,11 +1,11 @@
-package com.naira.assistant.core.tools
+package com.naira.assistant.util
 
 import kotlin.math.ln
 
 /**
  * Keyword scoring shared by everything the model searches by goal.
  *
- * Both [ToolSearchEngine] (app tools) and [com.naira.assistant.core.tools.skill.SkillCatalog]
+ * Both [com.naira.assistant.tool.util.ToolSearchEngine] (app tools) and [com.naira.assistant.core.tools.skill.SkillCatalog]
  * (skills) rank documents with the same BM25 maths, so a query that finds a tool also finds the
  * skill that explains how to use it. Keeping one implementation means the two search paths can
  * never drift into ranking the same wording differently.

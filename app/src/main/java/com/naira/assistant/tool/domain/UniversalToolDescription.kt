@@ -1,4 +1,4 @@
-package com.naira.assistant.core.tools.definition
+package com.naira.assistant.tool.domain
 
 internal fun universalToolDescription(
     purpose: String,

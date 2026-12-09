@@ -1,6 +1,6 @@
 package com.naira.assistant.tool.builtin
 
-import com.naira.assistant.core.tools.definition.universalToolDescription
+import com.naira.assistant.tool.domain.universalToolDescription
 import com.naira.assistant.tool.domain.ToolSpec
 import com.naira.assistant.tool.domain.toolSpec
 import kotlinx.serialization.json.JsonPrimitive

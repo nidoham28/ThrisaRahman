@@ -4,7 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import com.naira.assistant.core.tools.CommandExecution.jsonStringArg
+import com.naira.assistant.tool.CommandExecution.jsonStringArg
 import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.EmailContact
 import com.naira.assistant.domain.settings.EmailContactStorage
@@ -13,7 +13,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
 import java.util.Locale
 
 /**

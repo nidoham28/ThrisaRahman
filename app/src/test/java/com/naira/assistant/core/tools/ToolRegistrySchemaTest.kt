@@ -3,6 +3,7 @@ package com.naira.assistant.core.tools
 import com.naira.assistant.tool.ToolRegistry
 import com.naira.assistant.ai.AgentOrchestrator
 import com.naira.assistant.tool.domain.toKotlinxJsonObject
+import com.naira.assistant.tool.util.ToolSearchEngine
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -108,6 +109,11 @@ class ToolRegistrySchemaTest {
     fun `multimedia cricket and random actions are grouped under their management tools`() {
         val groupedActions = mapOf(
             "multimedia_management" to setOf(
+                "search_stream",
+                "get_stream_info",
+                "play_stream_audio",
+                "play_stream_video",
+                "control_stream_playback",
                 "media_playback_control",
                 "media_volume_control",
                 "get_media_status",
@@ -278,101 +284,68 @@ class ToolRegistrySchemaTest {
     }
 
     @Test
-    fun `youtube tools are registered and declare their arguments`() {
-        val youtubeTools = setOf(
-            "search_stream",
-            "get_youtube_video_info",
-            "play_youtube_audio",
-            "play_youtube_video",
-            "control_audio_playback",
-        )
-
-        youtubeTools.forEach { name ->
-            val tool = ToolRegistry.find(name)
-                ?: error("Tool '$name' is not registered, so the model can never call it.")
-            assertTrue(
-                "$name must declare object properties.",
-                tool.parameters.toKotlinxJsonObject()["properties"] is JsonObject,
-            )
-        }
-
-        // search_stream is useful in parallel (read-only, independent queries).
-        assertTrue(ToolRegistry.isParallelizable("search_stream"))
-        assertNull(ToolRegistry.find("search_youtube"))
-        // Playback mutates device state and must never run concurrently.
-        assertFalse(ToolRegistry.isParallelizable("play_youtube_audio"))
-        assertFalse(ToolRegistry.isParallelizable("play_youtube_video"))
-    }
-
-    @Test
-    fun `wikipedia tools are registered with bounded search and article inputs`() {
-        val search = ToolRegistry.find("search_wikipedia")
-            ?: error("Wikipedia search must be registered.")
-        val read = ToolRegistry.find("read_wikipedia_article")
-            ?: error("Wikipedia article reading must be registered.")
-        val searchParameters = search.parameters.toKotlinxJsonObject()
-        val readParameters = read.parameters.toKotlinxJsonObject()
-        val searchProperties = searchParameters.getValue("properties").jsonObject
-        val readProperties = readParameters.getValue("properties").jsonObject
-
-        assertTrue(searchParameters.getValue("required").jsonArray.any {
-            it.jsonPrimitive.content == "query"
-        })
-        assertTrue(readParameters.getValue("required").jsonArray.any {
-            it.jsonPrimitive.content == "title"
-        })
-        assertEquals(
-            10,
-            searchProperties.getValue("limit").jsonObject
-                .getValue("maximum").jsonPrimitive.intOrNull,
-        )
-        assertEquals(
-            1_200,
-            readProperties.getValue("max_chars").jsonObject
-                .getValue("maximum").jsonPrimitive.intOrNull,
-        )
-        assertTrue(search.description.contains("read_wikipedia_article"))
-        assertTrue(read.description.contains("search_wikipedia"))
-    }
-
-    @Test
-    fun `audio and video playback are distinct tools with distinct guidance`() {
-        val audio = ToolRegistry.find("play_youtube_audio")!!
-        val video = ToolRegistry.find("play_youtube_video")!!
-
-        // Each must steer the model away from the other, or the model cannot
-        // reliably choose between "listen" and "watch".
-        assertTrue(audio.description.contains("play_youtube_video"))
-        assertTrue(video.description.contains("play_youtube_audio"))
-    }
-
-    @Test
-    fun `play_youtube_audio accepts a video or a query but does not require both`() {
-        val tool = ToolRegistry.find("play_youtube_audio")!!
-        val parameters = tool.parameters.toKotlinxJsonObject()
-        val properties = parameters.getValue("properties").jsonObject
-
-        assertTrue(properties.containsKey("video"))
-        assertTrue(properties.containsKey("query"))
-        // Either source is valid; forcing both would make one of them a lie.
-        assertTrue(parameters.getValue("required").jsonArray.isEmpty())
-    }
-
-    @Test
-    fun `audio playback tool only exposes documented actions`() {
-        val tool = ToolRegistry.find("control_audio_playback")!!
-        val actions = tool.parameters.toKotlinxJsonObject().getValue("properties").jsonObject
-            .getValue("action").jsonObject
+    fun `stream actions are declared by multimedia management`() {
+        val tool = ToolRegistry.find("multimedia_management")
+            ?: error("multimedia_management must remain the sole multimedia tool.")
+        val properties = tool.parameters.toKotlinxJsonObject()["properties"]?.jsonObject
+            ?: error("multimedia_management must declare object properties.")
+        val actions = properties.getValue("action").jsonObject
             .getValue("enum").jsonArray
             .map { it.jsonPrimitive.content }
             .toSet()
 
-        assertEquals(setOf("status", "pause", "resume", "stop"), actions)
+        assertTrue(
+            actions.containsAll(
+                setOf(
+                    "search_stream",
+                    "get_stream_info",
+                    "play_stream_audio",
+                    "play_stream_video",
+                    "control_stream_playback",
+                ),
+            ),
+        )
+        assertTrue(properties.containsKey("query"))
+        assertTrue(properties.containsKey("video"))
+        assertFalse(ToolRegistry.isParallelizable("multimedia_management"))
+        assertNull(ToolRegistry.find("search_stream"))
+        assertNull(ToolRegistry.find("get_youtube_video_info"))
+        assertNull(ToolRegistry.find("play_youtube_audio"))
+        assertNull(ToolRegistry.find("play_youtube_video"))
+        assertNull(ToolRegistry.find("control_audio_playback"))
     }
 
     @Test
-    fun `youtube search limit is bounded and defaults in range`() {
-        val limit = ToolRegistry.find("search_stream")!!
+    fun `wikipedia management declares bounded search and article inputs`() {
+        val tool = ToolRegistry.find("wikipedia_management")
+            ?: error("Wikipedia management must be registered.")
+        val parameters = tool.parameters.toKotlinxJsonObject()
+        val properties = parameters.getValue("properties").jsonObject
+        val actions = properties.getValue("action").jsonObject
+            .getValue("enum").jsonArray
+            .map { it.jsonPrimitive.content }
+            .toSet()
+
+        assertEquals(setOf("search_wikipedia", "read_wikipedia_article"), actions)
+        assertTrue(properties.containsKey("query"))
+        assertTrue(properties.containsKey("title"))
+        assertEquals(
+            10,
+            properties.getValue("limit").jsonObject
+                .getValue("maximum").jsonPrimitive.intOrNull,
+        )
+        assertEquals(
+            1_200,
+            properties.getValue("max_chars").jsonObject
+                .getValue("maximum").jsonPrimitive.intOrNull,
+        )
+        assertNull(ToolRegistry.find("search_wikipedia"))
+        assertNull(ToolRegistry.find("read_wikipedia_article"))
+    }
+
+    @Test
+    fun `stream search limit is bounded and defaults in range`() {
+        val limit = ToolRegistry.find("multimedia_management")!!
             .parameters.toKotlinxJsonObject().getValue("properties").jsonObject
             .getValue("limit").jsonObject
 

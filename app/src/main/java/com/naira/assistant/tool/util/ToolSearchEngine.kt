@@ -1,6 +1,7 @@
-package com.naira.assistant.core.tools
+package com.naira.assistant.tool.util
 
 import com.naira.assistant.tool.domain.ToolSpec
+import com.naira.assistant.util.Bm25Index
 import com.naira.assistant.util.JsonObject
 
 /** Lightweight BM25 search over registered tool names, descriptions, and argument names. */

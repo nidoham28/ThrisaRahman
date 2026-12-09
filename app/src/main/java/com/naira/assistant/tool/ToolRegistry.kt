@@ -1,15 +1,6 @@
 package com.naira.assistant.tool
 
-import com.naira.assistant.core.tools.ToolSearchEngine
-import com.naira.assistant.core.tools.definition.controlAudioPlaybackTool
-import com.naira.assistant.core.tools.definition.getYouTubeVideoInfoTool
-import com.naira.assistant.core.tools.definition.nairaDeveloperInfoTool
-import com.naira.assistant.core.tools.definition.playYouTubeAudioTool
-import com.naira.assistant.core.tools.definition.playYouTubeVideoTool
-import com.naira.assistant.core.tools.definition.readWikipediaArticleTool
-import com.naira.assistant.core.tools.definition.searchWikipediaTool
-import com.naira.assistant.core.tools.definition.searchStreamTool
-import com.naira.assistant.core.tools.definition.showToastTool
+import com.naira.assistant.tool.util.ToolSearchEngine
 import com.naira.assistant.tool.builtin.createMemoryTool
 import com.naira.assistant.tool.builtin.memoryManagementToolSpec
 import com.naira.assistant.tool.builtin.createNotesTool
@@ -27,6 +18,8 @@ import com.naira.assistant.tool.builtin.liveCricketReportToolSpec
 import com.naira.assistant.tool.builtin.liveWeatherReportToolSpec
 import com.naira.assistant.tool.builtin.randomManagementToolSpec
 import com.naira.assistant.tool.builtin.communicateManagementToolSpec
+import com.naira.assistant.tool.builtin.nairaInformationToolSpec
+import com.naira.assistant.tool.builtin.wikipediaManagementToolSpec
 import com.naira.assistant.tool.builtin.createAlarmManagementTool
 import com.naira.assistant.tool.builtin.createReminderManagementTool
 import com.naira.assistant.tool.domain.Tool
@@ -150,19 +143,12 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             deviceManagementToolSpec(),
             phoneControlToolSpec(),
             multimediaManagementToolSpec(),
-            searchStreamTool(),
-            searchWikipediaTool(),
-            readWikipediaArticleTool(),
-            getYouTubeVideoInfoTool(),
-            playYouTubeAudioTool(),
-            playYouTubeVideoTool(),
-            controlAudioPlaybackTool(),
             communicateManagementToolSpec(),
             liveCricketReportToolSpec(),
-            nairaDeveloperInfoTool(),
+            nairaInformationToolSpec(),
+            wikipediaManagementToolSpec(),
             liveWeatherReportToolSpec(),
             randomManagementToolSpec(),
-            showToastTool(),
         ).also { registered ->
             val duplicateNames = registered.groupingBy(ToolSpec::name)
                 .eachCount()
@@ -207,7 +193,6 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
 
         private val parallelizableToolNames = setOf(
             "live_cricket_report",
-            "search_stream",
             "live_weather_report",
         )
     }

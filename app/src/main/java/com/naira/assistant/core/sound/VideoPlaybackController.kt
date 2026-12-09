@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Hand-off point between the `play_youtube_video` tool and the video popup.
+ * Hand-off point between the `play_stream_video` multimedia action and the video popup.
  *
  * The tool runs deep inside the agent loop and cannot open UI itself, and the UI
  * cannot be reached from a background coroutine. This object is the seam: the

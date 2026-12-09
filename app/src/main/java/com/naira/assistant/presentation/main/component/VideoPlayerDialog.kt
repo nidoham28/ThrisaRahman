@@ -53,7 +53,7 @@ import kotlinx.coroutines.delay
 private val PopupSurface = Color(0xFF111E2C)
 
 /**
- * In-app video popup for `play_youtube_video`.
+ * In-app video popup for `play_stream_video`.
  *
  * Streams the resolved video URL in a [android.widget.VideoView] and exposes the
  * same controls as the audio notification — rewind 10 s, play/pause, forward

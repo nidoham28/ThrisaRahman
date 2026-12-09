@@ -1,7 +1,7 @@
 
 package com.naira.assistant.core.tools.executor
 
-import com.naira.assistant.core.tools.CommandExecution
+import com.naira.assistant.tool.CommandExecution
 import com.naira.assistant.domain.FunctionCall
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject

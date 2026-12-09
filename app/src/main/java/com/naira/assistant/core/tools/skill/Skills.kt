@@ -482,7 +482,7 @@ internal object Skills {
             "The user asks to inspect what is currently playing.",
         ),
         whenNotToUse = listOf(
-            "The user asks for a specific song, video, or channel — use `watch_or_listen_youtube`.",
+            "The user asks for a specific song, video, or channel — use `watch_or_listen_stream`.",
             "The user asks about a ringing phone or its alert mode — use `phone_control` with action `phone_alert_control`.",
         ),
         steps = listOf(
@@ -649,15 +649,15 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "search_wikipedia",
+                tool = "wikipedia_management",
                 instruction = "Find the article that matches the question.",
-                arguments = "`query` is required; `limit` is capped at 10 and `language` selects " +
+                arguments = "Use `action` `search_wikipedia`; `query` is required; `limit` is capped at 10 and `language` selects " +
                     "the wiki edition.",
             ),
             SkillStep(
-                tool = "read_wikipedia_article",
+                tool = "wikipedia_management",
                 instruction = "Read the article chosen from the search results.",
-                arguments = "`title` is required and should be copied exactly from the search " +
+                arguments = "Use `action` `read_wikipedia_article`; `title` is required and should be copied exactly from the search " +
                     "result; `max_chars` caps the returned length at 1200.",
             ),
         ),
@@ -700,11 +700,11 @@ internal object Skills {
     )
 
     private val watchOrListenYoutube = SkillDefinition(
-        id = "watch_or_listen_youtube",
-        title = "Play YouTube audio or video",
-        summary = "Finds a YouTube item and plays it as audio or as video.",
+        id = "watch_or_listen_stream",
+        title = "Play stream audio or video",
+        summary = "Finds a stream and plays it as audio or as video.",
         whenToUse = listOf(
-            "The user asks to play a song, video, or channel from YouTube.",
+            "The user asks to play a song, video, or channel stream.",
             "The user asks to listen to something rather than watch it, or the reverse.",
         ),
         whenNotToUse = listOf(
@@ -712,27 +712,27 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "search_stream",
+                tool = "multimedia_management",
                 instruction = "Find the item the user described.",
-                arguments = "`query` is required; `limit` and `kind` narrow the result set.",
+                arguments = "Use `action` `search_stream`; `query` is required; `limit` and `kind` narrow the result set.",
             ),
             SkillStep(
-                tool = "play_youtube_audio",
+                tool = "multimedia_management",
                 instruction = "Start background audio when the user wants to listen.",
-                arguments = "Supply `video` from the search result, or `query` to let the tool " +
+                arguments = "Use `action` `play_stream_audio`. Supply `video` from the search result, or `query` to let the tool " +
                     "pick; prefer the exact `video`.",
                 optional = true,
             ),
             SkillStep(
-                tool = "play_youtube_video",
+                tool = "multimedia_management",
                 instruction = "Open the video when the user wants to watch.",
-                arguments = "Supply `video` from the search result, or `query`.",
+                arguments = "Use `action` `play_stream_video`. Supply `video` from the search result, or `query`.",
                 optional = true,
             ),
             SkillStep(
-                tool = "control_audio_playback",
+                tool = "multimedia_management",
                 instruction = "Pause, resume, stop, or check the playback that was started.",
-                arguments = "`action` is one of status, pause, resume, or stop.",
+                arguments = "Use `action` `control_stream_playback` and `operation` status, pause, resume, or stop.",
                 optional = true,
             ),
         ),
@@ -802,8 +802,9 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "get_naira_info",
+                tool = "naira_information",
                 instruction = "Read the app's own description before answering.",
+                arguments = "Use `action` `get_naira_info` and select `topic`.",
             ),
         ),
         pitfalls = listOf(
@@ -892,10 +893,10 @@ internal object Skills {
                     "keep the required `message` limited to the result.",
             ),
             SkillStep(
-                tool = "show_toast",
+                tool = "phone_control",
                 instruction = "Show a short on-screen confirmation instead when a screen is " +
                     "visible.",
-                arguments = "`message` is required; keep it to one short line.",
+                arguments = "Use `action` `show_toast`; `message` is required; keep it to one short line.",
                 optional = true,
             ),
         ),

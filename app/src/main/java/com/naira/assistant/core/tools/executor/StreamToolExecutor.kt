@@ -3,7 +3,7 @@ package com.naira.assistant.core.tools.executor
 import com.naira.assistant.core.notify.AppVisibilityTracker
 import com.naira.assistant.core.sound.AppMediaPlayer
 import com.naira.assistant.core.sound.VideoPlaybackController
-import com.naira.assistant.core.tools.CommandExecution.jsonStringArg
+import com.naira.assistant.tool.CommandExecution.jsonStringArg
 import com.naira.assistant.core.util.canonicalWatchUrl
 import com.naira.assistant.core.util.extractYouTubeVideoId
 import com.naira.assistant.core.util.formatDurationText
@@ -12,7 +12,6 @@ import com.naira.assistant.domain.FunctionCall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -36,8 +35,8 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.VideoStream
 
 /**
- * Executes the NewPipeExtractor (YouTube) tools: `search_stream`,
- * `get_youtube_video_info`, `play_youtube_audio` and `control_audio_playback`.
+ * Executes stream operations used by `multimedia_management`: search, stream
+ * information, audio/video playback and stream playback control.
  *
  * Every network/parse call runs on [Dispatchers.IO]; NewPipeExtractor is a
  * blocking library. Extraction failures are mapped to conditions the user can
@@ -47,7 +46,7 @@ import org.schabi.newpipe.extractor.stream.VideoStream
  * Playback resolves an audio-only stream on purpose: it is roughly a tenth of
  * the bytes of a video stream and needs no video codec the device might lack.
  */
-object NewPipeToolExecutor {
+object StreamToolExecutor {
 
     private const val DEFAULT_SEARCH_LIMIT = 8
     private const val MIN_SEARCH_LIMIT = 1
@@ -255,7 +254,7 @@ object NewPipeToolExecutor {
     }
 
     // ------------------------------------------------------------------
-    // get_youtube_video_info
+    // get_stream_info
     // ------------------------------------------------------------------
 
     suspend fun executeVideoInfo(call: FunctionCall): JsonObject {
@@ -265,7 +264,7 @@ object NewPipeToolExecutor {
         val url = canonicalWatchUrl(videoArg)
             ?: return error(
                 "'$videoArg' is not a YouTube video URL or 11-character video id. " +
-                        "Use `search_stream` to find the video first.",
+                        "Use `multimedia_management` with `action` `search_stream` to find the stream first.",
             )
 
         val info = withContext(Dispatchers.IO) {
@@ -276,7 +275,7 @@ object NewPipeToolExecutor {
 
         return buildJsonObject {
             put("success", true)
-            put("action", "get_youtube_video_info")
+            put("action", "get_stream_info")
             put("video_id", info.id.orEmpty())
             put("url", info.url ?: url)
             put("title", cleanTitle(info.name))
@@ -321,7 +320,7 @@ object NewPipeToolExecutor {
     }
 
     // ------------------------------------------------------------------
-    // play_youtube_audio
+    // play_stream_audio
     // ------------------------------------------------------------------
 
     suspend fun executePlayAudio(call: FunctionCall): JsonObject {
@@ -330,7 +329,7 @@ object NewPipeToolExecutor {
     }
 
     // ------------------------------------------------------------------
-    // play_youtube_video
+    // play_stream_video
     // ------------------------------------------------------------------
 
     suspend fun executePlayVideo(call: FunctionCall): JsonObject {
@@ -370,7 +369,7 @@ object NewPipeToolExecutor {
 
         return buildJsonObject {
             put("success", true)
-            put("action", "play_youtube_video")
+            put("action", "play_stream_video")
             put("title", title)
             channel?.let { put("channel", it) }
             put("url", info.url ?: resolved.watchUrl)
@@ -447,7 +446,7 @@ object NewPipeToolExecutor {
 
         return buildJsonObject {
             put("success", true)
-            put("action", "play_youtube_audio")
+            put("action", "play_stream_audio")
             put("message", "Playing '$title'" + (channel?.let { " by $it" } ?: "") + ".")
             put("title", title)
             channel?.let { put("channel", it) }
@@ -462,13 +461,13 @@ object NewPipeToolExecutor {
                 "note",
                 "Audio is playing through this device's media stream with a playback " +
                         "notification containing rewind/forward 10 seconds, play/pause and " +
-                        "stop. Use `control_audio_playback` to stop it programmatically.",
+                        "stop. Use `multimedia_management` with `control_stream_playback` to stop it programmatically.",
             )
         }
     }
 
     // ------------------------------------------------------------------
-    // control_audio_playback
+    // control_stream_playback
     // ------------------------------------------------------------------
 
     fun executeControlAudio(call: FunctionCall): JsonObject {

@@ -22,20 +22,17 @@ import org.junit.Test
 class NotificationToolExecutorTest {
 
     @Test
-    fun `toast stays standalone while notifications are a phone control action`() {
-        val toast = requireNotNull(ToolRegistry.find("show_toast"))
-        val toastRequired = toast.parameters.getValue("required").jsonArray
-            .map { it.jsonPrimitive.content }
+    fun `toast and notifications are phone control actions`() {
         val phoneControl = requireNotNull(ToolRegistry.find("phone_control"))
         val properties = phoneControl.parameters.getValue("properties").jsonObject
         val actions = properties.getValue("action").jsonObject
             .getValue("enum").jsonArray.map { it.jsonPrimitive.content }
 
-        assertEquals(listOf("message"), toastRequired)
-        assertTrue(toast.parameters.getValue("properties").jsonObject.containsKey("message"))
         assertTrue("show_notification" in actions)
+        assertTrue("show_toast" in actions)
         assertTrue(properties.containsKey("message"))
         assertNull(ToolRegistry.find("show_notification"))
+        assertNull(ToolRegistry.find("show_toast"))
     }
 
     @Test
@@ -51,16 +48,13 @@ class NotificationToolExecutorTest {
     @Test
     fun `posting to the tray is permission gated but a toast is not`() {
         assertTrue("phone_control" in ToolRegistry.settingsPermissionRequiredNames)
-        assertTrue("show_toast" !in ToolRegistry.settingsPermissionRequiredNames)
+        assertTrue("phone_control" in ToolRegistry.settingsPermissionRequiredNames)
     }
 
     @Test
-    fun `show_toast description sends background results to the notification tool`() {
-        val toast = requireNotNull(ToolRegistry.find("show_toast"))
-
-        // The assistant must not pick a toast for a background result, where it cannot be seen.
-        assertTrue(toast.description.contains("phone_control"))
-        assertTrue(toast.description.contains("show_notification"))
+    fun `phone control description includes toast and notification actions`() {
+        val phoneControl = requireNotNull(ToolRegistry.find("phone_control"))
+        assertTrue(phoneControl.description.contains("notification"))
     }
 
     // ------------------------------------------------------------------

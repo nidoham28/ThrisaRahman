@@ -138,7 +138,7 @@ class SkillCatalogTest {
             "tap the button in the other app" to "drive_another_app",
             "search wikipedia for a poet" to "look_up_fact",
             "how is the weather today" to "check_weather",
-            "play a song on youtube" to "watch_or_listen_youtube",
+            "play a song on youtube" to "watch_or_listen_stream",
             "live cricket score" to "get_sports_score",
             "who made you" to "describe_assistant",
             "what time is it" to "tell_current_time",
@@ -203,7 +203,7 @@ class SkillCatalogTest {
 
     @Test
     fun `step state reports availability and permission requirements`() {
-        val skill = SkillCatalog.skillsUsing("multimedia_management").single()
+        val skill = SkillCatalog.skillsUsing("multimedia_management").first()
         val step = skill.steps.first { it.tool == "multimedia_management" }
 
         val unavailable = SkillCatalog.stepState(step.tool, availableTools = emptySet())

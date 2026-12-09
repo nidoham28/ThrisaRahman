@@ -345,7 +345,7 @@ fun MainScreen(
             )
         }
 
-        // Video popup for `play_youtube_video`. Shown from the chat screen because
+        // Video popup for `play_stream_video`. Shown from the chat screen because
         // that is where the user is when they ask to watch something.
         pendingVideo?.let { request ->
             VideoPlayerDialog(

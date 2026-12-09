@@ -151,21 +151,17 @@ private val Categories = listOf(
     PluginCategory("media", "Media", Icons.Outlined.MusicNote, setOf(
         "multimedia_management",
     )),
-    PluginCategory("youtube", "YouTube", Icons.Outlined.PlayCircle, setOf(
-        "search_stream", "get_youtube_video_info",
-        "play_youtube_audio", "play_youtube_video", "control_audio_playback",
-    )),
     PluginCategory("web", "Web", Icons.Outlined.Public, setOf(
-        "search_wikipedia", "read_wikipedia_article",
+        "wikipedia_management",
     )),
     PluginCategory("communication", "Communication", Icons.Outlined.Mail, setOf(
         "communicate_management",
     )),
     PluginCategory("messages", "Alerts & messages", Icons.Outlined.Campaign, setOf(
-        "show_toast",
+        "phone_control",
     )),
     PluginCategory("developer", "Developer", Icons.Outlined.Extension, setOf(
-        "get_naira_info",
+        "naira_information",
         "random_management",
     )),
 )

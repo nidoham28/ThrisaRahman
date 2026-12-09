@@ -1,4 +1,4 @@
-package com.naira.assistant.core.tools
+package com.naira.assistant.tool
 
 import com.naira.assistant.tool.domain.ToolSpec
 import com.naira.assistant.tool.domain.toKotlinxJsonObject
@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.collections.iterator
 
 /** JSON Schema subset validation for tool arguments before handler dispatch. */
 object ToolExecutor {

@@ -6,7 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
-import com.naira.assistant.core.tools.CommandExecution.jsonStringArg
+import com.naira.assistant.tool.CommandExecution.jsonStringArg
 import com.naira.assistant.domain.FunctionCall
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject

@@ -1,6 +1,6 @@
 ﻿package com.naira.assistant.core.tools.skill
 
-import com.naira.assistant.core.tools.Bm25Index
+import com.naira.assistant.util.Bm25Index
 import com.naira.assistant.tool.domain.ToolSpec
 import com.naira.assistant.tool.ToolRegistry
 

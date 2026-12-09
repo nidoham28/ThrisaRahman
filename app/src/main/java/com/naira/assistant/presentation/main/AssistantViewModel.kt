@@ -20,8 +20,8 @@ import com.naira.assistant.core.prompt.user.User
 import com.naira.assistant.core.service.image.InlineImage
 import com.naira.assistant.core.service.FirebaseAuthService
 import com.naira.assistant.core.sync.FirebaseApiKeyStore
-import com.naira.assistant.core.tools.CommandExecution
-import com.naira.assistant.core.tools.ToolCallDispatcher
+import com.naira.assistant.tool.CommandExecution
+import com.naira.assistant.tool.ToolCallDispatcher
 import com.naira.assistant.core.tools.skill.SkillCatalog
 import com.naira.assistant.core.tools.skill.SkillDefinition
 import com.naira.assistant.core.tools.skill.SkillStore
