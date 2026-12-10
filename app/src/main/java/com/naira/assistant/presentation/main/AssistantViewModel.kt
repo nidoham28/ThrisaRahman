@@ -13,6 +13,7 @@ import com.naira.assistant.core.database.chat.ChatAuthor
 import com.naira.assistant.core.database.chat.ChatMessage
 import com.naira.assistant.core.database.chat.SqliteChatDatabase
 import com.naira.assistant.core.database.memory.MemoryItem
+import com.naira.assistant.core.sync.SupabaseChatHistoryStore
 import com.naira.assistant.core.sync.SupabaseMemoryRepository
 import com.naira.assistant.core.prompt.character.util.Character
 import com.naira.assistant.core.prompt.character.util.CharacterGender
@@ -262,6 +263,7 @@ class AssistantViewModel(
     private val appContext = context.applicationContext
     private val assistantApi = AssistantApiService(appContext)
     private val chatHistory = SqliteChatDatabase.getInstance(appContext)
+    private val chatHistorySync = SupabaseChatHistoryStore()
     private val memoryRepository = SupabaseMemoryRepository.getInstance()
     private val userSettingsStorage = UserSettingsStorage()
     private val apiKeyStorage = ApiKeyStorage(appContext)
@@ -763,6 +765,13 @@ class AssistantViewModel(
         } catch (t: Exception) {
             // History is a convenience, never a reason to fail the chat turn.
             Log.w(TAG, "Couldn't persist chat history", t)
+        }
+        try {
+            chatHistorySync.append(sessionId, messages)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Exception) {
+            Log.e(TAG, "Couldn't sync chat history to Supabase (${t.javaClass.simpleName})")
         }
     }
 

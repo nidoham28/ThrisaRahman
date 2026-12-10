@@ -14,11 +14,13 @@ Use the publishable/anon key only. Do not put a `service_role` key in the app.
 ## Supabase setup
 
 1. Create or select a Supabase project.
-2. Run `docs/supabase-schema.sql` in the Supabase SQL editor.
+2. Run `docs/supabase-schema.sql`, `docs/conversation.sql`, then `docs/chat_history.sql` in the Supabase SQL editor.
 3. Enable Email auth in Supabase Authentication providers.
 4. Configure the email confirmation and password recovery redirect URLs.
 5. Add `naira://auth-callback` to the Supabase project's allowed redirect URLs. The app handles email confirmation and password recovery links through this callback.
 6. Add the Android app configuration values to `local.properties`, Gradle properties, or the matching environment variables, then sync Gradle.
+
+`conversations` stores one row per user/session ID. `chat_history` stores one message per row; multiple messages share the same `conversation_id`, and `message_id` identifies each message. New signed-in chat turns are mirrored to Supabase and deleting a Recent chat deletes its cloud conversation and messages. Existing local history is not uploaded automatically.
 
 ## Data migration
 

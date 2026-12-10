@@ -1,5 +1,6 @@
 package com.naira.assistant.presentation.main.pages
 
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naira.assistant.core.database.chat.ChatSession
 import com.naira.assistant.core.database.chat.SqliteChatDatabase
+import com.naira.assistant.core.sync.SupabaseChatHistoryStore
 import com.naira.assistant.core.theme.Aqua
 import com.naira.assistant.core.theme.CardStroke
 import com.naira.assistant.core.theme.Danger
@@ -71,6 +73,7 @@ fun RecentPage(
 ) {
     val appContext = LocalContext.current.applicationContext
     val repository = remember(appContext) { SqliteChatDatabase.getInstance(appContext) }
+    val cloudHistory = remember { SupabaseChatHistoryStore() }
     val scope = rememberCoroutineScope()
     val sessions by repository.observeSessions().collectAsStateWithLifecycle()
     var sessionToDelete by remember { mutableStateOf<ChatSession?>(null) }
@@ -148,10 +151,15 @@ fun RecentPage(
                         scope.launch {
                             try {
                                 repository.deleteSession(session.id)
+                                cloudHistory.delete(session.id)
                             } catch (e: CancellationException) {
                                 throw e
-                            } catch (_: Exception) {
-                                // Best-effort: the list simply keeps the row.
+                            } catch (error: Exception) {
+                                // The local delete may have completed before cloud deletion failed.
+                                Log.e(
+                                    "RecentPage",
+                                    "Couldn't delete chat history (${error.javaClass.simpleName})",
+                                )
                             }
                         }
                     },

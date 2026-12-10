@@ -24,9 +24,20 @@ internal class SupabaseRestClient {
     }
 
     suspend fun upsert(table: String, row: Map<String, Any?>) {
+        upsert(table, listOf(row))
+    }
+
+    suspend fun upsert(
+        table: String,
+        rows: List<Map<String, Any?>>,
+        onConflict: String? = null,
+    ) {
+        if (rows.isEmpty()) return
         SupabaseClientProvider.client
             .from(table)
-            .upsert(JsonArray(listOf(row.toJsonObject())))
+            .upsert(JsonArray(rows.map { it.toJsonObject() })) {
+                this.onConflict = onConflict
+            }
     }
 
     suspend fun patch(table: String, filter: String, values: Map<String, Any?>) {
