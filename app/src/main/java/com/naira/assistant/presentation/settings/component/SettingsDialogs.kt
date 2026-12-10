@@ -45,7 +45,7 @@ import com.naira.assistant.presentation.settings.model.EditField
 internal fun ApiKeyDialog(
     title: String,
     placeholder: String,
-    description: String = "The key is saved on this device and synced to Firebase for your account.",
+    description: String = "The key is saved on this device and synced to Supabase for your account.",
     initialKey: String,
     onSave: (String) -> Unit,
     onRemove: () -> Unit,

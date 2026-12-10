@@ -55,8 +55,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.naira.assistant.core.service.FirebaseAuthService
-import com.naira.assistant.core.service.FirebaseSessionStatus
+import com.naira.assistant.core.service.SupabaseAuthService
+import com.naira.assistant.core.service.SupabaseSessionStatus
 import com.naira.assistant.core.service.UpdateResult
 import com.naira.assistant.presentation.auth.components.AuthFieldShape
 import com.naira.assistant.presentation.auth.components.AuthHeader
@@ -84,14 +84,14 @@ private enum class ResetStep { Request, Sent, Update }
  *     recovery link signs the user in)
  *
  * @param redirectUrl Deep link the email points to, e.g. "naira://auth-callback".
- *   Firebase email actions are configured in the Firebase Console.
+ *   Supabase email actions are configured in the Supabase Console.
  * @param onBack Leave the flow without finishing (pop the screen).
  * @param onCompleted Password changed (navigate to Login).
  */
 @Composable
 fun ResetPasswordScreen(
     modifier: Modifier = Modifier,
-    authService: FirebaseAuthService = remember { FirebaseAuthService() },
+    authService: SupabaseAuthService = remember { SupabaseAuthService() },
     redirectUrl: String? = null,
     onBack: () -> Unit,
     onCompleted: () -> Unit,
@@ -138,7 +138,7 @@ fun ResetPasswordScreen(
     // a from-scratch "forgot password". Document if the semantics change.
     val sessionStatus by authService.sessionStatus.collectAsStateWithLifecycle()
     LaunchedEffect(sessionStatus) {
-        if (sessionStatus is FirebaseSessionStatus.Authenticated && step != ResetStep.Update) {
+        if (sessionStatus is SupabaseSessionStatus.Authenticated && step != ResetStep.Update) {
             goTo(ResetStep.Update)
         }
     }

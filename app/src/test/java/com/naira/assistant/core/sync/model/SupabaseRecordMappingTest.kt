@@ -10,12 +10,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.util.UUID
 
-class FirebaseRecordMappingTest {
+class SupabaseRecordMappingTest {
     @Test
     fun memoryRecord_roundTripsDomainFields() {
         val uuid = UUID.randomUUID().toString()
         val memory = MemoryItem(
-            id = uuid.toFirebaseId(),
+            id = uuid.toSupabaseId(),
             uuid = uuid,
             content = "Prefers concise answers",
             category = "preference",
@@ -26,14 +26,14 @@ class FirebaseRecordMappingTest {
             source = "user_manual",
         )
 
-        assertEquals(memory, FirebaseMemoryRecord.fromDomain(memory).toDomain(uuid))
+        assertEquals(memory, SupabaseMemoryRecord.fromDomain(memory).toDomain(uuid))
     }
 
     @Test
     fun reminderRecord_roundTripsEnumValues() {
         val uuid = UUID.randomUUID().toString()
         val reminder = ReminderItem(
-            id = uuid.toFirebaseId(),
+            id = uuid.toSupabaseId(),
             uuid = uuid,
             title = "Review the release",
             description = "Check regression tests",
@@ -50,12 +50,12 @@ class FirebaseRecordMappingTest {
             source = "user_manual",
         )
 
-        assertEquals(reminder, FirebaseReminderRecord.fromDomain(reminder).toDomain(uuid))
+        assertEquals(reminder, SupabaseReminderRecord.fromDomain(reminder).toDomain(uuid))
     }
 
     @Test
     fun providerKeyRecordRetainsProviderAndCredential() {
-        val record = FirebaseProviderKeyRecord.from(AssistantProvider.OPENROUTER, " key-value ")
+        val record = SupabaseProviderKeyRecord.from(AssistantProvider.OPENROUTER, " key-value ")
 
         assertEquals(
             AssistantProvider.OPENROUTER to "key-value",

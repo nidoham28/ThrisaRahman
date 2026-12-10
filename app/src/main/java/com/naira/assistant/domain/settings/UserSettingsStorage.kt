@@ -2,7 +2,7 @@ package com.naira.assistant.domain.settings
 
 import androidx.compose.runtime.mutableStateOf
 
-/** In-memory cache for the non-secret fields synchronized from Firebase. */
+/** In-memory cache for the non-secret fields synchronized from Supabase. */
 class UserSettingsStorage {
     fun getTheme(): String = theme.value
     fun setTheme(value: String) { theme.value = value }

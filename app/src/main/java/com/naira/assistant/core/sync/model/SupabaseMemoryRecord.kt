@@ -1,11 +1,9 @@
 package com.naira.assistant.core.sync.model
 
-import com.google.firebase.database.IgnoreExtraProperties
 import com.naira.assistant.core.database.memory.MemoryItem
 import java.util.UUID
 
-@IgnoreExtraProperties
-data class FirebaseMemoryRecord(
+data class SupabaseMemoryRecord(
     val id: Long = 0,
     val uuid: String = "",
     val content: String = "",
@@ -18,7 +16,7 @@ data class FirebaseMemoryRecord(
 ) {
     fun toDomain(recordKey: String): MemoryItem {
         val resolvedUuid = uuid.ifBlank { recordKey }
-        val resolvedId = id.takeIf { it != 0L } ?: resolvedUuid.toFirebaseId()
+        val resolvedId = id.takeIf { it != 0L } ?: resolvedUuid.toSupabaseId()
         val now = System.currentTimeMillis()
         return MemoryItem(
             id = resolvedId,
@@ -34,8 +32,8 @@ data class FirebaseMemoryRecord(
     }
 
     companion object {
-        fun fromDomain(item: MemoryItem): FirebaseMemoryRecord = FirebaseMemoryRecord(
-            id = item.id.takeIf { it != 0L } ?: item.uuid.toFirebaseId(),
+        fun fromDomain(item: MemoryItem): SupabaseMemoryRecord = SupabaseMemoryRecord(
+            id = item.id.takeIf { it != 0L } ?: item.uuid.toSupabaseId(),
             uuid = item.uuid,
             content = item.content,
             category = item.category,
@@ -48,7 +46,7 @@ data class FirebaseMemoryRecord(
     }
 }
 
-internal fun String.toFirebaseId(): Long {
+internal fun String.toSupabaseId(): Long {
     val parsed = try {
         UUID.fromString(this).leastSignificantBits and Long.MAX_VALUE
     } catch (_: IllegalArgumentException) {

@@ -5,7 +5,7 @@ import com.naira.assistant.core.database.memory.MemoryRepository
 import com.naira.assistant.tool.domain.callback.MemoryStore
 import kotlinx.serialization.json.Json
 
-class FirebaseMemoryStore(
+class SupabaseMemoryStore(
     private val repository: MemoryRepository,
 ) : MemoryStore {
 

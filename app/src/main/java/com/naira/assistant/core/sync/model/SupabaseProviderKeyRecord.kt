@@ -1,10 +1,8 @@
 package com.naira.assistant.core.sync.model
 
-import com.google.firebase.database.IgnoreExtraProperties
 import com.naira.assistant.domain.settings.AssistantProvider
 
-@IgnoreExtraProperties
-data class FirebaseProviderKeyRecord(
+data class SupabaseProviderKeyRecord(
     val provider: String = "",
     val apiKey: String = "",
     val updatedAt: Long = 0,
@@ -18,8 +16,8 @@ data class FirebaseProviderKeyRecord(
     }
 
     companion object {
-        fun from(provider: AssistantProvider, apiKey: String): FirebaseProviderKeyRecord =
-            FirebaseProviderKeyRecord(
+        fun from(provider: AssistantProvider, apiKey: String): SupabaseProviderKeyRecord =
+            SupabaseProviderKeyRecord(
                 provider = provider.name,
                 apiKey = apiKey.trim(),
                 updatedAt = System.currentTimeMillis(),

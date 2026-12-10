@@ -16,7 +16,9 @@ import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.naira.assistant.core.service.FirebaseAuthService
+import com.naira.assistant.R
+import com.naira.assistant.core.service.SupabaseAuthService
+import com.naira.assistant.core.service.SupabaseSessionStatus
 import com.naira.assistant.core.service.hasValidatedInternet
 import com.naira.assistant.domain.LoginStateStorage
 import com.naira.assistant.presentation.auth.pages.LoginScreen
@@ -31,12 +33,16 @@ import com.naira.assistant.presentation.schedule.ScheduleScreen
 import com.naira.assistant.presentation.settings.screen.SettingsScreen
 import com.naira.assistant.presentation.splash.SplashScreen
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val NOTICE_KEY = "notice"
 
 @Composable
 fun NairaNavScaffold(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    passwordRecoveryCallback: Boolean = false,
+    emailConfirmationCallback: Boolean = false,
 ) {
     val navController = rememberNavController()
 
@@ -48,7 +54,7 @@ fun NairaNavScaffold(
 
     // Shared authentication service.
     val authService = remember {
-        FirebaseAuthService()
+        SupabaseAuthService()
     }
 
     var checkingSignIn by remember {
@@ -79,7 +85,7 @@ fun NairaNavScaffold(
 
         composable(Routes.Splash) {
 
-            LaunchedEffect(retryStartup) {
+            LaunchedEffect(retryStartup, passwordRecoveryCallback, emailConfirmationCallback) {
 
                 checkingSignIn = true
                 startupOffline = false
@@ -87,6 +93,35 @@ fun NairaNavScaffold(
 
                 try {
                     authService.awaitInitialization()
+
+                    if (passwordRecoveryCallback) {
+                        navigateToRoot(navController, Routes.ForgotPassword)
+                        checkingSignIn = false
+                        return@LaunchedEffect
+                    }
+
+                    if (emailConfirmationCallback) {
+                        val signedIn = withTimeoutOrNull(15_000L) {
+                            authService.sessionStatus.first {
+                                it is SupabaseSessionStatus.Authenticated
+                            }
+                            true
+                        } ?: false
+                        if (signedIn) {
+                            loginStateStorage.saveLoggedIn(true)
+                            navigateToRoot(navController, Routes.Main)
+                        } else {
+                            navigateToRoot(navController, Routes.Login)
+                            navController.currentBackStackEntry
+                                ?.savedStateHandle
+                                ?.set(
+                                    NOTICE_KEY,
+                                    context.getString(R.string.auth_email_confirmed_sign_in),
+                                )
+                        }
+                        checkingSignIn = false
+                        return@LaunchedEffect
+                    }
 
                     val cachedLogin =
                         loginStateStorage.getLastKnownLoggedIn() == true

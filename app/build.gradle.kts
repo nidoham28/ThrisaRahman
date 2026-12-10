@@ -22,11 +22,12 @@
 
 **/
 
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    id("com.google.gms.google-services")
 }
 
 android {
@@ -45,6 +46,34 @@ android {
         versionName = "0.0.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        val localProperties = Properties()
+        val localPropertiesFile = rootProject.file("local.properties")
+        if (localPropertiesFile.isFile) {
+            localPropertiesFile.inputStream().use { localProperties.load(it) }
+        }
+
+        fun supabaseProperty(name: String): String =
+            providers.gradleProperty(name).orNull
+                ?: providers.environmentVariable(name).orNull
+                ?: localProperties.getProperty(name)
+                ?: ""
+
+        fun buildConfigString(value: String): String {
+            val escapedValue = value
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\r", "\\r")
+                .replace("\n", "\\n")
+            return "\"$escapedValue\""
+        }
+
+        buildConfigField("String", "SUPABASE_URL", buildConfigString(supabaseProperty("SUPABASE_URL")))
+        buildConfigField(
+            "String",
+            "SUPABASE_ANON_KEY",
+            buildConfigString(supabaseProperty("SUPABASE_ANON_KEY")),
+        )
     }
 
     splits {
@@ -116,13 +145,6 @@ dependencies {
 
     implementation(libs.newpipeextractor)
 
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.auth)
-    implementation(libs.firebase.database)
-    implementation(libs.google.firebase.firestore)
-    implementation(libs.firebase.analytics)
-    implementation(libs.kotlinx.coroutines.play.services)
-
     // এটা মিসিং ছিল — @Serializable চালাতে runtime লাগে
     implementation(libs.kotlinx.serialization.json)
 
@@ -130,6 +152,13 @@ dependencies {
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.ktor.serialization.kotlinx.json)
+    implementation(platform(libs.supabase.bom))
+    implementation(libs.supabase.auth)
+    implementation(libs.supabase.postgrest)
+    implementation(libs.supabase.realtime)
+    implementation(libs.supabase.storage)
+    implementation(libs.supabase.functions)
+    implementation(libs.ktor.client.cio)
     implementation(libs.androidx.navigation.compose)
 
     implementation(platform(libs.androidx.compose.bom))

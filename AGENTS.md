@@ -75,7 +75,7 @@ ToolSpec support tool added day by day.
 
 ## ৭. Android/API ও dependency যাচাই
 
-- Android, Kotlin, Compose, Gradle, Firebase, Media3, provider API বা অন্য পরিবর্তনশীল API ব্যবহার/আপডেটের আগে কাজের সময়কার official documentation/release note ও repository version catalog/SDK target যাচাই করো। নতুনতম মানে **বর্তমানে প্রকাশিত, stable এবং এই project-এর min/target/compile SDK ও dependency graph-এর সঙ্গে সামঞ্জস্যপূর্ণ** সংস্করণ।
+- Android, Kotlin, Compose, Gradle, Supabase, Media3, provider API বা অন্য পরিবর্তনশীল API ব্যবহার/আপডেটের আগে কাজের সময়কার official documentation/release note ও repository version catalog/SDK target যাচাই করো। নতুনতম মানে **বর্তমানে প্রকাশিত, stable এবং এই project-এর min/target/compile SDK ও dependency graph-এর সঙ্গে সামঞ্জস্যপূর্ণ** সংস্করণ।
 - 2026–27 বা অন্য ভবিষ্যৎ/অনিশ্চিত API-কে বিদ্যমান ধরে code কোরো না। Official source-এ যাচাই না হলে API-কে latest/stable বলে দাবি কোরো না। Preview API কেবল user-এর প্রয়োজন ও project-এর বিদ্যমান policy সমর্থন করলে ব্যবহার করো এবং তার সীমা নথিভুক্ত করো।
 - Dependency/version বদলালে `gradle/libs.versions.toml`, plugin config, module dependency ও compatibility impact একসঙ্গে পরীক্ষা করো; অপ্রাসঙ্গিক dependency upgrade কোরো না।
 
@@ -118,11 +118,11 @@ ToolSpec support tool added day by day.
 
 ## প্রধান application flow
 
-1. `app`-এর `NairaApp` Firebase, media, NewPipe ও app-level observers initialize করে; `MainActivity` Compose navigation/theme host করে।
+1. `app`-এর `NairaApp` Supabase auth/client initialization, media, NewPipe ও app-level observers initialize করে; `MainActivity` Compose navigation/theme host করে।
 2. Chat UI ও `AssistantViewModel` user input এবং conversation state পরিচালনা করে। `app/ai/AssistantApiService` settings, `:ai` provider/agent runtime, directly declared tool schemas/execution ও streamed events-কে যুক্ত করে।
 3. Tool capability সাধারণত `app/core/tools/definition`-এ AI-facing schema, `app/tool/ToolRegistry.kt`-এর companion catalog-এ registration এবং `core/tools/executor`-এ বাস্তব action পায়; executor এরপর database, Android API বা service ব্যবহার করে।
 4. Voice pipeline `app/core/sound`-এ app orchestration করে; ASR/TTS implementation `:speech`, Gemini Live protocol/audio app-এর live sound package, wake-word inference `:onnx`, এবং background lifecycle foreground service-এ থাকে।
-5. Feature data app domain/repository layer দিয়ে local SQLite, SharedPreferences/Keystore বা Firebase-এ যায়। UI, tool schema, executor, storage এবং sync-কে আলাদা স্তর হিসেবে বজায় রাখো।
+5. Feature data app domain/repository layer দিয়ে local SQLite, SharedPreferences/Keystore বা Supabase Postgres/PostgREST-এ যায়। UI, tool schema, executor, storage এবং sync-কে আলাদা স্তর হিসেবে বজায় রাখো।
 
 ## Repository-level workflow
 
@@ -807,7 +807,7 @@ ASR flow: app provider setting-কে `ModuleSpeechToText.kt`-এর factory দ
 
 ## ১. Scope ও কোথা থেকে শুরু করবে
 
-`app` হলো Android application module `com.naira.assistant`; এটি `:ai`, `:common`, `:speech`, `:onnx` এবং Firebase, NewPipe, Ktor, Media3, Compose dependencies একত্র করে। `app/src/main/java`-তে 211টি Kotlin source file আছে। দ্রুত routing:
+`app` হলো Android application module `com.naira.assistant`; এটি `:ai`, `:common`, `:speech`, `:onnx` এবং Supabase, NewPipe, Ktor, Media3, Compose dependencies একত্র করে। `app/src/main/java`-তে 211টি Kotlin source file আছে। দ্রুত routing:
 
 | কাজ | প্রথমে পড়বে |
 |---|---|
@@ -818,15 +818,15 @@ ASR flow: app provider setting-কে `ModuleSpeechToText.kt`-এর factory দ
 | voice conversation বা Gemini Live | `core/sound/VoiceConversation.kt`, `VoiceSessionFactory.kt`, `VoiceSessionController.kt`, `sound/live/*` |
 | ASR/TTS settings বা engine | `domain/settings/AsrProviderSettingsStorage.kt`, `core/sound/ModuleSpeechToText.kt`, `SpeechToText.kt`, `TextToSpeech.kt` |
 | database model/query | `core/database/<feature>/{...Item, ...Repository, Sqlite...Database}.kt` |
-| Firebase settings/data sync | `core/service/CloudSettingsRepository.kt`, `core/sync/*`, `domain/settings/*Storage.kt` |
+| Supabase auth/database/realtime/storage/functions | `core/service/SupabaseClientProvider.kt`, `SupabaseAuthService.kt`, `SupabaseRestClient.kt`, `core/sync/*`, `core/service/CloudSettingsRepository.kt` |
 | screen UI/navigation/theme | `presentation/**`, `core/navigation/*`, `core/theme/*` |
 
 Feature work-এ entry point → `ToolSpec` schema → dispatcher/executor → storage/service → UI/tests chain অনুসরণ করো। `ToolSpec` হলো AI-কে দেওয়া capability contract; executor হলো বাস্তব কাজ, দুটো গুলিয়ে ফেলো না। Legacy-named `*ToolDefinition.kt` feature files now return `ToolSpec`.
 
 ## ২. Application entry ও app-wide state
 
-- `NairaApp.kt`: `Application`, app-level `ViewModelStoreOwner`; Firebase initialize, `AppVisibilityTracker`, `AppMediaPlayer`, legacy settings cleanup, NewPipe setup ও playback notification observer শুরু করে। process lifetime coroutine scope এখানেই। Startup initialization যোগ করলে order/IO/main-thread এবং application-lifetime cleanup দেখো।
-- `MainActivity.kt`: edge-to-edge Compose host; `UserSettingsStorage`-এর theme preference পড়ে `NairaTheme` ও `NairaNavScaffold` render করে। Activity-level UI/system bar পরিবর্তনে এখানে শুরু করো।
+- `NairaApp.kt`: `Application`, app-level `ViewModelStoreOwner`; Supabase auth initialization, `AppVisibilityTracker`, `AppMediaPlayer`, legacy settings cleanup, NewPipe setup ও playback notification observer শুরু করে। process lifetime coroutine scope এখানেই। Startup initialization যোগ করলে order/IO/main-thread এবং application-lifetime cleanup দেখো।
+- `MainActivity.kt`: edge-to-edge Compose host এবং `naira://auth-callback` Supabase email-confirmation/password-recovery handler; `UserSettingsStorage`-এর theme preference পড়ে `NairaTheme` ও `NairaNavScaffold` render করে। Activity-level UI/system bar ও auth deeplink পরিবর্তনে এখানে শুরু করো।
 - `di/AppModule.kt`: speech-to-text ও text-to-speech factory; selected language-কে STT language tag-এ রূপ দিয়ে `SpeechToTextFactory`/`TextToSpeech`-এ দেয়। এখানে সরল factory pattern আছে, পূর্ণ DI container নয়।
 - `domain/FunctionCall.kt`: model/tool call-এর নাম ও JSON arguments বহনকারী domain object; AI output থেকে app dispatcher পর্যন্ত boundary।
 - `domain/NavDestination.kt`, `core/navigation/Routes.kt`, `NairaNavScaffold.kt`: app destination enum, route constants এবং navigation host/scaffold। নতুন screen-এর route ও destination উভয় ব্যবহার খুঁজে আপডেট করো।
@@ -851,7 +851,7 @@ Feature work-এ entry point → `ToolSpec` schema → dispatcher/executor → s
 
 - `tool/domain/Tool.kt`: canonical `ToolSpec` declaration (`name`, `description`, `parameters`) plus the reusable `Tool` interface and JSON Schema builders. Keep the provider declaration shape unchanged.
 - `tool/domain/ToolSpecCompat.kt`: converts existing Kotlinx JSON parameter schemas to/from the app's custom JSON representation and creates `ToolSpec` declarations from feature factories.
-- `tool/builtin/MemoryManagement.kt` and `tool/domain/callback/MemoryStore.kt`: one `memory_management` tool groups `read_memories`, `insert_memories`, `list_memories`, `search_memories`, `update_memories`, `remove_memories`, and `merge_memories` actions behind a storage callback. `tool/builtin/FirebaseMemoryStore.kt` adapts that callback to `MemoryRepository`; preserve numeric IDs, category/importance/tags and atomic merge behavior.
+- `tool/builtin/MemoryManagement.kt` and `tool/domain/callback/MemoryStore.kt`: one `memory_management` tool groups `read_memories`, `insert_memories`, `list_memories`, `search_memories`, `update_memories`, `remove_memories`, and `merge_memories` actions behind a storage callback. `tool/builtin/SupabaseMemoryStore.kt` adapts that callback to `MemoryRepository`; preserve numeric IDs, category/importance/tags and atomic merge behavior.
 - `core/tools/definition/*.kt`: feature-specific schema factories; despite legacy file names, these return `ToolSpec` via `toolSpec(...)`.
 - `tool/ToolRegistry.kt`: owns the built-in `ToolSpec` catalog, checks unique names/required permission-tool invariants, filters plugin tools and records parallelizable tool names outside the schema. It also retains the instance-based custom registry API. New app tools must be wired into this catalog, the `core/tools` dispatcher/executor path and tests.
 - `core/tools/ToolSearchEngine.kt`: BM25 search over tool names, descriptions and parameter names. This compatibility/search helper is not part of the chat model's direct tool declarations; search results are not execution.
@@ -874,9 +874,9 @@ Definition file AI-facing schema/description তৈরি করে; একই f
 | alarm, timer | `tool/builtin/AlarmManagement.kt` (`alarm_management` actions) | `tool/domain/callback/AlarmStore.kt`, `tool/database/AndroidAlarmStore.kt`, `executor/AlarmToolExecutor.kt`, `core/database/alarm/*`, Android Alarm APIs |
 | calendar events | `tool/builtin/CalendarManagement.kt` (`calendar_management`: `create_calendar_events`, `read_calendar_events`, `list_calendar_events`, `update_calendar_events`, `delete_calendar_events`) | `tool/domain/callback/CalendarStore.kt`, `tool/database/AndroidCalendarStore.kt`, Android Calendar Provider |
 | todos | `tool/builtin/TodoManagement.kt` (`todo_management`: `create_todos`, `read_todos`, `update_todos`, `delete_todos`, `list_todos`, `search_todos`, `mark_todos_done`, `mark_todos_undone`) | `tool/domain/callback/TodoStore.kt`, `tool/database/SqliteTodoStore.kt`, `core/database/todo/*` |
-| reminders | `tool/builtin/ReminderManagement.kt` (`reminder_management` actions) | `tool/domain/callback/ReminderStore.kt`, `tool/database/RepositoryReminderStore.kt`, `executor/ReminderToolExecutor.kt`, `core/database/reminder/*`, Firebase reminder sync |
+| reminders | `tool/builtin/ReminderManagement.kt` (`reminder_management` actions) | `tool/domain/callback/ReminderStore.kt`, `tool/database/RepositoryReminderStore.kt`, `executor/ReminderToolExecutor.kt`, `core/database/reminder/*`, Supabase reminder sync |
 | notes | `tool/builtin/NotesManagement.kt` (`notes_management` actions: `create_notes`, `read_notes`, `update_notes`, `delete_notes`, `list_notes`, `search_notes`) | `tool/domain/callback/NotesStore.kt`, `tool/database/SqliteNotesStore.kt`, `core/database/note/*` |
-| long-term memory | `tool/builtin/MemoryManagement.kt` (`memory_management` actions: `read_memories`, `insert_memories`, `list_memories`, `search_memories`, `update_memories`, `remove_memories`, `merge_memories`) | `tool/builtin/FirebaseMemoryStore.kt`, `tool/domain/callback/MemoryStore.kt`, `core/tools/ToolCallDispatcher.kt`, `core/database/memory/*`, Firebase memory repository |
+| long-term memory | `tool/builtin/MemoryManagement.kt` (`memory_management` actions: `read_memories`, `insert_memories`, `list_memories`, `search_memories`, `update_memories`, `remove_memories`, `merge_memories`) | `tool/builtin/SupabaseMemoryStore.kt`, `tool/domain/callback/MemoryStore.kt`, `core/tools/ToolCallDispatcher.kt`, `core/database/memory/*`, Supabase memory repository |
 | device info/toggles/current time/app installation checks | `tool/builtin/DeviceManagement.kt` (`device_management` actions) | `ToolCallDispatcher.kt`, `AppToolExecutor.kt`, `DeviceToolExecutor.kt`, `DeviceToggleToolExecutor.kt`, `TimeToolExecutor.kt` |
 | phone screen/app/alert/notification control | `tool/builtin/PhoneControl.kt` (`phone_control` actions) | `ToolCallDispatcher.kt`, `ScreenToolExecutor.kt`, `AppToolExecutor.kt`, `MediaToolExecutor.kt`, `NotificationToolExecutor.kt`, `core/service/screen/NairaAccessibilityService.kt` |
 | media status/playback/volume | `tool/builtin/MultimediaManagement.kt` (`multimedia_management` actions) | `ToolCallDispatcher.kt`, `MediaToolExecutor.kt`, `core/sound/AppMediaPlayer.kt`, `MediaSessionController.kt` |
@@ -900,8 +900,8 @@ The tool families are broken into individual definitions/executors, rather than 
 - `core/database/note/NoteItem.kt`, `NoteRepository.kt`, `SqliteNoteDatabase.kt`: note model, storage contract ও local SQLite implementation; search/update/delete executor repository path দিয়ে করে।
 - `core/database/todo/TodoItem.kt`, `TodoRepository.kt`, `SqliteTodoDatabase.kt`: priority/status সহ todo model, repository contract ও SQLite CRUD/search।
 - `core/database/alarm/AlarmItem.kt`, `AlarmRepository.kt`, `SqliteAlarmDatabase.kt`: app's alarm model/contract/SQLite metadata; actual OS alarm scheduling executor-এ, DB-তে নয়।
-- `core/database/reminder/ReminderItem.kt`, `ReminderRepository.kt`: recurrence/status/priority-সহ reminder model ও `StateFlow` repository contract; active production provider `FirebaseReminderRepository`।
-- `core/database/memory/MemoryItem.kt`, `MemoryCategory.kt`, `MemoryRepository.kt`, `MemoryTagging.kt`: categorized memory model, repository contract, tagging/token normalization; local/Firebase implementation ও memory executor এগুলো ব্যবহার করে।
+- `core/database/reminder/ReminderItem.kt`, `ReminderRepository.kt`: recurrence/status/priority-সহ reminder model ও `StateFlow` repository contract; active production provider `SupabaseReminderRepository`।
+- `core/database/memory/MemoryItem.kt`, `MemoryCategory.kt`, `MemoryRepository.kt`, `MemoryTagging.kt`: categorized memory model, repository contract, tagging/token normalization; local/Supabase implementation ও memory executor এগুলো ব্যবহার করে।
 - `core/database/LegacyDatabaseFiles.kt`: legacy database file/name cleanup helper; destructive migration/cleanup change করলে migration test ও backup policy পড়ো।
 - Repository interface আগে দেখো, implementation পরে; tool executor-কে DB implementation-এ জুড়ে দিলে testability/ownership নষ্ট হতে পারে।
 
@@ -915,21 +915,23 @@ The tool families are broken into individual definitions/executors, rather than 
 - `domain/settings/AdditionalSettingsStorage.kt`: background wake-word, interface/theme/network preferences; `InterfaceSettingsStorage`-এ assistant avatar type (`orb`/`female_1`) ও persistable face-image URI থাকে।
 - `domain/settings/EmailContactStorage.kt`: per-user contact persistence, email validation, duplicate prevention, sorted lookup/save/replace/remove; email composition executor-এ recipient resolve করতে পারে।
 - `domain/settings/SensitiveContentSettings.kt`: user/device-scoped sensitive-content preference।
-- `domain/settings/UserSettingsStorage.kt`: Firebase-synced non-secret theme/font/history/memory/voice flags-এর in-memory cache; process-local state—durable persistence একে ধরে নিও না।
+- `domain/settings/UserSettingsStorage.kt`: Supabase-synced non-secret theme/font/history/memory/voice flags-এর in-memory cache; process-local state—durable persistence একে ধরে নিও না।
 - `domain/settings/LoginStateStorage.kt`: login/account-related local state. (Fileটি `domain/` root-এ, `domain/settings/` নয়।)
 - `domain/settings/AssistantProviderInfo.kt`: provider metadata—API type, base URL policy, default/fallback model, custom-model/key normalization rules। Provider addition এ enum `AssistantProvider` (`ApiKeyStorage.kt`) ও metadata match করাও।
 - `domain/settings/RelationType.kt`: assistant-user relationship enum/ID conversion; prompt formality এ ব্যবহার।
 - `domain/settings/LegacySettingsCleanup.kt`: unsupported old preferences/API key entries সরায়; launch path `NairaApp` থেকে fire-and-forget। Supported key allowlist বদলালে legit saved values যেন না মোছে যাচাই করো।
 
-### Firebase/cloud sync
+### Supabase/cloud sync
 
 - `core/service/CloudSettingsRepository.kt`: local/remote store abstraction, `CloudSettings`/partial patch, pending intent persistence, serialized synchronize, server verification ও retryable failure result। Cloud settings sync semantics এখানে; patch failure-এ pending patch থাকে।
-- একই file-এ `SharedCloudSettingsLocalStore` local SharedPreferences ও storage wrappers-এ non-secret settings apply করে; `FirebaseCloudSettingsRemoteStore` realtime DB transaction/read/write করে। Public API বাড়ানোর আগে এই file-এর interface, merge/null semantics ও per-user key policy বোঝো।
-- `core/sync/FirebaseReminderRepository.kt`, `FirebaseMemoryRepository.kt`: auth-scoped Firebase `StateFlow` repository, listener attach/detach, refresh ও CRUD। User switch/logout হলে listener/data leakage না হয় নিশ্চিত করো।
-- `core/sync/FirebaseApiKeyStore.kt`: account-scoped provider key record sync/CRUD, Firebase auth boundary।
-- `core/sync/FirebasePaths.kt`: Firebase database path/constants—schema path বদলালে সব repository ও existing data compatibility দেখো।
-- `core/sync/model/FirebaseReminderRecord.kt`, `FirebaseMemoryRecord.kt`, `FirebaseProviderKeyRecord.kt`: Firebase DTO ও domain mapping functions; backend field/ID/enum serialization বদলালে mapping tests আপডেট করো।
-- `core/service/FirebaseAuthService.kt`: Firebase sign-in/out/auth state operations; account UI ও cloud repository-র auth boundary।
+- একই file-এ `SharedCloudSettingsLocalStore` local SharedPreferences ও storage wrappers-এ non-secret settings apply করে; `SupabaseCloudSettingsRemoteStore` PostgREST client দিয়ে cloud settings পড়ে/লেখে। Public API বাড়ানোর আগে এই file-এর interface, merge/null semantics ও per-user key policy বোঝো।
+- `core/sync/SupabaseReminderRepository.kt`, `SupabaseMemoryRepository.kt`: backward-compatible class names সহ Supabase/PostgREST-backed `StateFlow` repository; refresh ও CRUD। User switch/logout হলে stale data leakage না হয় নিশ্চিত করো।
+- `core/sync/SupabaseApiKeyStore.kt`: backward-compatible name সহ account-scoped provider/service key record sync/CRUD, Supabase auth boundary।
+- `core/service/SupabaseClientProvider.kt`: process-wide Kotlin Supabase SDK client; installs Auth, Postgrest, Realtime, Storage and Functions, configures the `naira://auth-callback` URI, uses Ktor CIO for WebSocket support, and mirrors auth status. New Supabase service calls should use this client rather than constructing raw HTTP clients.
+- `core/service/SupabaseAuthService.kt`: app-facing email auth API backed by the SDK Auth plugin. SDK-managed sessions are canonical; `SupabaseSession.kt` reads and migrates legacy SharedPreferences sessions during auth initialization. It also parses Android auth callback payloads and exposes safe user-facing auth error messages.
+- `core/service/SupabaseRestClient.kt`: small compatibility adapter for existing JSON-map callers; query, upsert, filtered update and delete operations use the SDK Postgrest plugin. Add realtime subscriptions through the shared client’s Realtime plugin; Storage and Functions are installed for feature use but have no current app caller.
+- `gradle/libs.versions.toml` and `app/build.gradle.kts`: Supabase SDK BOM/modules and Ktor CIO engine dependency. Supabase URL/key are read from Gradle properties, environment variables, or local `local.properties` and emitted to `BuildConfig`; never commit the local config or log key values.
+- `docs/supabase-schema.sql`: Supabase tables এবং RLS policies; schema/field/enum mapping বদলালে SQL ও app mapping একসঙ্গে আপডেট করো।
 - `core/service/NetworkConnectivity.kt`: network reachability observer/state; network-aware UI/sync behavior এখানে।
 
 ## ৬. Voice/audio, media, notifications ও device service
@@ -972,11 +974,12 @@ UI files সাধারণত Compose presentation; state/domain logic বদ�
 
 ## ৮. Permissions, manifest, build, assets ও tests
 
-- `app/build.gradle.kts`: application id `com.naira.assistant`, minSdk 26, targetSdk 37, compileSdk 37.1, version metadata, ABI split (armeabi-v7a/arm64-v8a/x86/x86_64), Compose/serialization, Firebase, Ktor, Media3, `:ai/:common/:speech/:onnx` dependencies। Wake-word tests onnx assets path input হিসেবে নিবন্ধিত।
+- `app/build.gradle.kts`: application id `com.naira.assistant`, minSdk 26, targetSdk 37, compileSdk 37.1, version metadata, ABI split (armeabi-v7a/arm64-v8a/x86/x86_64), Compose/serialization, Supabase, Ktor, Media3, `:ai/:common/:speech/:onnx` dependencies। Wake-word tests onnx assets path input হিসেবে নিবন্ধিত।
 - `app/src/main/AndroidManifest.xml`: internet/network, RECORD_AUDIO/audio settings/foreground service, media, calendar, alarm/notification, wake lock, settings, boot, Bluetooth/Wi-Fi/app discovery permissions ও speech/TTS/package queries; launcher/ASSIST `MainActivity`, microphone+media `WakeWordForegroundService`, exported AccessibilityService declaration। Permission/API-level behavior বদলালে manifest, `SettingsPermissions`, runtime caller, service declaration ও tests সব দেখো।
 - Resources: `res/values/{strings.xml,colors.xml,themes.xml}`, `values-night/themes.xml`, `xml/{backup_rules.xml,data_extraction_rules.xml,accessibility_service_config.xml}`, launcher/stat drawable ও mipmap density variants, Google sign-in icon, login/app artwork, Inter variable font/raw OFL license, `keepRules/rules.keep`; user-facing string/resource/theme, backup/privacy, accessibility config ও release shrinking নিজ নিজ ফাইলে।
-- `google-services.json` app module-এ আছে—Firebase configuration secret/identifier log বা প্রকাশ কোরো না।
-- Unit tests `app/src/test/java`: AI/agent (`AssistantApiServiceTest`, `AgentOrchestratorTest`, `AgentContinuationPolicyTest`, `AssistantSamplingTest`, `ConversationHistoryTest`, `IntentResolverTest`, `SkillToolsTest`); tool schema/dispatch/search (`ToolRegistrySchemaTest`, `ToolExecutorTest`, `ToolSearchEngineTest`, `DeviceManagementToolSchemaTest`, `ToolArgumentParsingTest`); executor tests currently cover app, calendar, communication, media, notification, random, reminder, todo, Wikipedia and cricket; alarm/screen/device executor end-to-end tests নেই। Domain/settings (`ApiKeyStorageTest`, `AssistantVoiceTest`, `LanguageManagerTest`, `EmailContactTest`, `LegacySettingsCleanupTest`, `PermissionRequestOutcomeTest`); sound/live (`VoiceSessionFactoryTest`, `SpokenSpeechTrackerTest`, `SpeechRecognizerErrorTest`, `WakeWordKeywordsTest`, `AsrProviderSettingsTest`, `GeminiLiveProtocolTest`, `GeminiLiveServerMessageTest`, `GeminiSchemaSanitizerTest`, `AppMediaPlayerStateTest`); persistence/sync (`FirebaseRecordMappingTest`, `ChatLabelTest`); service (`WikipediaApiServiceTest`, `ScreenAccessEnablementTest`); `SkillCatalogTest`, `SkillStoreRulesTest`, `InstructionsTest`, `YouTubeLinkFormatTest`, `AssistantTurnDecodingTest`, `AssistantToolMappingTest`, `AssistantMoodTest`, `AssistantModelSelectionTest`, `AssistantErrorMappingTest`, `ExampleUnitTest`-ও আছে। Behavior বদলালে closest test বেছে নাও এবং এই coverage boundary মনে রাখো।
+- `google-services.json` app module-এ আছে—Supabase configuration secret/identifier log বা প্রকাশ কোরো না।
+- Unit tests `app/src/test/java`: AI/agent (`AssistantApiServiceTest`, `AgentOrchestratorTest`, `AgentContinuationPolicyTest`, `AssistantSamplingTest`, `ConversationHistoryTest`, `IntentResolverTest`, `SkillToolsTest`); tool schema/dispatch/search (`ToolRegistrySchemaTest`, `ToolExecutorTest`, `ToolSearchEngineTest`, `DeviceManagementToolSchemaTest`, `ToolArgumentParsingTest`); executor tests currently cover app, calendar, communication, media, notification, random, reminder, todo, Wikipedia and cricket; alarm/screen/device executor end-to-end tests নেই। Domain/settings (`ApiKeyStorageTest`, `AssistantVoiceTest`, `LanguageManagerTest`, `EmailContactTest`, `LegacySettingsCleanupTest`, `PermissionRequestOutcomeTest`); sound/live (`VoiceSessionFactoryTest`, `SpokenSpeechTrackerTest`, `SpeechRecognizerErrorTest`, `WakeWordKeywordsTest`, `AsrProviderSettingsTest`, `GeminiLiveProtocolTest`, `GeminiLiveServerMessageTest`, `GeminiSchemaSanitizerTest`, `AppMediaPlayerStateTest`); persistence/sync (`SupabaseRecordMappingTest`, `ChatLabelTest`); service (`WikipediaApiServiceTest`, `ScreenAccessEnablementTest`); `SkillCatalogTest`, `SkillStoreRulesTest`, `InstructionsTest`, `YouTubeLinkFormatTest`, `AssistantTurnDecodingTest`, `AssistantToolMappingTest`, `AssistantMoodTest`, `AssistantModelSelectionTest`, `AssistantErrorMappingTest`, `ExampleUnitTest`-ও আছে। Behavior বদলালে closest test বেছে নাও এবং এই coverage boundary মনে রাখো।
+- `core/service/AuthErrorMessagesTest.kt`: auth validation/error mapping, including missing Supabase configuration, email confirmation, and expired callback links.
 - `app/src/androidTest/.../ExampleInstrumentedTest.kt` instrumentation scaffold। `app/.gitignore` build output ignore করে; generated `app/build` edit কোরো না।
 
 ## ৯. App feature-এ পরিবর্তনের ধাপ
@@ -984,7 +987,7 @@ UI files সাধারণত Compose presentation; state/domain logic বদ�
 1. Request-কে feature অনুযায়ী classify করো: UI, prompt/model, tool, storage/sync, voice/media, Android system integration। Routing table থেকে entry class নাও; সব 211 file পুনরায় পড়ার দরকার নেই।
 2. Tool capability হলে exact tool name → `ToolSpec` factory/schema → `ToolRegistry` registration → `ToolCallDispatcher` policy → `*ToolExecutor` → repository/service chain যাচাই করো। New tool-এর names, schema, execution, permissions/plugin gate এবং tests একই contract-এ রাখো।
 3. User setting হলে domain enum/model/storage → settings UI → `CloudSettingsPatch`/sync (শুধু cloud-synced field হলে) → assistant/prompt/runtime consumer অনুসরণ করো। Local secret key কখনো cloud non-secret patch বা prompt/log-এ ঢোকাবে না।
-4. Persistence change-এ repository interface, SQLite/Firebase implementation, DTO mapping, user-ID listener scoping, migrations/legacy cleanup ও backup rules পরীক্ষা করো। Callerকে implementation details থেকে আলাদা রাখো।
+4. Persistence change-এ repository interface, SQLite/Supabase implementation, DTO mapping, user-ID listener scoping, migrations/legacy cleanup ও backup rules পরীক্ষা করো। Callerকে implementation details থেকে আলাদা রাখো।
 5. Voice/audio-তে `SpeechToText`/`:speech` ASR, Gemini Live protocol/session, `VoiceConversation` state flow, TTS engine, player/foreground service এবং runtime permission/lifecycle আলাদা স্তর। Audio focus, interruption, cancellation, app background এবং resource release-ও ধরো।
 6. Android capability (screen, calendar, alarm, media, Bluetooth/Wi-Fi, installed apps, notifications) বদলালে schema argument validation, runtime permission/API-level limitation, manifest declaration, actual result verification ও user-facing success wording মিলাও। Tool invocation intent-কে OS action succeeded বলে ধরে নিও না।
 7. Existing error contracts structured JSON/result-এ বজায় রাখো; `CancellationException` rethrow, IO dispatch, timeout ও partial batch failure handling না বুঝে catch/wrap কোরো না। Secrets/private screen/photo/calendar/message data-এর log ও backup exposure এড়াও।

@@ -13,13 +13,13 @@ import com.naira.assistant.core.database.chat.ChatAuthor
 import com.naira.assistant.core.database.chat.ChatMessage
 import com.naira.assistant.core.database.chat.SqliteChatDatabase
 import com.naira.assistant.core.database.memory.MemoryItem
-import com.naira.assistant.core.sync.FirebaseMemoryRepository
+import com.naira.assistant.core.sync.SupabaseMemoryRepository
 import com.naira.assistant.core.prompt.character.util.Character
 import com.naira.assistant.core.prompt.character.util.CharacterGender
 import com.naira.assistant.core.prompt.user.User
 import com.naira.assistant.core.service.image.InlineImage
-import com.naira.assistant.core.service.FirebaseAuthService
-import com.naira.assistant.core.sync.FirebaseApiKeyStore
+import com.naira.assistant.core.service.SupabaseAuthService
+import com.naira.assistant.core.sync.SupabaseApiKeyStore
 import com.naira.assistant.tool.CommandExecution
 import com.naira.assistant.tool.ToolCallDispatcher
 import com.naira.assistant.core.tools.skill.SkillCatalog
@@ -262,12 +262,12 @@ class AssistantViewModel(
     private val appContext = context.applicationContext
     private val assistantApi = AssistantApiService(appContext)
     private val chatHistory = SqliteChatDatabase.getInstance(appContext)
-    private val memoryRepository = FirebaseMemoryRepository.getInstance()
+    private val memoryRepository = SupabaseMemoryRepository.getInstance()
     private val userSettingsStorage = UserSettingsStorage()
     private val apiKeyStorage = ApiKeyStorage(appContext)
     private val sensitiveContentSettingsStorage = SensitiveContentSettingsStorage(appContext)
-    private val authService = FirebaseAuthService()
-    private val apiKeySync = FirebaseApiKeyStore()
+    private val authService = SupabaseAuthService()
+    private val apiKeySync = SupabaseApiKeyStore()
     private val modelHistory = mutableListOf<AgentMessage>()
     private val accountStorage = AccountSettingsStorage(appContext)
     private val assistantSettingsStorage = AssistantSettingsStorage(appContext)

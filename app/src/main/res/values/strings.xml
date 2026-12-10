@@ -17,4 +17,7 @@
     <string name="customize_avatar_selected">Selected</string>
     <string name="customize_avatar_face_content_description">Assistant face</string>
     <string name="customize_avatar_choose_face_hint">Choose a face image in Customize</string>
+    <string name="auth_email_confirmed">Email confirmed. You can continue.</string>
+    <string name="auth_email_confirmed_sign_in">Email link opened. Sign in to continue.</string>
+    <string name="auth_callback_incomplete">Authentication link is incomplete</string>
 </resources>

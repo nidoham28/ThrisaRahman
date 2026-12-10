@@ -8,9 +8,9 @@ import com.naira.assistant.core.database.memory.MemoryRepository
 import com.naira.assistant.core.database.note.SqliteNoteDatabase
 import com.naira.assistant.core.database.reminder.ReminderRepository
 import com.naira.assistant.core.database.todo.SqliteTodoDatabase
-import com.naira.assistant.core.service.FirebaseAuthService
-import com.naira.assistant.core.sync.FirebaseMemoryRepository
-import com.naira.assistant.core.sync.FirebaseReminderRepository
+import com.naira.assistant.core.service.SupabaseAuthService
+import com.naira.assistant.core.sync.SupabaseMemoryRepository
+import com.naira.assistant.core.sync.SupabaseReminderRepository
 import com.naira.assistant.core.tools.executor.AppToolExecutor.executeCheckAppInstalled
 import com.naira.assistant.core.tools.executor.AppToolExecutor.executeListInstalledApps
 import com.naira.assistant.core.tools.executor.AppToolExecutor.executeOpenApp
@@ -45,7 +45,7 @@ import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.EmailContactStorage
 import com.naira.assistant.tool.domain.ToolSpec
 import com.naira.assistant.tool.domain.ToolCall
-import com.naira.assistant.tool.database.FirebaseMemoryStore
+import com.naira.assistant.tool.database.SupabaseMemoryStore
 import com.naira.assistant.tool.database.AndroidCalendarStore
 import com.naira.assistant.tool.database.SqliteTodoStore
 import com.naira.assistant.tool.database.SqliteNotesStore
@@ -556,7 +556,7 @@ object CommandExecution {
     }
 
     private fun installedCustomPluginIds(context: Context): Set<String> {
-        val userId = FirebaseAuthService().currentUser()?.uid ?: return emptySet()
+        val userId = SupabaseAuthService().currentUser()?.uid ?: return emptySet()
         val storage = ApiKeyStorage(context.applicationContext)
         return ToolRegistry.customPluginTools.keys.filterTo(mutableSetOf()) { pluginId ->
             when (pluginId) {
@@ -573,7 +573,7 @@ object CommandExecution {
      * Creates a tool executor with application-scoped dependencies.
      *
      * Local database repositories are initialized once per executor.
-     * Firebase repositories are initialized lazily when required.
+     * Supabase repositories are initialized lazily when required.
      */
     fun executor(
         context: Context,
@@ -582,7 +582,7 @@ object CommandExecution {
         val appContext = context.applicationContext
         val weatherApiKeyStorage = ApiKeyStorage(appContext)
         val emailContactStorage = EmailContactStorage(appContext)
-        val authService = FirebaseAuthService()
+        val authService = SupabaseAuthService()
 
         val noteRepo = SqliteNoteDatabase.getInstance(appContext)
         val todoRepo = SqliteTodoDatabase.getInstance(appContext)
@@ -591,14 +591,14 @@ object CommandExecution {
         val cricketToolExecutor = CricketToolExecutor(appContext)
 
         val memoryRepo: MemoryRepository by lazy {
-            FirebaseMemoryRepository.getInstance()
+            SupabaseMemoryRepository.getInstance()
         }
         val reminderRepo: ReminderRepository by lazy {
-            FirebaseReminderRepository.getInstance()
+            SupabaseReminderRepository.getInstance()
         }
         val memoryToolRegistry by lazy {
             ToolRegistry.default(
-                FirebaseMemoryStore(memoryRepo),
+                SupabaseMemoryStore(memoryRepo),
                 SqliteNotesStore(noteRepo),
                 SqliteTodoStore(todoRepo),
                 AndroidCalendarStore(appContext),

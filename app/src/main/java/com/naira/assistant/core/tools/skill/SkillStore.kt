@@ -173,7 +173,7 @@ class SkillStore(context: Context) {
         /**
          * File name for one user.
          *
-         * Firebase UIDs are URL-safe, but the value is sanitized anyway: a stray path separator
+         * Supabase UIDs are URL-safe, but the value is sanitized anyway: a stray path separator
          * would otherwise place the file outside the skills directory.
          */
         fun userKey(userId: String?): String {

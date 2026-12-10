@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
  * Repository interface for persistent AI-managed reminders.
  *
  * All mutations are suspend functions, queries are suspend or Flow-based,
- * and the Firebase-backed implementation holds an in-memory [StateFlow] for Compose UI.
+ * and the Supabase-backed implementation holds an in-memory [StateFlow] for Compose UI.
  */
 interface ReminderRepository {
 

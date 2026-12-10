@@ -17,22 +17,18 @@ import com.naira.assistant.domain.settings.Gender
 import com.naira.assistant.domain.settings.RelationType
 import com.naira.assistant.domain.settings.SpeechSettingsStorage
 import com.naira.assistant.domain.settings.UserSettingsStorage
-import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.database.DataSnapshot
-import com.google.firebase.database.DatabaseError
-import com.google.firebase.database.MutableData
-import com.google.firebase.database.Transaction
-import com.naira.assistant.core.sync.FirebasePaths
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonIgnoreUnknownKeys
 import kotlinx.serialization.json.Json
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 
 private const val TAG = "CloudSettings"
 
@@ -530,202 +526,113 @@ internal class SharedCloudSettingsLocalStore(context: Context) : CloudSettingsLo
         CloudPendingPatchStore.clearPending(userId, patch)
 }
 
-internal class FirebaseCloudSettingsRemoteStore(
-    private val database: FirebaseDatabase = FirebaseDatabase.getInstance(
-        "https://naira-assistant-default-rtdb.asia-southeast1.firebasedatabase.app",
-    ),
-) : CloudSettingsRemoteStore {
+internal class SupabaseCloudSettingsRemoteStore : CloudSettingsRemoteStore {
+    private val rest = SupabaseRestClient()
+    private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun fetch(userId: String): CloudSettings? {
-        val settings = FirebasePaths.cloudSettings(database, userId).get().await()
-        val account = FirebasePaths.user(database, userId).get().await()
-        val assistant = FirebasePaths.assistants(database, userId).get().await()
-        val oldSettings = FirebasePaths.user(database, userId)
-            .child("settings").child("cloud").get().await()
-        if (!settings.exists() && !account.exists() && !assistant.exists() && !oldSettings.exists()) return null
-
-        // Prefer the category-specific locations. Values still present in the
-        // old combined settings node remain readable during the transition.
-        val currentSettingsValues = settings.value as? Map<*, *> ?: emptyMap<Any?, Any?>()
-        val legacy = (oldSettings.value as? Map<*, *>)?.let { old ->
-            mutableMapOf<Any?, Any?>().apply {
-                putAll(old)
-                putAll(currentSettingsValues)
-            }
-        } ?: currentSettingsValues
-        val accountValues = account.value as? Map<*, *> ?: emptyMap<Any?, Any?>()
-        val assistantValues = assistant.value as? Map<*, *> ?: emptyMap<Any?, Any?>()
-        val merged = legacy.toMutableMap()
-        merged.putAll(accountValues.filterKeys { it in setOf("username", "email", "phone", "gender") })
-        merged["assistantName"] = assistantValues["name"] ?: merged["assistantName"]
-        merged["assistantLanguage"] = assistantValues["language"] ?: merged["assistantLanguage"]
-        merged["relationship"] = assistantValues["relationship"] ?: merged["relationship"]
-        merged["assistantThinkingMode"] = assistantValues["thinkingMode"] ?: merged["assistantThinkingMode"]
-
-        // Move old account and assistant fields out of user_settings atomically.
-        val migration = mutableMapOf<String, Any?>()
-        fun moveLegacy(key: String, path: String, destination: Map<*, *>, destinationKey: String = key) {
-            val oldValue = legacy[key] ?: return
-            if (destination[destinationKey] == null) migration[path] = oldValue
-            migration["user_settings/$userId/$key"] = null
-        }
-        moveLegacy("username", "users/$userId/username", accountValues)
-        moveLegacy("email", "users/$userId/email", accountValues)
-        moveLegacy("phone", "users/$userId/phone", accountValues)
-        moveLegacy("gender", "users/$userId/gender", accountValues)
-        moveLegacy("assistantName", "assistants/$userId/name", assistantValues, "name")
-        moveLegacy("assistantLanguage", "assistants/$userId/language", assistantValues, "language")
-        moveLegacy("relationship", "assistants/$userId/relationship", assistantValues)
-        moveLegacy("assistantThinkingMode", "assistants/$userId/thinkingMode", assistantValues, "thinkingMode")
-        val appSettings = setOf(
-            "speechEngine", "activeProvider", "theme", "fontSize", "storedHistory",
-            "storedMemories", "voiceOutputEnabled", "openRouterModelId", "asrProvider",
-        )
-        appSettings.forEach { key ->
-            val oldValue = legacy[key] ?: return@forEach
-            if (currentSettingsValues[key] == null) {
-                migration["user_settings/$userId/$key"] = oldValue
-            }
-        }
-        if (oldSettings.exists()) migration["users/$userId/settings/cloud"] = null
-        if (migration.isNotEmpty()) database.reference.updateChildren(migration).await()
-        return merged.toCloudSettings()
-    }
-
-    override suspend fun createIfAbsent(userId: String, defaults: CloudSettings): CloudSettings? =
-        suspendCancellableCoroutine { continuation ->
-            FirebasePaths.cloudSettings(database, userId).runTransaction(
-                object : Transaction.Handler {
-                    override fun doTransaction(currentData: MutableData): Transaction.Result {
-                        if (currentData.value == null) {
-                            currentData.value = defaults.toFirebaseMap()
-                            return Transaction.success(currentData)
-                        }
-                        return Transaction.abort()
-                    }
-
-                    override fun onComplete(
-                        error: DatabaseError?,
-                        committed: Boolean,
-                        currentData: DataSnapshot?,
-                    ) {
-                        if (!continuation.isActive) return
-                        if (error != null) {
-                            continuation.resumeWithException(error.toException())
-                        } else {
-                            continuation.resume(
-                                (currentData?.value as? Map<*, *>)?.toCloudSettings()
-                            )
-                        }
-                    }
-                },
-                false,
-            )
-        }
-
-    private fun Map<*, *>.toCloudSettings(): CloudSettings {
-        val data = this
+        val settingsRows = json.parseToJsonElement(
+            rest.getJson("user_settings?user_id=eq.$userId&select=*"),
+        ).jsonArray
+        if (settingsRows.isEmpty()) return null
+        val settings = settingsRows.first().jsonObject
+        val profile = fetchObject("profiles?user_id=eq.$userId&select=*")
+        val assistant = fetchObject("assistants?user_id=eq.$userId&select=*")
         return CloudSettings(
-            speechEngine = when ((data["speechEngine"] as? String)?.lowercase()) {
+            speechEngine = when (settings.string("speech_engine")?.lowercase()) {
                 "gemini", "advanced" -> SpeechEngine.ADVANCED
                 "custom" -> SpeechEngine.CUSTOM
                 else -> SpeechEngine.SYSTEM
             },
-            activeProvider = AssistantProvider.fromStorageValue(data["activeProvider"] as? String),
-            theme = data["theme"] as? String ?: "system",
-            fontSize = data["fontSize"] as? String ?: "medium",
-            storedHistory = data["storedHistory"] as? Boolean ?: true,
-            storedMemories = data["storedMemories"] as? Boolean ?: true,
-            voiceOutputEnabled = data["voiceOutputEnabled"] as? Boolean ?: true,
-            username = data["username"] as? String ?: "",
-            email = data["email"] as? String ?: "",
-            phone = data["phone"] as? String ?: "",
-            gender = Gender.fromId(data["gender"] as? String),
-            assistantName = data["assistantName"] as? String ?: "Assistant",
-            assistantLanguage = AssistantLanguage.fromDatabaseId(data["assistantLanguage"] as? String),
-            relationship = RelationType.fromId(data["relationship"] as? String),
-            assistantThinkingMode = (data["assistantThinkingMode"] as? String)
+            activeProvider = AssistantProvider.fromStorageValue(settings.string("active_provider")),
+            theme = settings.string("theme") ?: "system",
+            fontSize = settings.string("font_size") ?: "medium",
+            storedHistory = settings.boolean("stored_history") ?: true,
+            storedMemories = settings.boolean("stored_memories") ?: true,
+            voiceOutputEnabled = settings.boolean("voice_output_enabled") ?: true,
+            username = profile.string("username").orEmpty(),
+            email = profile.string("email").orEmpty(),
+            phone = profile.string("phone").orEmpty(),
+            gender = Gender.fromId(profile.string("gender")),
+            assistantName = assistant.string("name") ?: "Assistant",
+            assistantLanguage = AssistantLanguage.fromDatabaseId(assistant.string("language")),
+            relationship = RelationType.fromId(assistant.string("relationship")),
+            assistantThinkingMode = assistant.string("thinking_mode")
                 .toEnumOrNull<AssistantThinkingMode>() ?: AssistantThinkingMode.AUTO,
-            openRouterModelId = (data["openRouterModelId"] as? String)
+            openRouterModelId = settings.string("open_router_model_id")
                 ?.trim()
                 ?.takeIf(String::isNotEmpty)
                 ?: AssistantProvider.OPENROUTER.defaultModelId,
-            asrProvider = (data["asrProvider"] as? String).toEnumOrNull() ?: AsrProvider.SYSTEM,
+            asrProvider = settings.string("asr_provider").toEnumOrNull() ?: AsrProvider.SYSTEM,
         )
     }
 
-    private fun CloudSettings.toFirebaseMap(): Map<String, Any> = mapOf(
-        "speechEngine" to when (speechEngine) {
+    override suspend fun createIfAbsent(userId: String, defaults: CloudSettings): CloudSettings? {
+        val existing = fetch(userId)
+        if (existing != null) return existing
+        val row = defaults.toSupabaseMap().toMutableMap().apply { put("user_id", userId) }
+        rest.upsert("user_settings", row)
+        return fetch(userId)
+    }
+
+    override suspend fun update(userId: String, patch: CloudSettingsPatch) {
+        val settings = buildMap<String, Any?> {
+            patch.speechEngine?.let { put("speech_engine", it.name.lowercase()) }
+            patch.activeProvider?.let { put("active_provider", it.name.lowercase()) }
+            patch.theme?.let { put("theme", it) }
+            patch.fontSize?.let { put("font_size", it) }
+            patch.storedHistory?.let { put("stored_history", it) }
+            patch.storedMemories?.let { put("stored_memories", it) }
+            patch.voiceOutputEnabled?.let { put("voice_output_enabled", it) }
+            patch.openRouterModelId?.let { put("open_router_model_id", it.trim()) }
+            patch.asrProvider?.let { put("asr_provider", it.name) }
+        }
+        if (settings.isNotEmpty()) {
+            rest.upsert("user_settings", settings + ("user_id" to userId))
+        }
+
+        val profile = buildMap<String, Any?> {
+            patch.username?.let { put("username", it) }
+            patch.email?.let { put("email", it) }
+            patch.phone?.let { put("phone", it) }
+            patch.gender?.let { put("gender", it.id) }
+        }
+        if (profile.isNotEmpty()) rest.upsert("profiles", profile + ("user_id" to userId))
+
+        val assistant = buildMap<String, Any?> {
+            patch.assistantName?.let { put("name", it) }
+            patch.assistantLanguage?.let { put("language", it.language.id) }
+            patch.relationship?.let { put("relationship", it.id) }
+            patch.assistantThinkingMode?.let { put("thinking_mode", it.name) }
+        }
+        if (assistant.isNotEmpty()) rest.upsert("assistants", assistant + ("user_id" to userId))
+    }
+
+    private suspend fun fetchObject(path: String): kotlinx.serialization.json.JsonObject {
+        val rows = json.parseToJsonElement(rest.getJson(path)).jsonArray
+        return rows.firstOrNull()?.jsonObject ?: kotlinx.serialization.json.JsonObject(emptyMap())
+    }
+
+    private fun CloudSettings.toSupabaseMap(): Map<String, Any> = mapOf(
+        "speech_engine" to when (speechEngine) {
             SpeechEngine.ADVANCED -> "gemini"
             SpeechEngine.CUSTOM -> "custom"
             SpeechEngine.SYSTEM -> "system"
         },
-        "activeProvider" to activeProvider.name.lowercase(),
+        "active_provider" to activeProvider.name.lowercase(),
         "theme" to theme,
-        "fontSize" to fontSize,
-        "storedHistory" to storedHistory,
-        "storedMemories" to storedMemories,
-        "voiceOutputEnabled" to voiceOutputEnabled,
-        "openRouterModelId" to openRouterModelId,
-        "asrProvider" to asrProvider.name,
+        "font_size" to fontSize,
+        "stored_history" to storedHistory,
+        "stored_memories" to storedMemories,
+        "voice_output_enabled" to voiceOutputEnabled,
+        "open_router_model_id" to openRouterModelId,
+        "asr_provider" to asrProvider.name,
     )
-
-    override suspend fun update(userId: String, patch: CloudSettingsPatch) {
-        val updates = buildMap<String, Any?> {
-            fun settings(field: String, value: Any?) {
-                put("user_settings/$userId/$field", value)
-            }
-            patch.speechEngine?.let { engine ->
-                settings("speechEngine", when (engine) {
-                    SpeechEngine.ADVANCED -> "gemini"
-                    SpeechEngine.CUSTOM -> "custom"
-                    SpeechEngine.SYSTEM -> "system"
-                })
-            }
-            patch.activeProvider?.let { settings("activeProvider", it.name.lowercase()) }
-            patch.theme?.let { settings("theme", it) }
-            patch.fontSize?.let { settings("fontSize", it) }
-            patch.storedHistory?.let { settings("storedHistory", it) }
-            patch.storedMemories?.let { settings("storedMemories", it) }
-            patch.voiceOutputEnabled?.let { settings("voiceOutputEnabled", it) }
-            patch.openRouterModelId?.let { settings("openRouterModelId", it.trim()) }
-            patch.asrProvider?.let { settings("asrProvider", it.name) }
-
-            patch.username?.let {
-                put("users/$userId/username", it)
-                put("user_settings/$userId/username", null)
-            }
-            patch.email?.let {
-                put("users/$userId/email", it)
-                put("user_settings/$userId/email", null)
-            }
-            patch.phone?.let {
-                put("users/$userId/phone", it.ifBlank { "" })
-                put("user_settings/$userId/phone", null)
-            }
-            patch.gender?.let {
-                put("users/$userId/gender", it.id)
-                put("user_settings/$userId/gender", null)
-            }
-
-            patch.assistantName?.let {
-                put("assistants/$userId/name", it)
-                put("user_settings/$userId/assistantName", null)
-            }
-            patch.assistantLanguage?.let {
-                put("assistants/$userId/language", it.language.id)
-                put("user_settings/$userId/assistantLanguage", null)
-            }
-            patch.relationship?.let {
-                put("assistants/$userId/relationship", it.id)
-                put("user_settings/$userId/relationship", null)
-            }
-            patch.assistantThinkingMode?.let {
-                put("assistants/$userId/thinkingMode", it.name)
-                put("user_settings/$userId/assistantThinkingMode", null)
-            }
-        }
-        if (updates.isEmpty()) return
-        database.reference.updateChildren(updates).await()
-    }
 }
+
+private fun JsonObject.string(key: String): String? =
+    (this[key] as? JsonPrimitive)?.contentOrNull
+
+private fun JsonObject.boolean(key: String): Boolean? =
+    (this[key] as? JsonPrimitive)?.booleanOrNull
+

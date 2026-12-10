@@ -41,19 +41,14 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.google.firebase.database.DatabaseError
-import com.google.firebase.database.DataSnapshot
-import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.database.ValueEventListener
 import com.naira.assistant.core.service.CloudSettingsPatch
 import com.naira.assistant.core.service.CloudSettingsRepository
 import com.naira.assistant.core.service.CloudSettingsSyncResult
-import com.naira.assistant.core.service.FirebaseAuthService
-import com.naira.assistant.core.service.FirebaseCloudSettingsRemoteStore
+import com.naira.assistant.core.service.SupabaseAuthService
+import com.naira.assistant.core.service.SupabaseCloudSettingsRemoteStore
 import com.naira.assistant.core.service.SharedCloudSettingsLocalStore
 import com.naira.assistant.core.service.screen.NairaAccessibilityService
-import com.naira.assistant.core.sync.FirebaseApiKeyStore
-import com.naira.assistant.core.sync.FirebasePaths
+import com.naira.assistant.core.sync.SupabaseApiKeyStore
 import com.naira.assistant.core.theme.Night
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.AssistantProvider
@@ -97,7 +92,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val storage = remember { ApiKeyStorage(context.applicationContext) }
-    val authService = remember { FirebaseAuthService() }
+    val authService = remember { SupabaseAuthService() }
     val state = remember(storage) {
         SettingsState(
             storage = storage,
@@ -108,12 +103,12 @@ fun SettingsScreen(
     val cloudSettingsRepository = remember(context) {
         CloudSettingsRepository(
             local = SharedCloudSettingsLocalStore(context.applicationContext),
-            remote = FirebaseCloudSettingsRemoteStore(),
+            remote = SupabaseCloudSettingsRemoteStore(),
             currentUserId = { authService.currentUser()?.uid },
         )
     }
     val coroutineScope = rememberCoroutineScope()
-    val apiKeySync = remember(context) { FirebaseApiKeyStore() }
+    val apiKeySync = remember(context) { SupabaseApiKeyStore() }
     var cloudSyncError by remember { mutableStateOf<String?>(null) }
 
     var pathIds by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
@@ -311,64 +306,25 @@ fun SettingsScreen(
         if (refreshPermissionsTrigger > 0) synchronizeCloudSettings()
     }
 
-    DisposableEffect(userId, cloudSettingsRepository) {
-        if (userId == null) {
-            return@DisposableEffect onDispose { }
-        }
-        val database = FirebaseDatabase.getInstance(
-            "https://naira-assistant-default-rtdb.asia-southeast1.firebasedatabase.app",
-        )
-        val settingsRefs = listOf(
-            FirebasePaths.user(database, userId),
-            FirebasePaths.assistants(database, userId),
-            FirebasePaths.cloudSettings(database, userId),
-        )
-        val settingsListeners = settingsRefs.map { reference ->
-            val listener = object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    synchronizeCloudSettings()
-                }
-                override fun onCancelled(error: DatabaseError) {
-                    cloudSyncError = error.message
-                }
+    LaunchedEffect(userId) {
+        synchronizeCloudSettings()
+        if (userId == null) return@LaunchedEffect
+        try {
+            val remoteKeys = apiKeySync.fetchAll()
+            AssistantProvider.entries.forEach { provider ->
+                state.saveApiKey(provider, remoteKeys[provider].orEmpty())
             }
-            reference.addValueEventListener(listener)
-            reference to listener
-        }
-        val keysReference = FirebasePaths.providerKeys(database, userId)
-        val keysListener = object : ValueEventListener {
-            override fun onDataChange(snapshot: DataSnapshot) {
-                coroutineScope.launch {
-                    try {
-                        val remoteKeys = apiKeySync.fetchAll()
-                        AssistantProvider.entries.forEach { provider ->
-                            state.saveApiKey(provider, remoteKeys[provider].orEmpty())
-                        }
-                        val serviceKeys = apiKeySync.fetchServiceKeys()
-                        val signedInUserId = userId
-                        if (!storage.isServicePluginUninstalled("cricket", signedInUserId)) {
-                            serviceKeys["cricapi"]?.let(state::saveCricketApiKey)
-                        }
-                        if (!storage.isServicePluginUninstalled("weather", signedInUserId)) {
-                            serviceKeys["weatherapi"]?.let(state::saveWeatherApiKey)
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        cloudSyncError = e.message ?: "Couldn't load provider keys from Firebase."
-                    }
-                }
+            val serviceKeys = apiKeySync.fetchServiceKeys()
+            if (!storage.isServicePluginUninstalled("cricket", userId)) {
+                serviceKeys["cricapi"]?.let(state::saveCricketApiKey)
             }
-            override fun onCancelled(error: DatabaseError) {
-                cloudSyncError = error.message
+            if (!storage.isServicePluginUninstalled("weather", userId)) {
+                serviceKeys["weatherapi"]?.let(state::saveWeatherApiKey)
             }
-        }
-        keysReference.addValueEventListener(keysListener)
-        onDispose {
-            settingsListeners.forEach { (reference, listener) ->
-                reference.removeEventListener(listener)
-            }
-            keysReference.removeEventListener(keysListener)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            cloudSyncError = e.message ?: "Couldn't load provider keys from Supabase."
         }
     }
 

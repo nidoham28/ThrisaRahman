@@ -2,7 +2,6 @@ package com.naira.assistant
 
 import android.app.Application
 import android.util.Log
-import com.google.firebase.FirebaseApp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -19,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import com.naira.assistant.core.service.SupabaseAuthService
 
 class NairaApp : Application(), ViewModelStoreOwner {
 
@@ -39,7 +39,7 @@ class NairaApp : Application(), ViewModelStoreOwner {
 
     override fun onCreate() {
         super.onCreate()
-        FirebaseApp.initializeApp(this)
+        SupabaseAuthService.initialize(this)
         // Lets the message tools pick toast-vs-notification from real screen visibility.
         AppVisibilityTracker.install(this)
         AppMediaPlayer.initialize(this)

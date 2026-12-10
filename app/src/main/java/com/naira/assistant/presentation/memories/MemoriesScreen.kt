@@ -60,7 +60,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naira.assistant.core.database.memory.MemoryCategory
 import com.naira.assistant.core.database.memory.MemoryItem
-import com.naira.assistant.core.sync.FirebaseMemoryRepository
+import com.naira.assistant.core.sync.SupabaseMemoryRepository
 import com.naira.assistant.core.theme.Aqua
 import com.naira.assistant.core.theme.AquaDeep
 import com.naira.assistant.core.theme.CardBrush
@@ -95,7 +95,7 @@ fun MemoriesScreen(
     assistantName: String = "NAIRA",
     onBack: () -> Unit = {},
 ) {
-    val repository = remember { FirebaseMemoryRepository.getInstance() }
+    val repository = remember { SupabaseMemoryRepository.getInstance() }
     val scope = rememberCoroutineScope()
 
     // Lifecycle-aware collection: pauses while the screen is backgrounded.
@@ -109,10 +109,10 @@ fun MemoriesScreen(
     // Losing the dialog on rotation is acceptable (user re-opens).
     var memoryToDelete by remember { mutableStateOf<MemoryItem?>(null) }
 
-    // Keep the first-load spinner visible until the initial Firebase read completes.
+    // Keep the first-load spinner visible until the initial Supabase read completes.
     var isLoading by remember { mutableStateOf(true) }
 
-    // Initial load + every resume; Firebase is the persistent source of truth.
+    // Initial load + every resume; Supabase is the persistent source of truth.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         scope.launch {
             try {

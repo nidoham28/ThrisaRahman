@@ -1,13 +1,11 @@
 package com.naira.assistant.core.sync.model
 
-import com.google.firebase.database.IgnoreExtraProperties
 import com.naira.assistant.core.database.reminder.RecurrenceType
 import com.naira.assistant.core.database.reminder.ReminderItem
 import com.naira.assistant.core.database.reminder.ReminderPriority
 import com.naira.assistant.core.database.reminder.ReminderStatus
 
-@IgnoreExtraProperties
-data class FirebaseReminderRecord(
+data class SupabaseReminderRecord(
     val id: Long = 0,
     val uuid: String = "",
     val title: String = "",
@@ -29,7 +27,7 @@ data class FirebaseReminderRecord(
         val resolvedTriggerAt = triggerAtMs.takeIf { it > 0 } ?: System.currentTimeMillis()
         val now = System.currentTimeMillis()
         return ReminderItem(
-            id = id.takeIf { it != 0L } ?: resolvedUuid.toFirebaseId(),
+            id = id.takeIf { it != 0L } ?: resolvedUuid.toSupabaseId(),
             uuid = resolvedUuid,
             title = title,
             description = description,
@@ -48,8 +46,8 @@ data class FirebaseReminderRecord(
     }
 
     companion object {
-        fun fromDomain(item: ReminderItem): FirebaseReminderRecord = FirebaseReminderRecord(
-            id = item.id.takeIf { it != 0L } ?: item.uuid.toFirebaseId(),
+        fun fromDomain(item: ReminderItem): SupabaseReminderRecord = SupabaseReminderRecord(
+            id = item.id.takeIf { it != 0L } ?: item.uuid.toSupabaseId(),
             uuid = item.uuid,
             title = item.title,
             description = item.description,

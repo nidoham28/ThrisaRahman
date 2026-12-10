@@ -375,7 +375,7 @@ class TextToSpeech(
      * playback so [prefetch] can run it while the previous sentence is speaking.
      */
     private suspend fun generateCustomSpeechAudio(text: String): ByteArray {
-        val userId = com.naira.assistant.core.service.FirebaseAuthService().currentUser()?.uid
+        val userId = com.naira.assistant.core.service.SupabaseAuthService().currentUser()?.uid
         val apiKey = userId?.let { ApiKeyStorage(appContext).getCustomTtsApiKey(it) }.orEmpty().trim()
         check(apiKey.isNotEmpty()) { "Add an API key in Settings → Speech & Voice → Custom TTS Provider." }
         val baseUrl = speechSettings.getCustomTtsBaseUrl().trim()

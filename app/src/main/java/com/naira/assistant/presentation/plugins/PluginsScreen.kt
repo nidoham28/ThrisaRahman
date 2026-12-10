@@ -58,8 +58,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.google.firebase.auth.FirebaseAuth
-import com.naira.assistant.core.sync.FirebaseApiKeyStore
+import com.naira.assistant.core.sync.SupabaseApiKeyStore
+import com.naira.assistant.core.service.SupabaseAuthService
 import com.naira.assistant.core.theme.Aqua
 import com.naira.assistant.core.theme.CardStroke
 import com.naira.assistant.core.theme.Night
@@ -111,9 +111,9 @@ fun PluginsScreen(
     val context = LocalContext.current.applicationContext
     val definitions = remember { ToolRegistry.definitions }
     val keyStorage = remember(context) { ApiKeyStorage(context) }
-    val apiKeySync = remember { FirebaseApiKeyStore() }
+    val apiKeySync = remember(context) { SupabaseApiKeyStore(context.applicationContext) }
     val coroutineScope = rememberCoroutineScope()
-    val userId = remember { FirebaseAuth.getInstance().currentUser?.uid }
+    val userId = remember { SupabaseAuthService(context.applicationContext).currentUser()?.uid }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var statusRefresh by remember { mutableIntStateOf(0) }
     var configuringPluginId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -291,7 +291,7 @@ private fun savePluginApiKey(
 }
 
 private fun syncPluginApiKey(
-    apiKeySync: FirebaseApiKeyStore,
+    apiKeySync: SupabaseApiKeyStore,
     coroutineScope: CoroutineScope,
     context: Context,
     pluginId: String,

@@ -36,10 +36,10 @@ import com.naira.assistant.core.database.reminder.ReminderStatus
 import com.naira.assistant.core.service.CloudSettingsRepository
 import com.naira.assistant.core.service.CloudSettingsSyncResult
 import com.naira.assistant.core.service.SharedCloudSettingsLocalStore
-import com.naira.assistant.core.service.FirebaseAuthService
-import com.naira.assistant.core.service.FirebaseCloudSettingsRemoteStore
+import com.naira.assistant.core.service.SupabaseAuthService
+import com.naira.assistant.core.service.SupabaseCloudSettingsRemoteStore
 import com.naira.assistant.core.service.weather.WeatherService
-import com.naira.assistant.core.sync.FirebaseReminderRepository
+import com.naira.assistant.core.sync.SupabaseReminderRepository
 import com.naira.assistant.core.theme.Night
 import com.naira.assistant.core.util.GreetingProvider
 import com.naira.assistant.domain.settings.AccountSettingsStorage
@@ -103,12 +103,12 @@ fun MainScreen(
     val apiKeyStorage = remember(appContext) { ApiKeyStorage(appContext) }
     val assistantSettingsStorage = remember(appContext) { AssistantSettingsStorage(appContext) }
     val interfaceSettingsStorage = remember(appContext) { InterfaceSettingsStorage(appContext) }
-    val authService = remember { FirebaseAuthService() }
-    val reminderRepository = remember { FirebaseReminderRepository.getInstance() }
+    val authService = remember { SupabaseAuthService() }
+    val reminderRepository = remember { SupabaseReminderRepository.getInstance() }
     val cloudSettingsRepository = remember(appContext, authService) {
         CloudSettingsRepository(
             local = SharedCloudSettingsLocalStore(appContext),
-            remote = FirebaseCloudSettingsRemoteStore(),
+            remote = SupabaseCloudSettingsRemoteStore(),
             currentUserId = { authService.currentUser()?.uid },
         )
     }
