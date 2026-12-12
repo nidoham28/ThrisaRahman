@@ -34,7 +34,7 @@ android {
     namespace = "me.rerere.common"
     compileSdk {
         version = release(37) {
-            minorApiLevel = 1
+            minorApiLevel = 2
         }
     }
 

@@ -34,16 +34,16 @@ android {
     namespace = "com.naira.assistant"
     compileSdk {
         version = release(37) {
-            minorApiLevel = 1
+            minorApiLevel = 2
         }
     }
 
     defaultConfig {
         applicationId = "com.naira.assistant"
         minSdk = 26
-        targetSdk = 37
-        versionCode = 109
-        versionName = "0.0.9"
+        targetSdk = 28
+        versionCode = 110
+        versionName = "0.0.10-nodi"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -142,6 +142,7 @@ dependencies {
     implementation(project(":common"))
     implementation(project(":speech"))
     implementation(project(":onnx"))
+    implementation(project(":terminal"))
 
     implementation(libs.newpipeextractor)
 

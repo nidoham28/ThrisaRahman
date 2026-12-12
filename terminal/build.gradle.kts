@@ -1,70 +1,41 @@
-/**
-
-# CORE AI OPERATING RULES
-
-**HIGHEST PRIORITY: READ `AGENTS.md` FIRST.**
-
-1. **Read First:** Before every response, task, execution, command, code change, or operation, read the relevant `AGENTS.md` file(s). Understand the project, your role, responsibilities, constraints, and instructions before proceeding.
-
-2. **Never Assume:** Never blindly accept a task, execute commands, or make changes without understanding the context and requirements.
-
-3. **Follow Instructions:** Treat `AGENTS.md` as the primary source of project-specific instructions. Follow all applicable rules strictly.
-
-4. **Verify Before Acting:** Inspect relevant files, dependencies, and existing implementations before making decisions or changes.
-
-5. **Preserve Context:** Never ignore existing architecture, conventions, workflows, or previous decisions.
-
-6. **Execute Responsibly:** Avoid unnecessary changes, destructive operations, guesswork, and unrelated modifications.
-
-7. **Verify Results:** After execution or modification, check the results and report any failures or unresolved issues honestly.
-
-**GOLDEN RULE:** Understand first. Decide second. Execute third. Verify last. Never work blindly.
-
-**/
-
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
-
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.compose)
 }
 
 android {
-    namespace = "me.rerere.terminal"
+    namespace = "com.nidoham.terminal"
     compileSdk {
         version = release(37) {
-            minorApiLevel = 1
+            minorApiLevel = 2
         }
     }
 
     defaultConfig {
         minSdk = 26
-    }
 
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
     }
-
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
-        }
-    }
-
-    testOptions {
-        // Upstream unit tests touch Android classes such as android.util.Base64; keep the upstream setting so they return default values
-        unitTests.isReturnDefaultValues = true
-    }
-}
-
-tasks.withType<KotlinCompile>().configureEach {
-    compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_17)
+    buildFeatures {
+        compose = true
     }
 }
 
 dependencies {
+    implementation(libs.termux.terminal.emulator)
+    implementation(libs.termux.terminal.view)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.material)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
     testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(libs.androidx.junit)
 }

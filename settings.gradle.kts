@@ -51,7 +51,6 @@ dependencyResolutionManagement {
 rootProject.name = "Naira Assistant"
 include(":app")
 include(":ai")
-include(":search")
 include(":speech")
 include(":common")
 include(":terminal")

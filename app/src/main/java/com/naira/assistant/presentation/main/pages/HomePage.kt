@@ -80,6 +80,7 @@ fun HomePage(
     weatherStatus: String? = null,
     mood: String? = null,
     onMusicClick: () -> Unit = {},
+    onTerminalClick: () -> Unit = {},
     /** Live mic/TTS amplitude 0f..1f, forwarded to the orb. Null = simulated. */
     level: Float? = null,
     avatarType: String = "orb",
@@ -141,7 +142,11 @@ fun HomePage(
                     InspirationCard(
                         item = inspiration,
                         modifier = Modifier.width(InspirationCardWidth),
-                        onClick = if (inspiration.title == "Music") onMusicClick else null,
+                        onClick = when (inspiration.title) {
+                            "Music" -> onMusicClick
+                            "Terminal" -> onTerminalClick
+                            else -> null
+                        },
                     )
                 }
             }

@@ -7,7 +7,7 @@
 0.0.7-chand     [x]    0.0.32-bhor          0.0.57-falgun        0.0.82-jhau
 0.0.8-surjo     [x]    0.0.33-shondha       0.0.58-choitro       0.0.83-tamal
 0.0.9-akash     [x]    0.0.34-ratri         0.0.59-boshonto      0.0.84-hijol
-0.0.10-nodi         0.0.35-dupur         0.0.60-grishmo       0.0.85-doyel
+0.0.10-nodi     [x]    0.0.35-dupur         0.0.60-grishmo       0.0.85-doyel
 0.0.11-shagor       0.0.36-swapno        0.0.61-borsha        0.0.86-koyel
 0.0.12-batash       0.0.37-asha          0.0.62-sharat        0.0.87-bulbuli
 0.0.13-megh         0.0.38-maya          0.0.63-hemonto       0.0.88-tiya

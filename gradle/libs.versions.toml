@@ -2,19 +2,20 @@
 agp = "9.5.3"
 annotation = "1.11.0"
 coreKtx = "1.19.1"
-exifinterface = "1.4.1"
+exifinterface = "1.4.2"
 junit = "4.13.2"
 junitVersion = "1.3.0"
 espressoCore = "3.7.0"
-ktorClientAndroid = "3.6.1"
-ktorClientContentNegotiation = "3.6.1"
-ktorClientCore = "3.6.1"
-ktorSerializationKotlinxJson = "3.6.1"
+ktorClientAndroid = "3.6.2"
+ktorClientContentNegotiation = "3.6.2"
+ktorClientCore = "3.6.2"
+ktorSerializationKotlinxJson = "3.6.2"
 supabase = "3.9.0"
 lifecycleRuntimeKtx = "2.11.1"
 activityCompose = "1.13.0"
-kotlin = "2.4.21"
-composeBom = "2026.11.01"
+kotlin = "2.5.0"
+composeBom = "2026.12.00"
+termux = "0.118.0"
 
 # ai / common modules
 navigationCompose = "2.10.2"
@@ -24,8 +25,8 @@ serializationJson = "1.13.0"
 kotlinxCoroutines = "1.11.0"
 kotlinxDatetime = "0.8.0"
 commonsText = "1.15.0"
-quickjs = "1.0.18"
-coil = "3.6.3"
+quickjs = "1.1.3"
+coil = "3.7.0"
 
 # speech module
 media3 = "1.11.1"
@@ -55,6 +56,11 @@ androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "u
 androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+
+termux-shared = { group = "com.termux.termux-app", name = "termux-shared", version.ref = "termux" }
+termux-terminal-emulator = { group = "com.termux.termux-app", name = "terminal-emulator", version.ref = "termux" }
+termux-terminal-view = { group = "com.termux.termux-app", name = "terminal-view", version.ref = "termux" }
+guava-listenablefuture = { group = "com.google.guava", name = "listenablefuture", version = "9999.0-empty-to-avoid-conflict-with-guava" }
 
 # ai / common modules
 ktor-client-android = { module = "io.ktor:ktor-client-android", version.ref = "ktorClientAndroid" }

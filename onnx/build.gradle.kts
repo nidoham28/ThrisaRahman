@@ -30,7 +30,7 @@ android {
     namespace = "com.k2fsa.sherpa.onnx"
     compileSdk {
         version = release(37) {
-            minorApiLevel = 1
+            minorApiLevel = 2
         }
     }
 

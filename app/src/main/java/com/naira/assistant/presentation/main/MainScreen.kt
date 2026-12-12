@@ -8,10 +8,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
@@ -54,6 +54,7 @@ import com.naira.assistant.presentation.main.component.Header
 import com.naira.assistant.presentation.main.component.ImageViewerDialog
 import com.naira.assistant.presentation.main.component.MusicPlayerDialog
 import com.naira.assistant.presentation.main.component.ReminderInboxDialog
+import com.naira.assistant.presentation.main.component.TerminalDialog
 import com.naira.assistant.presentation.main.component.VideoPlayerDialog
 import com.naira.assistant.presentation.main.pages.ChatPage
 import com.naira.assistant.presentation.main.pages.CustomizePage
@@ -94,9 +95,13 @@ fun MainScreen(
     // --- UI state -----------------------------------------------------------
     var selectedTab by rememberSaveable { mutableIntStateOf(Tab.HOME) }
     var showReminderInbox by rememberSaveable { mutableStateOf(false) }
+    var showTerminal by rememberSaveable { mutableStateOf(false) }
     var showMusicPlayer by rememberSaveable { mutableStateOf(false) }
     var showCustomize by rememberSaveable { mutableStateOf(false) }
     var viewedImage by remember { mutableStateOf<String?>(null) }
+    val dismissTerminal = {
+        showTerminal = false
+    }
 
     // --- Stable singletons --------------------------------------------------
     val accountStorage = remember(appContext) { AccountSettingsStorage(appContext) }
@@ -211,9 +216,13 @@ fun MainScreen(
     // --- Back handling ------------------------------------------------------
     // Drawer takes precedence over tab pop. Both are more important than
     // letting the activity finish.
-    BackHandler(enabled = drawerState.isOpen || showCustomize || selectedTab != Tab.HOME) {
+    BackHandler(
+        enabled = drawerState.isOpen || showCustomize || showTerminal || selectedTab != Tab.HOME,
+    ) {
         if (drawerState.isOpen) {
             scope.launch { drawerState.close() }
+        } else if (showTerminal) {
+            dismissTerminal()
         } else if (showCustomize) {
             showCustomize = false
         } else {
@@ -313,6 +322,7 @@ fun MainScreen(
                             weatherStatus = weatherStatus,
                             mood = currentSessionMood,
                             onMusicClick = { showMusicPlayer = true },
+                            onTerminalClick = { showTerminal = true },
                             avatarType = assistantAvatarType,
                             avatarImageUri = assistantAvatarImageUri,
                         )
@@ -330,6 +340,10 @@ fun MainScreen(
                     onOpenSchedule()
                 },
             )
+        }
+
+        if (showTerminal) {
+            TerminalDialog(onDismiss = dismissTerminal)
         }
 
         viewedImage?.let { imageUri ->
