@@ -1,21 +1,18 @@
-
 package com.naira.assistant.core.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.navigation.NavType
-import androidx.navigation.NavHostController
-import androidx.navigation.navArgument
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.ui.NavDisplay
 import com.naira.assistant.R
 import com.naira.assistant.core.service.SupabaseAuthService
 import com.naira.assistant.core.service.SupabaseSessionStatus
@@ -35,8 +32,7 @@ import com.naira.assistant.presentation.splash.SplashScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
-
-private const val NOTICE_KEY = "notice"
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun NairaNavScaffold(
@@ -44,7 +40,7 @@ fun NairaNavScaffold(
     passwordRecoveryCallback: Boolean = false,
     emailConfirmationCallback: Boolean = false,
 ) {
-    val navController = rememberNavController()
+    val backStack = rememberNavBackStack(Screen.Splash)
 
     val context = LocalContext.current.applicationContext
 
@@ -70,370 +66,313 @@ fun NairaNavScaffold(
     }
 
     var retryStartup by remember {
-        mutableStateOf(0)
+        mutableIntStateOf(0)
     }
 
-    NavHost(
-        navController = navController,
-        startDestination = Routes.Splash,
-        modifier = modifier
-    ) {
+    var loginNotice by remember {
+        mutableStateOf<String?>(null)
+    }
 
-        // -------------------------------------------------
-        // SPLASH
-        // -------------------------------------------------
+    NavDisplay(
+        backStack = backStack,
+        modifier = modifier,
+        entryProvider = { key ->
+            when (val screen = key as Screen) {
+                is Screen.Splash -> {
+                    NavEntry(key) {
+                        LaunchedEffect(retryStartup, passwordRecoveryCallback, emailConfirmationCallback) {
 
-        composable(Routes.Splash) {
+                            checkingSignIn = true
+                            startupOffline = false
+                            canContinueOffline = false
 
-            LaunchedEffect(retryStartup, passwordRecoveryCallback, emailConfirmationCallback) {
+                            try {
+                                authService.awaitInitialization()
 
-                checkingSignIn = true
-                startupOffline = false
-                canContinueOffline = false
-
-                try {
-                    authService.awaitInitialization()
-
-                    if (passwordRecoveryCallback) {
-                        navigateToRoot(navController, Routes.ForgotPassword)
-                        checkingSignIn = false
-                        return@LaunchedEffect
-                    }
-
-                    if (emailConfirmationCallback) {
-                        val signedIn = withTimeoutOrNull(15_000L) {
-                            authService.sessionStatus.first {
-                                it is SupabaseSessionStatus.Authenticated
-                            }
-                            true
-                        } ?: false
-                        if (signedIn) {
-                            loginStateStorage.saveLoggedIn(true)
-                            navigateToRoot(navController, Routes.Main)
-                        } else {
-                            navigateToRoot(navController, Routes.Login)
-                            navController.currentBackStackEntry
-                                ?.savedStateHandle
-                                ?.set(
-                                    NOTICE_KEY,
-                                    context.getString(R.string.auth_email_confirmed_sign_in),
-                                )
-                        }
-                        checkingSignIn = false
-                        return@LaunchedEffect
-                    }
-
-                    val cachedLogin =
-                        loginStateStorage.getLastKnownLoggedIn() == true
-
-                    val hasInternet = hasValidatedInternet(context)
-
-                    if (!hasInternet) {
-                        canContinueOffline = cachedLogin
-                        startupOffline = true
-                        checkingSignIn = false
-                        return@LaunchedEffect
-                    }
-
-                    authService.verifySessionWithServer().fold(
-
-                        onSuccess = { isLoggedIn ->
-
-                            loginStateStorage.saveLoggedIn(isLoggedIn)
-
-                            navigateToRoot(
-                                navController = navController,
-                                destination = if (isLoggedIn) {
-                                    Routes.Main
-                                } else {
-                                    Routes.Login
+                                if (passwordRecoveryCallback) {
+                                    navigateToRoot(backStack, Screen.ForgotPassword)
+                                    checkingSignIn = false
+                                    return@LaunchedEffect
                                 }
-                            )
-                        },
 
-                        onFailure = {
+                                if (emailConfirmationCallback) {
+                                    val signedIn = withTimeoutOrNull(15_000L.milliseconds) {
+                                        authService.sessionStatus.first {
+                                            it is SupabaseSessionStatus.Authenticated
+                                        }
+                                        true
+                                    } ?: false
+                                    if (signedIn) {
+                                        loginStateStorage.saveLoggedIn(true)
+                                        navigateToRoot(backStack, Screen.Main)
+                                    } else {
+                                        navigateToRoot(backStack, Screen.Login)
+                                        loginNotice = context.getString(R.string.auth_email_confirmed_sign_in)
+                                    }
+                                    checkingSignIn = false
+                                    return@LaunchedEffect
+                                }
 
-                            // Network or server verification failure.
-                            // Allow cached users to continue offline.
-                            canContinueOffline = cachedLogin
-                            startupOffline = true
-                            checkingSignIn = false
+                                val cachedLogin =
+                                    loginStateStorage.getLastKnownLoggedIn() == true
+
+                                val hasInternet = hasValidatedInternet(context)
+
+                                if (!hasInternet) {
+                                    canContinueOffline = cachedLogin
+                                    startupOffline = true
+                                    checkingSignIn = false
+                                    return@LaunchedEffect
+                                }
+
+                                authService.verifySessionWithServer().fold(
+
+                                    onSuccess = { isLoggedIn ->
+
+                                        loginStateStorage.saveLoggedIn(isLoggedIn)
+
+                                        navigateToRoot(
+                                            backStack = backStack,
+                                            destination = if (isLoggedIn) {
+                                                Screen.Main
+                                            } else {
+                                                Screen.Login
+                                            }
+                                        )
+                                    },
+
+                                    onFailure = {
+                                        canContinueOffline = cachedLogin
+                                        startupOffline = true
+                                        checkingSignIn = false
+                                    }
+                                )
+
+                            } catch (error: CancellationException) {
+                                throw error
+
+                            } catch (_: Exception) {
+                                val cachedLogin =
+                                    loginStateStorage.getLastKnownLoggedIn() == true
+
+                                canContinueOffline = cachedLogin
+                                startupOffline = true
+                                checkingSignIn = false
+                            }
                         }
-                    )
 
-                } catch (error: CancellationException) {
-                    throw error
+                        SplashScreen(
+                            isChecking = checkingSignIn,
+                            isOffline = startupOffline,
+                            canContinueOffline = canContinueOffline,
 
-                } catch (error: Exception) {
+                            onRetry = {
+                                retryStartup++
+                            },
 
-                    val cachedLogin =
-                        loginStateStorage.getLastKnownLoggedIn() == true
+                            onContinueOffline = {
+                                navigateToRoot(
+                                    backStack = backStack,
+                                    destination = Screen.Main
+                                )
+                            }
+                        )
+                    }
+                }
 
-                    canContinueOffline = cachedLogin
-                    startupOffline = true
-                    checkingSignIn = false
+                is Screen.Login -> {
+                    NavEntry(key) {
+                        LoginScreen(
+                            authService = authService,
+
+                            onLoggedIn = {
+                                loginStateStorage.saveLoggedIn(true)
+
+                                navigateToRoot(
+                                    backStack,
+                                    Screen.Main
+                                )
+                            },
+
+                            onRegisterClick = {
+                                backStack.add(Screen.Register)
+                            },
+
+                            onForgotPasswordClick = {
+                                backStack.add(Screen.ForgotPassword)
+                            },
+
+                            notice = loginNotice,
+
+                            onNoticeShown = {
+                                loginNotice = null
+                            }
+                        )
+                    }
+                }
+
+                is Screen.Register -> {
+                    NavEntry(key) {
+                        RegisterScreen(
+                            authService = authService,
+
+                            onBack = {
+                                backStack.removeLastOrNull()
+                            },
+
+                            onRegistered = {
+
+                                loginStateStorage.saveLoggedIn(true)
+
+                                navigateToRoot(
+                                    backStack,
+                                    Screen.Main
+                                )
+                            },
+
+                            onRequiresConfirmation = {
+
+                                navigateToRoot(
+                                    backStack,
+                                    Screen.Login
+                                )
+
+                                loginNotice = "Check your email to confirm your account, then sign in."
+                            },
+
+                            onLogin = {
+                                backStack.removeLastOrNull()
+                            }
+                        )
+                    }
+                }
+
+                is Screen.ForgotPassword -> {
+                    NavEntry(key) {
+                        ResetPasswordScreen(
+                            authService = authService,
+
+                            onBack = {
+                                backStack.removeLastOrNull()
+                            },
+
+                            onCompleted = {
+
+                                navigateToRoot(
+                                    backStack,
+                                    Screen.Login
+                                )
+
+                                loginNotice = "Password updated. Sign in with your new password."
+                            }
+                        )
+                    }
+                }
+
+                is Screen.Main -> {
+                    NavEntry(key) {
+                        MainScreen(
+                            onOpenSettings = {
+                                backStack.add(Screen.Settings)
+                            },
+
+                            onOpenSchedule = {
+                                backStack.add(Screen.Schedule)
+                            },
+
+                            onOpenPlugins = {
+                                backStack.add(Screen.Plugins)
+                            },
+
+                            onOpenSkills = {
+                                backStack.add(Screen.Extensions)
+                            },
+
+                            onOpenMemories = {
+                                backStack.add(Screen.Memories)
+                            }
+                        )
+                    }
+                }
+
+                is Screen.Memories -> {
+                    NavEntry(key) {
+                        MemoriesScreen(
+                            onBack = {
+                                backStack.removeLastOrNull()
+                            }
+                        )
+                    }
+                }
+
+                is Screen.Settings -> {
+                    NavEntry(key) {
+                        SettingsScreen(
+                            onBack = {
+                                backStack.removeLastOrNull()
+                            },
+                            onLogout = {
+                                loginStateStorage.saveLoggedIn(false)
+                                navigateToRoot(backStack, Screen.Login)
+                            },
+                        )
+                    }
+                }
+
+                is Screen.SettingsIntegration -> {
+                    NavEntry(key) {
+                        SettingsScreen(
+                            initialIntegration = screen.integration,
+                            onBack = { backStack.removeLastOrNull() },
+                            onLogout = {
+                                loginStateStorage.saveLoggedIn(false)
+                                navigateToRoot(backStack, Screen.Login)
+                            },
+                        )
+                    }
+                }
+
+                is Screen.Schedule -> {
+                    NavEntry(key) {
+                        ScheduleScreen(
+                            onBack = {
+                                backStack.removeLastOrNull()
+                            }
+                        )
+                    }
+                }
+
+                is Screen.Plugins -> {
+                    NavEntry(key) {
+                        PluginsScreen()
+                    }
+                }
+
+                is Screen.Extensions -> {
+                    NavEntry(key) {
+                        ExtensionsScreen(
+                            onBack = {
+                                backStack.removeLastOrNull()
+                            },
+                            onDiscover = {
+                                backStack.add(Screen.DiscoverExtensions)
+                            },
+                        )
+                    }
+                }
+
+                is Screen.DiscoverExtensions -> {
+                    NavEntry(key) {
+                        DiscoverExtensionsScreen(
+                            onBack = {
+                                backStack.removeLastOrNull()
+                            },
+                        )
+                    }
                 }
             }
-
-            SplashScreen(
-                isChecking = checkingSignIn,
-                isOffline = startupOffline,
-                canContinueOffline = canContinueOffline,
-
-                onRetry = {
-                    retryStartup++
-                },
-
-                onContinueOffline = {
-                    navigateToRoot(
-                        navController = navController,
-                        destination = Routes.Main
-                    )
-                }
-            )
         }
-
-        // -------------------------------------------------
-        // LOGIN
-        // -------------------------------------------------
-
-        composable(Routes.Login) { entry ->
-
-            val notice by entry.savedStateHandle
-                .getStateFlow<String?>(NOTICE_KEY, null)
-                .collectAsState()
-
-            LoginScreen(
-                authService = authService,
-
-                onLoggedIn = {
-                    loginStateStorage.saveLoggedIn(true)
-
-                    navigateToRoot(
-                        navController,
-                        Routes.Main
-                    )
-                },
-
-                onRegisterClick = {
-                    navController.navigate(Routes.Register)
-                },
-
-                onForgotPasswordClick = {
-                    navController.navigate(Routes.ForgotPassword)
-                },
-
-                notice = notice,
-
-                onNoticeShown = {
-                    entry.savedStateHandle[NOTICE_KEY] = null
-                }
-            )
-        }
-
-        // -------------------------------------------------
-        // REGISTER
-        // -------------------------------------------------
-
-        composable(Routes.Register) {
-
-            RegisterScreen(
-                authService = authService,
-
-                onBack = {
-                    navController.popBackStack()
-                },
-
-                onRegistered = {
-
-                    loginStateStorage.saveLoggedIn(true)
-
-                    navigateToRoot(
-                        navController,
-                        Routes.Main
-                    )
-                },
-
-                onRequiresConfirmation = {
-
-                    navigateToRoot(
-                        navController,
-                        Routes.Login
-                    )
-
-                    navController.currentBackStackEntry
-                        ?.savedStateHandle
-                        ?.set(
-                            NOTICE_KEY,
-                            "Check your email to confirm your account, then sign in."
-                        )
-                },
-
-                onLogin = {
-                    navController.popBackStack()
-                }
-            )
-        }
-
-        // -------------------------------------------------
-        // FORGOT PASSWORD
-        // -------------------------------------------------
-
-        composable(Routes.ForgotPassword) {
-
-            ResetPasswordScreen(
-                authService = authService,
-
-                onBack = {
-                    navController.popBackStack()
-                },
-
-                onCompleted = {
-
-                    navigateToRoot(
-                        navController,
-                        Routes.Login
-                    )
-
-                    navController.currentBackStackEntry
-                        ?.savedStateHandle
-                        ?.set(
-                            NOTICE_KEY,
-                            "Password updated. Sign in with your new password."
-                        )
-                }
-            )
-        }
-
-        // -------------------------------------------------
-        // MAIN
-        // -------------------------------------------------
-
-        composable(Routes.Main) {
-
-            MainScreen(
-                onOpenSettings = {
-                    navController.navigate(Routes.Settings) {
-                        launchSingleTop = true
-                    }
-                },
-
-                onOpenSchedule = {
-                    navController.navigate(Routes.Schedule) {
-                        launchSingleTop = true
-                    }
-                },
-
-                onOpenPlugins = {
-                    navController.navigate(Routes.Plugins) {
-                        launchSingleTop = true
-                    }
-                },
-
-                onOpenSkills = {
-                    navController.navigate(Routes.Extensions) {
-                        launchSingleTop = true
-                    }
-                },
-
-                onOpenMemories = {
-                    navController.navigate(Routes.Memories) {
-                        launchSingleTop = true
-                    }
-                }
-            )
-        }
-
-        // -------------------------------------------------
-        // MEMORIES
-        // -------------------------------------------------
-
-        composable(Routes.Memories) {
-
-            MemoriesScreen(
-                onBack = {
-                    navController.popBackStack()
-                }
-            )
-        }
-
-        // -------------------------------------------------
-        // SETTINGS
-        // -------------------------------------------------
-
-        composable(Routes.Settings) {
-
-            SettingsScreen(
-                onBack = {
-                    navController.popBackStack()
-                },
-                onLogout = {
-                    loginStateStorage.saveLoggedIn(false)
-                    navigateToRoot(navController, Routes.Login)
-                },
-            )
-        }
-
-        composable(
-            route = Routes.SettingsIntegration,
-            arguments = listOf(navArgument("integration") { type = NavType.StringType }),
-        ) { backStackEntry ->
-            SettingsScreen(
-                initialIntegration = backStackEntry.arguments?.getString("integration"),
-                onBack = { navController.popBackStack() },
-                onLogout = {
-                    loginStateStorage.saveLoggedIn(false)
-                    navigateToRoot(navController, Routes.Login)
-                },
-            )
-        }
-
-        // -------------------------------------------------
-        // SCHEDULE
-        // -------------------------------------------------
-
-        composable(Routes.Schedule) {
-
-            ScheduleScreen(
-                onBack = {
-                    navController.popBackStack()
-                }
-            )
-        }
-
-        // -------------------------------------------------
-        // PLUGINS
-        // -------------------------------------------------
-
-        composable(Routes.Plugins) {
-            PluginsScreen()
-        }
-
-        // -------------------------------------------------
-        // EXTENSIONS
-        // -------------------------------------------------
-
-        composable(Routes.Extensions) {
-            ExtensionsScreen(
-                onBack = {
-                    navController.popBackStack()
-                },
-                onDiscover = {
-                    navController.navigate(Routes.DiscoverExtensions) {
-                        launchSingleTop = true
-                    }
-                },
-            )
-        }
-
-        composable(Routes.DiscoverExtensions) {
-            DiscoverExtensionsScreen(
-                onBack = {
-                    navController.popBackStack()
-                },
-            )
-        }
-    }
+    )
 }
 
 // -----------------------------------------------------
@@ -441,14 +380,9 @@ fun NairaNavScaffold(
 // -----------------------------------------------------
 
 private fun navigateToRoot(
-    navController: NavHostController,
-    destination: String
+    backStack: MutableList<NavKey>,
+    destination: Screen
 ) {
-    navController.navigate(destination) {
-        popUpTo(Routes.Splash) {
-            inclusive = true
-        }
-
-        launchSingleTop = true
-    }
+    backStack.clear()
+    backStack.add(destination)
 }

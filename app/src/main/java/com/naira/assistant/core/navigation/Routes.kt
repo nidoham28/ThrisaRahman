@@ -1,19 +1,43 @@
 package com.naira.assistant.core.navigation
 
-object Routes {
-    const val Splash = "splash"
-    const val Login = "login"
-    const val Register = "register"
-    const val ForgotPassword = "forgot-password"
-    const val Main = "main"
-    const val Settings = "settings"
-    const val SettingsIntegration = "settings/integration/{integration}"
-    const val Schedule = "schedule"
-    const val Plugins = "plugins"
-    const val Extensions = "extensions"
-    const val DiscoverExtensions = "extensions/discover"
-    const val Memories = "memories"
+import androidx.navigation3.runtime.NavKey
+import kotlinx.serialization.Serializable
 
-    fun settingsIntegration(integration: String): String =
-        "settings/integration/$integration"
+@Serializable
+sealed interface Screen : NavKey {
+    @Serializable
+    data object Splash : Screen
+
+    @Serializable
+    data object Login : Screen
+
+    @Serializable
+    data object Register : Screen
+
+    @Serializable
+    data object ForgotPassword : Screen
+
+    @Serializable
+    data object Main : Screen
+
+    @Serializable
+    data object Settings : Screen
+
+    @Serializable
+    data class SettingsIntegration(val integration: String) : Screen
+
+    @Serializable
+    data object Schedule : Screen
+
+    @Serializable
+    data object Plugins : Screen
+
+    @Serializable
+    data object Extensions : Screen
+
+    @Serializable
+    data object DiscoverExtensions : Screen
+
+    @Serializable
+    data object Memories : Screen
 }

@@ -16,9 +16,9 @@ activityCompose = "1.13.0"
 kotlin = "2.5.0"
 composeBom = "2026.12.00"
 termux = "0.118.0"
+navigation = "2.10.2"
 
 # ai / common modules
-navigationCompose = "2.10.2"
 newpipeextractor = "v0.27.1"
 okhttp = "5.5.1"
 serializationJson = "1.13.0"
@@ -36,13 +36,15 @@ jsoup = "1.24.1"
 appcompat = "1.8.0"
 material = "1.14.0"
 
+
+multiplatform-nav3-ui = "1.2.0"
+
 [libraries]
 androidx-annotation = { module = "androidx.annotation:annotation", version.ref = "annotation" }
 androidx-compose-material-icons-extended = { module = "androidx.compose.material:material-icons-extended" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
-androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigationCompose" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
@@ -94,6 +96,9 @@ androidx-media3-ui = { module = "androidx.media3:media3-ui", version.ref = "medi
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
+
+jetbrains-navigation3-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui", version.ref = "multiplatform-nav3-ui" }
+androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigation" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
