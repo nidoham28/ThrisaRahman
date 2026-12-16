@@ -254,7 +254,7 @@ mood, not the user's, and the value is the label alone.
         return buildString {
             appendLine("${cleaned.size} saved detail${if (cleaned.size == 1) "" else "s"}" +
                     " (${counts.joinToString(", ")}):")
-            cleaned.forEach { (_, text) -> appendLine("- <memory>$text</memory>") }
+            cleaned.forEach { [_, text] -> appendLine("- <memory>$text</memory>") }
         }.trimEnd()
     }
 
@@ -296,7 +296,7 @@ mood, not the user's, and the value is the label alone.
         if (cleaned.isEmpty()) return "- None yet."
 
         return buildString {
-            cleaned.forEach { (skill, lines) ->
+            cleaned.forEach { [skill, lines] ->
                 // Deliberately no angle brackets: this text sits inside <skills>, and skill text is
                 // user-editable, so any tag-like marker here would be a nested element in a
                 // document that guarantees every element is closed exactly once.
