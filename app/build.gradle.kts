@@ -145,6 +145,7 @@ dependencies {
     implementation(project(":terminal"))
 
     implementation(libs.newpipeextractor)
+    implementation(libs.koog.agents)
 
     // এটা মিসিং ছিল — @Serializable চালাতে runtime লাগে
     implementation(libs.kotlinx.serialization.json)
