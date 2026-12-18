@@ -56,7 +56,10 @@ internal class KoogChatProvider(
         try {
             val textBuffers = mutableMapOf<String, StringBuilder>()
             val reasoningBuffers = mutableMapOf<String, StringBuilder>()
-            val toolBuffers = mutableMapOf<String, Pair<StringBuilder, StringBuilder>>()
+            val toolCalls = KoogStreamToolCallAssembler(
+                separateCallsOnNameChange = setting.apiType == AssistantProviderApiType.GEMINI,
+                argumentsAreSnapshots = setting.apiType == AssistantProviderApiType.GEMINI,
+            )
             client.executeStreaming(
                 setting.codec.encodePrompt(messages, params),
                 setting.codec.encodeModel(params.model),
@@ -115,37 +118,10 @@ internal class KoogChatProvider(
                         )
                     }
                     is StreamFrame.ToolCallDelta -> {
-                        val id = frame.id ?: "tool-${frame.index ?: 0}"
-                        val buffers = toolBuffers.getOrPut(id) {
-                            emit(StreamChunk.ToolCallStart(id))
-                            StringBuilder() to StringBuilder()
-                        }
-                        frame.name?.let { name ->
-                            buffers.first.append(name)
-                            if (name.isNotEmpty()) emit(StreamChunk.ToolCallDelta(id, toolNameDelta = name))
-                        }
-                        frame.content?.let { content ->
-                            buffers.second.append(content)
-                            emit(StreamChunk.ToolCallDelta(id, inputDelta = content))
-                        }
+                        toolCalls.add(frame)
                     }
                     is StreamFrame.ToolCallComplete -> {
-                        val id = frame.id ?: "tool-${frame.index ?: 0}"
-                        val buffers = toolBuffers.getOrPut(id) {
-                            emit(StreamChunk.ToolCallStart(id))
-                            StringBuilder() to StringBuilder()
-                        }
-                        val nameDelta = frame.name.removePrefix(buffers.first.toString())
-                        val argsDelta = frame.content.removePrefix(buffers.second.toString())
-                        if (nameDelta.isNotEmpty() || argsDelta.isNotEmpty()) {
-                            emit(StreamChunk.ToolCallDelta(id, nameDelta, argsDelta))
-                        }
-                        emit(
-                            StreamChunk.ToolCallEnd(
-                                id,
-                                metadata = setting.codec.takeToolCallMetadata(id),
-                            ),
-                        )
+                        toolCalls.complete(frame)
                     }
                     is StreamFrame.End -> {
                         textBuffers.keys.forEach { emit(StreamChunk.TextEnd(it)) }
@@ -154,6 +130,16 @@ internal class KoogChatProvider(
                                 StreamChunk.ReasoningEnd(
                                     id,
                                     metadata = setting.codec.takeReasoningMetadata(id),
+                                ),
+                            )
+                        }
+                        toolCalls.finish().forEach { toolCall ->
+                            emit(StreamChunk.ToolCallStart(toolCall.id, toolCall.name))
+                            emit(StreamChunk.ToolCallDelta(toolCall.id, inputDelta = toolCall.arguments))
+                            emit(
+                                StreamChunk.ToolCallEnd(
+                                    toolCall.id,
+                                    metadata = setting.codec.takeToolCallMetadata(toolCall.id),
                                 ),
                             )
                         }
@@ -182,4 +168,97 @@ internal class KoogChatProvider(
     }
 
     private fun createClient(): LLMClient = setting.codec.createClient(setting.apiKey, setting.baseUrl)
+}
+
+internal data class KoogStreamToolCall(
+    val id: String,
+    val name: String,
+    val arguments: String,
+)
+
+internal class KoogStreamToolCallAssembler(
+    private val separateCallsOnNameChange: Boolean = false,
+    private val argumentsAreSnapshots: Boolean = false,
+) {
+    private data class Buffer(
+        var id: String? = null,
+        var index: Int? = null,
+        val name: StringBuilder = StringBuilder(),
+        val arguments: StringBuilder = StringBuilder(),
+    )
+
+    private val buffers = mutableListOf<Buffer>()
+
+    fun add(frame: StreamFrame.ToolCallDelta) {
+        val buffer = bufferFor(frame.id, frame.index, frame.name)
+        frame.name?.let { name ->
+            if (!separateCallsOnNameChange || buffer.name.isEmpty()) {
+                buffer.name.append(name)
+            }
+        }
+        frame.content?.let { arguments ->
+            if (argumentsAreSnapshots) {
+                buffer.arguments.clear()
+            }
+            buffer.arguments.append(arguments)
+        }
+    }
+
+    fun complete(frame: StreamFrame.ToolCallComplete) {
+        val buffer = bufferFor(frame.id, frame.index, frame.name)
+        appendMissingSuffix(buffer.name, frame.name)
+        if (argumentsAreSnapshots) {
+            if (buffer.arguments.isEmpty()) buffer.arguments.append(frame.content)
+        } else {
+            appendMissingSuffix(buffer.arguments, frame.content)
+        }
+    }
+
+    fun finish(): List<KoogStreamToolCall> {
+        val usedIds = mutableSetOf<String>()
+        return buffers.mapIndexed { index, buffer ->
+            val name = buffer.name.toString()
+            require(name.isNotBlank()) {
+                "Model response contained a tool call without a function name (index ${buffer.index ?: index})."
+            }
+            val baseId = buffer.id ?: "tool-${buffer.index ?: index}"
+            var id = baseId
+            var suffix = 1
+            while (!usedIds.add(id)) {
+                id = "$baseId-${suffix++}"
+            }
+            KoogStreamToolCall(
+                id = id,
+                name = name,
+                arguments = buffer.arguments.toString().ifBlank { "{}" },
+            )
+        }
+    }
+
+    private fun bufferFor(id: String?, index: Int?, name: String?): Buffer {
+        val normalizedId = id?.takeUnless(String::isBlank)
+        val matchingId = normalizedId?.let { callId ->
+            buffers.firstOrNull { it.id == callId }
+        }
+        val matchingIndex = buffers.filter { buffer ->
+            (if (index == null) buffer.index == null else buffer.index == index) &&
+                (normalizedId == null || buffer.id == null) &&
+                (!separateCallsOnNameChange || name.isNullOrBlank() ||
+                    buffer.name.isEmpty() || buffer.name.toString() == name)
+        }.singleOrNull()
+        val buffer = matchingId ?: matchingIndex ?: Buffer().also(buffers::add)
+        if (normalizedId != null) buffer.id = normalizedId
+        if (index != null) buffer.index = index
+        return buffer
+    }
+
+    private fun appendMissingSuffix(target: StringBuilder, completeValue: String) {
+        if (completeValue.isBlank()) return
+        val current = target.toString()
+        if (current.isEmpty()) {
+            target.append(completeValue)
+        } else if (completeValue.startsWith(current)) {
+            target.append(completeValue.removePrefix(current))
+        }
+    }
 }
