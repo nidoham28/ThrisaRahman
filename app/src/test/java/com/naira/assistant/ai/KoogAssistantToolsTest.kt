@@ -92,7 +92,7 @@ class KoogAssistantToolsTest {
         }
 
     @Test
-    fun `bounded Termux operations do not request additional approval`() {
+    fun `Termux package operations auto run while risky commands need approval`() {
         val specifications = ToolRegistry.definitions
         val registry = createKoogToolRegistry(specifications) {
             AssistantToolResult(JsonObject(emptyMap()))
@@ -101,12 +101,32 @@ class KoogAssistantToolsTest {
             .toAssistantTool(parallelizable = false)
         val ordinaryTool = (registry.getTool("device_management") as KoogAssistantTool)
             .toAssistantTool(parallelizable = false)
-        val languageInstall = buildJsonObject {
+        val packageInstall = buildJsonObject {
+            put("action", "run_command")
+            put("command", "pkg install python")
+        }
+        val scriptExecution = buildJsonObject {
+            put("action", "run_command")
+            put("command", "bash setup.sh")
+        }
+        val phoneData = buildJsonObject {
+            put("action", "run_command")
+            put("command", "termux-sms-list")
+        }
+        val systemRoot = buildJsonObject {
+            put("action", "run_command")
+            put("command", "su")
+        }
+        val packageAction = buildJsonObject {
             put("action", "install_package")
             put("package", "python")
         }
 
-        assertFalse(terminalTool.needsApproval(languageInstall))
+        assertFalse(terminalTool.needsApproval(packageInstall))
+        assertFalse(terminalTool.needsApproval(packageAction))
+        assertTrue(terminalTool.needsApproval(scriptExecution))
+        assertTrue(terminalTool.needsApproval(phoneData))
+        assertFalse(terminalTool.needsApproval(systemRoot))
         assertFalse(ordinaryTool.needsApproval(buildJsonObject {}))
         assertEquals(TERMUX_COMMAND_TOOL_TIMEOUT_MILLIS, terminalTool.executionTimeoutMillis)
         assertEquals(null, ordinaryTool.executionTimeoutMillis)

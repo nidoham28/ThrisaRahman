@@ -25,11 +25,12 @@ class TermuxWorkspaceTest {
     }
 
     @Test
-    fun `rejects traversal executable extensions and overwrites`() {
+    fun `allows script text but rejects traversal and overwrites`() {
         val workspace = temporaryFolder.newFolder("workspace")
 
         assertRejected { TermuxWorkspace.writeTextFile(workspace, "../outside.txt", "no") }
-        assertRejected { TermuxWorkspace.writeTextFile(workspace, "run.sh", "echo unsafe") }
+        val script = TermuxWorkspace.writeTextFile(workspace, "scripts/run.sh", "echo review-before-run")
+        assertEquals("echo review-before-run", script.readText())
 
         val file = TermuxWorkspace.writeTextFile(workspace, "notes.txt", "first")
         assertRejected {

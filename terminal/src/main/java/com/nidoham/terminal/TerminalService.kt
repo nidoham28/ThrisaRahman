@@ -67,11 +67,11 @@ class TerminalService : Service() {
             this@TerminalService.checkPackageInstalled(packageName, callback)
         }
 
-        fun runReadOnlyCommand(
+        fun runCommand(
             command: String,
             callback: (exitCode: Int, output: String) -> Unit,
         ) {
-            this@TerminalService.runReadOnlyCommand(command, callback)
+            this@TerminalService.runCommand(command, callback)
         }
 
         fun installAllowedPackage(
@@ -366,17 +366,30 @@ class TerminalService : Service() {
         }
     }
 
-    private fun runReadOnlyCommand(
+    private fun runCommand(
         command: String,
         callback: (exitCode: Int, output: String) -> Unit,
     ) {
+        TermuxCommandPolicy.validationError(command)?.let { validationError ->
+            mainHandler.post { callback(-1, validationError) }
+            return
+        }
+
+        val workspace = File(filesDir, TermuxWorkspace.DIRECTORY_NAME)
+        if (!workspace.isDirectory && !workspace.mkdirs() && !workspace.isDirectory) {
+            mainHandler.post {
+                callback(-1, "Unable to create the Termux command workspace.")
+            }
+            return
+        }
         startService(Intent(this, TerminalService::class.java))
+        val nonInteractiveCommand = TermuxCommandPolicy.nonInteractiveCommand(command)
         try {
             bootstrapExecutor.execute {
                 var exitCode = -1
                 var output = ""
                 try {
-                    val (code, out) = executeTermuxCommand(command)
+                    val (code, out) = executeTermuxCommand(nonInteractiveCommand, workspace)
                     exitCode = code
                     output = out
                 } catch (exception: Exception) {
@@ -407,12 +420,15 @@ class TerminalService : Service() {
     private fun resolveTermuxPackageName(pluginId: String): String? =
         TermuxCommandPolicy.termuxPackageName(pluginId)
 
-    private fun executeTermuxCommand(command: String): Pair<Int, String> {
+    private fun executeTermuxCommand(
+        command: String,
+        workingDirectory: File = filesDir,
+    ): Pair<Int, String> {
         val installer = TerminalBootstrapInstaller(applicationContext)
         val prefixDirectory = installer.installIfNeeded()
         val shell = File(prefixDirectory, "bin/bash")
         val processBuilder = ProcessBuilder(shell.absolutePath, "-c", command)
-            .directory(filesDir)
+            .directory(workingDirectory)
             .redirectErrorStream(true)
         val processEnvironment = processBuilder.environment()
         processEnvironment.clear()

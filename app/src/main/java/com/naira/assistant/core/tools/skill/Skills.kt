@@ -1,7 +1,6 @@
 package com.naira.assistant.core.tools.skill
 
 import com.naira.assistant.tool.builtin.TERMUX_COMMAND_TOOL_NAME
-import com.nidoham.terminal.TermuxCommandPolicy
 
 internal object Skills {
     private val createImageWithChatGPT = SkillDefinition(
@@ -75,29 +74,28 @@ internal object Skills {
     private val useTermuxTerminal = SkillDefinition(
         id = "use_termux_terminal",
         title = "Use the Termux terminal",
-        summary = "Uses approved Termux diagnostics, workspace text writes, directory creation, and allowlisted package installs.",
+        summary = "Runs safe Termux commands, manages packages, and works with files in the Termux workspace.",
         tags = listOf("terminal", "termux", "shell", "command", "diagnostics"),
         origin = SkillOrigin.BUILT_IN,
         whenToUse = listOf(
-            "The user explicitly asks to inspect the local Termux environment, create a workspace text file or directory, or install an approved utility package.",
+            "The user asks to run a Termux command, manage packages, inspect package status, or create a workspace file or directory.",
         ),
         whenNotToUse = listOf(
-            "The user asks for arbitrary shell commands, deleting or overwriting files, unlisted packages, direct network access, or unsafe side effects.",
+            "The user asks to run root/system-level commands, access Android system paths, use shell chaining, or perform security scanning or exploitation.",
             "The user asks for help writing or explaining a command rather than running a supported diagnostic.",
         ),
         steps = listOf(
             SkillStep(
                 tool = null,
-                instruction = "Choose exactly one supported action. Diagnostics: " +
-                    "${TermuxCommandPolicy.supportedCommands.joinToString()}. Install only: " +
-                    "${TermuxCommandPolicy.installablePackages.joinToString()}. " +
-                    "Workspace writes may create only new .txt, .md, .json, .csv, or .log files using relative paths without '..'. " +
-                    "If the request is outside these limits, explain the limitation and do not substitute another action.",
+                instruction = "Use one command at a time. Normal Termux package install, remove, update, upgrade, and query operations need no extra approval. " +
+                    "Phone data or device information access, script execution, network access, and unclassified commands require user approval. " +
+                    "Root/system-level commands and security-scanning or exploitation tools are always blocked. " +
+                    "Workspace file writes must use relative paths and create new text files.",
             ),
             SkillStep(
                 tool = TERMUX_COMMAND_TOOL_NAME,
-                instruction = "Call the tool with the appropriate bounded action and only the arguments it needs. These safe actions do not need an extra approval prompt; unsupported or sensitive actions are rejected.",
-                arguments = """Diagnostic: `{"action":"run_diagnostic","command":"<exact supported command>"}`. Write a new text file: `{"action":"write_text_file","path":"notes.txt","content":"<text>"}`. Create a directory: `{"action":"create_directory","path":"reports"}`. Install: `{"action":"install_package","package":"nano"}`.""",
+                instruction = "Run a requested Termux command with run_command; use install_package, remove_package, or get_package for package operations. Low-risk package and workspace actions run directly. Sensitive commands pause for user approval; never work around a blocked command.",
+                arguments = """Run: `{"action":"run_command","command":"pkg update"}`. Create a workspace text file: `{"action":"write_text_file","path":"notes.txt","content":"<text>"}`. Create a directory: `{"action":"create_directory","path":"reports"}`. Install, remove, or query: `{"action":"install_package","package":"python"}`, `{"action":"remove_package","package":"python"}`, or `{"action":"get_package","package":"python"}`.""",
             ),
             SkillStep(
                 tool = null,
@@ -105,17 +103,16 @@ internal object Skills {
             ),
         ),
         knowledge = listOf(
-            "This playbook does not grant authorization for unsupported operations. The exact diagnostics, workspace operations, and allowlisted package installs are bounded and do not need an additional approval prompt.",
-            "Writes are confined to the app's Termux workspace, create new text-only data files, and never overwrite existing files.",
-            "Only the exact supported diagnostics and utility package names can be used. No arbitrary shell, direct network command, package removal, or script execution is exposed.",
+            "Approval requirements are determined by command risk, not by a fixed command or package allowlist. An approval request is not permission to bypass the root/system command block.",
+            "Workspace writes are confined to the app's Termux workspace, create new text files, and never overwrite existing files.",
+            "Package names are validated as individual package identifiers. Do not combine package commands with shell operators.",
         ),
         pitfalls = listOf(
-            "Trying to transform an unsupported command or package into an allowed one.",
+            "Trying to hide a blocked root/system command in a wrapper or shell expression.",
             "Claiming success when the command failed or a write/install did not complete.",
         ),
         successCriteria = listOf(
-            "Only an explicitly requested, supported diagnostic, workspace write, directory creation, or package install was submitted.",
-            "The user approved the action before execution.",
+            "Only the user's requested operation was submitted; sensitive operations were approved before execution.",
             "The reported result matches the command output or workspace/package result.",
         ),
     )

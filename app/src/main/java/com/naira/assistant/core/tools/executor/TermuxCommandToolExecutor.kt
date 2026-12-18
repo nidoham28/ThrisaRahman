@@ -24,10 +24,12 @@ internal object TermuxCommandToolExecutor {
         return try {
             val workspace = File(context.applicationContext.filesDir, TermuxWorkspace.DIRECTORY_NAME)
             when (stringArgument(call, "action")) {
-                "run_diagnostic" -> runDiagnostic(call, context.applicationContext)
+                "run_command" -> runCommand(call, context.applicationContext)
                 "write_text_file" -> writeTextFile(call, workspace)
                 "create_directory" -> createDirectory(call, workspace)
-                "install_package" -> installPackage(call, context.applicationContext)
+                "install_package" -> runPackageAction(call, context.applicationContext, install = true)
+                "remove_package" -> runPackageAction(call, context.applicationContext, install = false)
+                "get_package" -> getPackageStatus(call, context.applicationContext)
                 null -> error("'action' is required and must be a string.")
                 else -> error("Unsupported Termux action.")
             }
@@ -38,14 +40,14 @@ internal object TermuxCommandToolExecutor {
         }
     }
 
-    private suspend fun runDiagnostic(call: FunctionCall, context: Context): JsonObject {
+    private suspend fun runCommand(call: FunctionCall, context: Context): JsonObject {
         val command = stringArgument(call, "command")
             ?.takeIf(String::isNotBlank)
-            ?: return error("'command' is required for run_diagnostic.")
+            ?: return error("'command' is required for run_command.")
         TermuxCommandPolicy.validationError(command)?.let { return error(it) }
 
         val (exitCode, output) = withTerminalService(context) { binder, complete ->
-            binder.runReadOnlyCommand(command.trim()) { code, result ->
+            binder.runCommand(command.trim()) { code, result ->
                 complete(Result.success(code to result))
             }
         }
@@ -85,22 +87,46 @@ internal object TermuxCommandToolExecutor {
         }
     }
 
-    private suspend fun installPackage(call: FunctionCall, context: Context): JsonObject {
+    private suspend fun runPackageAction(
+        call: FunctionCall,
+        context: Context,
+        install: Boolean,
+    ): JsonObject {
         val packageName = stringArgument(call, "package")
             ?.takeIf(String::isNotBlank)
-            ?: return error("'package' is required for install_package.")
+            ?: return error("'package' is required for this package action.")
         TermuxCommandPolicy.packageValidationError(packageName)?.let { return error(it) }
 
         val (success, message) = withTerminalService(context) { binder, complete ->
-            binder.installAllowedPackage(packageName) { installed, result ->
+            binder.runPackageCommand(packageName, install) { installed, result ->
                 complete(Result.success(installed to result))
             }
         }
         return buildJsonObject {
             put("success", success)
             put("package", packageName)
+            put("action", if (install) "install" else "remove")
             put("message", message)
             if (!success) put("error", message)
+        }
+    }
+
+    private suspend fun getPackageStatus(call: FunctionCall, context: Context): JsonObject {
+        val packageName = stringArgument(call, "package")
+            ?.takeIf(String::isNotBlank)
+            ?: return error("'package' is required for get_package.")
+        TermuxCommandPolicy.packageValidationError(packageName)?.let { return error(it) }
+
+        val (installed, failure) = withTerminalService(context) { binder, complete ->
+            binder.checkPackageInstalled(packageName) { result, error ->
+                complete(Result.success(result to error))
+            }
+        }
+        if (installed == null) return error(failure ?: "Unable to query package status.")
+        return buildJsonObject {
+            put("success", true)
+            put("package", packageName)
+            put("installed", installed)
         }
     }
 

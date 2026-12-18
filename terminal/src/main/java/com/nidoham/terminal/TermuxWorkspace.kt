@@ -8,7 +8,30 @@ object TermuxWorkspace {
     const val DIRECTORY_NAME = "termux_workspace"
     const val MAX_TEXT_FILE_BYTES = 16 * 1024
 
-    private val allowedTextExtensions = setOf("txt", "md", "json", "csv", "log")
+    private val allowedTextExtensions = setOf(
+        "conf",
+        "css",
+        "csv",
+        "html",
+        "ini",
+        "java",
+        "js",
+        "json",
+        "kt",
+        "log",
+        "md",
+        "pl",
+        "py",
+        "rb",
+        "sh",
+        "sql",
+        "toml",
+        "ts",
+        "txt",
+        "xml",
+        "yaml",
+        "yml",
+    )
     private val safeRelativePath = Regex("^[A-Za-z0-9._/-]+$")
 
     fun createDirectory(workspace: File, relativePath: String): File {
@@ -21,7 +44,7 @@ object TermuxWorkspace {
     fun writeTextFile(workspace: File, relativePath: String, content: String): File {
         val file = resolvePath(workspace, relativePath)
         require(file.extension.lowercase() in allowedTextExtensions) {
-            "Only .txt, .md, .json, .csv, and .log files can be created."
+            "The file extension is not supported for workspace text files."
         }
         val bytes = content.toByteArray(Charsets.UTF_8)
         require(bytes.size <= MAX_TEXT_FILE_BYTES) {

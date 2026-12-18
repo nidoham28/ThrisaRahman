@@ -8,8 +8,10 @@ import ai.koog.agents.core.tools.ToolRegistry as KoogToolRegistry
 import ai.koog.serialization.JSONSerializer
 import ai.koog.serialization.typeToken
 import com.naira.assistant.domain.FunctionCall
+import com.naira.assistant.tool.builtin.TERMUX_COMMAND_TOOL_NAME
 import com.naira.assistant.tool.domain.ToolSpec
 import com.naira.assistant.tool.domain.toKotlinxJsonObject
+import com.nidoham.terminal.TermuxCommandPolicy
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -109,7 +111,18 @@ internal class KoogAssistantTool(
             name = specification.name,
             description = specification.description,
             parameters = { InputSchema.Obj(properties = properties, required = required) },
-            needsApproval = { false },
+            needsApproval = { arguments ->
+                if (specification.name != TERMUX_COMMAND_TOOL_NAME) {
+                    false
+                } else {
+                    val fields = arguments as? JsonObject
+                    val action = fields?.get("action") as? JsonPrimitive
+                    val command = fields?.get("command") as? JsonPrimitive
+                    val commandText = command?.takeIf { it.isString }?.content
+                    action?.content == "run_command" &&
+                            commandText?.let(TermuxCommandPolicy::requiresApproval) == true
+                }
+            },
             execute = { arguments ->
                 val objectArguments = arguments as? JsonObject
                 if (objectArguments == null) {

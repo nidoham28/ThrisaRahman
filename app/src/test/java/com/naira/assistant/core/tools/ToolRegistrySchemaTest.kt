@@ -43,7 +43,7 @@ class ToolRegistrySchemaTest {
     }
 
     @Test
-    fun `Termux command schema advertises only the supported command allowlist`() {
+    fun `Termux command schema allows risk-classified commands and package names`() {
         val termuxTool = ToolRegistry.find("termux_command")
             ?: error("The Termux command tool must be registered.")
         val termuxSchema = termuxTool.parameters
@@ -52,19 +52,26 @@ class ToolRegistrySchemaTest {
         val commandSchema = properties.getValue("command").jsonObject
         val actions = properties.getValue("action").jsonObject
             .getValue("enum").jsonArray.map { it.jsonPrimitive.content }
-        val packages = properties.getValue("package").jsonObject
-            .getValue("enum").jsonArray.map { it.jsonPrimitive.content }
+        val packageSchema = properties.getValue("package").jsonObject
 
+        assertEquals("string", commandSchema.getValue("type").jsonPrimitive.content)
+        assertFalse(commandSchema.containsKey("enum"))
         assertEquals(
-            TermuxCommandPolicy.supportedCommands,
-            commandSchema.getValue("enum").jsonArray.map { it.jsonPrimitive.content },
+            TermuxCommandPolicy.MAX_COMMAND_LENGTH,
+            commandSchema.getValue("maxLength").jsonPrimitive.intOrNull,
         )
         assertEquals(
-            listOf("run_diagnostic", "write_text_file", "create_directory", "install_package"),
+            listOf(
+                "run_command",
+                "write_text_file",
+                "create_directory",
+                "install_package",
+                "remove_package",
+                "get_package",
+            ),
             actions,
         )
-        assertEquals(TermuxCommandPolicy.installablePackages, packages)
-        assertEquals(15 * 60 * 1_000L, termuxTool.executionTimeoutMillis)
+        assertFalse(packageSchema.containsKey("enum"))
         assertEquals(TERMUX_COMMAND_TOOL_TIMEOUT_MILLIS, termuxTool.executionTimeoutMillis)
     }
 

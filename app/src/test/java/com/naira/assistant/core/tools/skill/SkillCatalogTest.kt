@@ -131,7 +131,7 @@ class SkillCatalogTest {
         val skill = SkillCatalog.search("run a command in the Termux terminal", limit = 1).single()
 
         assertEquals("use_termux_terminal", skill.id)
-        assertTrue(skill.knowledge.any { it.contains("do not need an additional approval prompt") })
+        assertTrue(skill.knowledge.any { it.contains("command risk") })
         assertTrue(skill.steps.any { it.tool == "termux_command" })
     }
 

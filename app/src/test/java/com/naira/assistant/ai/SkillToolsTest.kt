@@ -122,7 +122,7 @@ class SkillToolsTest {
     }
 
     @Test
-    fun `get skill returns bounded Termux operations without an approval prompt`() {
+    fun `get skill explains Termux command risk and approval behavior`() {
         val result = SkillTools.getSkillResult(
             skillId = "use_termux_terminal",
             availableTools = setOf("termux_command"),
@@ -134,10 +134,10 @@ class SkillToolsTest {
             .single { it.getValue("tool").jsonPrimitive.content == "termux_command" }
 
         assertEquals("true", terminalStep.getValue("available").jsonPrimitive.content)
-        assertTrue(terminalStep.getValue("instruction").jsonPrimitive.content.contains("do not need"))
+        assertTrue(terminalStep.getValue("instruction").jsonPrimitive.content.contains("user approval"))
         assertTrue(
             result.getValue("knowledge").jsonArray.any {
-                it.jsonPrimitive.content.contains("do not need an additional approval prompt")
+                it.jsonPrimitive.content.contains("command risk")
             },
         )
         assertTrue(
