@@ -122,6 +122,12 @@ Responsibilities:
 
 Keep UI, business logic, data access and service responsibilities appropriately separated.
 
+Register app capabilities through Koog's `ToolRegistry` using class-based tools when they need
+custom schemas, app state, structured results, or multimodal output. Use annotation-based `ToolSet`
+functions for simple JVM tools whose generated schema matches the existing contract. Keep the
+current provider/agent compatibility layer responsible for preserving streaming, approvals, and
+tool-result UI behavior until those contracts are migrated together.
+
 ### 4.2 `:speech` — Speech Engine and Shared Runtime Utilities
 
 Responsibilities:

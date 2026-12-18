@@ -26,13 +26,11 @@ import me.rerere.ai.agent.RetryPolicy
 import me.rerere.ai.agent.StepRequest
 import me.rerere.ai.agent.runAgent
 import me.rerere.ai.core.Tool as AiTool
-import me.rerere.ai.core.InputSchema
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelAbility
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.ui.UIMessage
-import me.rerere.ai.ui.UIMessagePart
 import me.rerere.tts.model.AudioChunk
 import me.rerere.tts.model.TTSRequest
 import me.rerere.tts.provider.TTSManager
@@ -49,7 +47,6 @@ import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.core.tools.skill.SkillCatalog
 import com.naira.assistant.tool.ToolRegistry
 import com.naira.assistant.tool.domain.ToolSpec
-import com.naira.assistant.tool.domain.toKotlinxJsonObject
 import me.rerere.ai.agent.AgentRequest
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.registry.ModelRegistry
@@ -144,48 +141,52 @@ class AssistantApiService(context: Context) : AutoCloseable {
         val allTools = toolDefinitions + skillTools
         val supportsTools = ModelAbility.TOOL in model.abilities
         val tools = if (supportsTools) {
-            allTools.map { definition ->
-                val parallelizable = ToolRegistry.isParallelizable(definition.name)
-                definition.toAgentTool(parallelizable = parallelizable) { call ->
-                    when (call.name) {
-                        SkillTools.FIND_SKILLS -> {
-                                val rawQuery = call.args["query"]?.jsonPrimitive?.contentOrNull
-                                    .orEmpty().trim()
-                                val limit = (call.args["limit"]?.jsonPrimitive?.intOrNull
-                                    ?: SkillCatalog.DEFAULT_SEARCH_LIMIT)
-                                    .coerceAtLeast(1)
-                                val tags = call.args["tags"]
-                                    ?.let { value -> value as? JsonArray }
-                                    ?.mapNotNull { element ->
-                                        element.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotBlank)
-                                    }
-                                    .orEmpty()
-                                val query = if (rawQuery.isBlank() ||
-                                    resolvedRequest?.message?.contains(rawQuery, ignoreCase = true) == true
-                                ) {
-                                    listOfNotNull(
-                                        resolvedRequest?.searchQuery?.takeIf(String::isNotBlank),
-                                        rawQuery,
-                                    ).joinToString(" ").trim()
-                                } else {
-                                    rawQuery
-                                }
-                                val cacheKey = "skill|$limit|${tags.sorted().joinToString("|")}|" +
-                                    query.lowercase(Locale.ROOT)
-                                val result = skillCache[cacheKey] ?: SkillTools.findSkillsResult(query, limit, tags)
-                                    .also { skillCache[cacheKey] = it }
-                                AssistantToolResult(result)
+            val koogToolRegistry = createKoogToolRegistry(allTools) { call ->
+                when (call.name) {
+                    SkillTools.FIND_SKILLS -> {
+                        val rawQuery = call.args["query"]?.jsonPrimitive?.contentOrNull
+                            .orEmpty().trim()
+                        val limit = (call.args["limit"]?.jsonPrimitive?.intOrNull
+                            ?: SkillCatalog.DEFAULT_SEARCH_LIMIT)
+                            .coerceAtLeast(1)
+                        val tags = call.args["tags"]
+                            ?.let { value -> value as? JsonArray }
+                            ?.mapNotNull { element ->
+                                element.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotBlank)
+                            }
+                            .orEmpty()
+                        val query = if (rawQuery.isBlank() ||
+                            resolvedRequest?.message?.contains(rawQuery, ignoreCase = true) == true
+                        ) {
+                            listOfNotNull(
+                                resolvedRequest?.searchQuery?.takeIf(String::isNotBlank),
+                                rawQuery,
+                            ).joinToString(" ").trim()
+                        } else {
+                            rawQuery
                         }
-                        SkillTools.GET_SKILL -> {
-                                val skillId = call.args["skill_id"]?.jsonPrimitive?.contentOrNull
-                                    .orEmpty().trim()
-                                AssistantToolResult(
-                                    SkillTools.getSkillResult(skillId, availableToolNames),
-                                )
-                        }
-                        else -> executeTool(call)
+                        val cacheKey = "skill|$limit|${tags.sorted().joinToString("|")}|" +
+                            query.lowercase(Locale.ROOT)
+                        val result = skillCache[cacheKey] ?: SkillTools.findSkillsResult(query, limit, tags)
+                            .also { skillCache[cacheKey] = it }
+                        AssistantToolResult(result)
                     }
+                    SkillTools.GET_SKILL -> {
+                        val skillId = call.args["skill_id"]?.jsonPrimitive?.contentOrNull
+                            .orEmpty().trim()
+                        AssistantToolResult(
+                            SkillTools.getSkillResult(skillId, availableToolNames),
+                        )
+                    }
+                    else -> executeTool(call)
                 }
+            }
+            allTools.map { definition ->
+                val koogTool = koogToolRegistry.getTool(definition.name) as? KoogAssistantTool
+                    ?: error("Koog tool '${definition.name}' was not registered.")
+                koogTool.toAssistantTool(
+                    parallelizable = ToolRegistry.isParallelizable(definition.name),
+                )
             }
         } else {
             emptyList()
@@ -740,41 +741,4 @@ internal fun createAssistantModel(modelId: String): Model {
 internal fun ToolSpec.toAgentTool(
     parallelizable: Boolean = false,
     executeTool: suspend (FunctionCall) -> AssistantToolResult,
-): AiTool {
-    val kotlinParameters = parameters.toKotlinxJsonObject()
-    val properties = kotlinParameters["properties"] as? JsonObject ?: JsonObject(emptyMap())
-    val required = (kotlinParameters["required"] as? JsonArray)
-        ?.mapNotNull { it.jsonPrimitive.contentOrNull }
-    return AiTool(
-        name = name,
-        description = description,
-        parameters = { InputSchema.Obj(properties = properties, required = required) },
-        needsApproval = { false },
-        execute = { arguments ->
-            val objectArguments = arguments as? JsonObject
-            if (objectArguments == null) {
-                listOf(
-                    UIMessagePart.Text(
-                        buildJsonObject {
-                            put("error", "Tool '$name' arguments must be a JSON object.")
-                        }.toString(),
-                    ),
-                )
-            } else {
-                val result = executeTool(FunctionCall(name = name, args = objectArguments))
-                buildList {
-                    add(UIMessagePart.Text(result.response.toString()))
-                    result.image?.let { bytes ->
-                        add(
-                            UIMessagePart.Image(
-                                url = "data:${result.imageMimeType};base64," +
-                                    android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP),
-                            ),
-                        )
-                    }
-                }
-            }
-        },
-        parallelizable = parallelizable,
-    )
-}
+): AiTool = KoogAssistantTool(this, executeTool).toAssistantTool(parallelizable)

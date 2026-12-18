@@ -1,0 +1,91 @@
+package com.naira.assistant.ai
+
+import ai.koog.agents.core.tools.ToolParameterType
+import com.naira.assistant.domain.FunctionCall
+import com.naira.assistant.tool.ToolRegistry
+import com.naira.assistant.tool.domain.ToolSpec
+import com.naira.assistant.tool.domain.toKotlinxJsonObject
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import me.rerere.ai.core.InputSchema
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class KoogAssistantToolsTest {
+
+    @Test
+    fun `all app tool specifications register with Koog and keep required parameters`() {
+        val specifications = ToolRegistry.definitions + SkillTools.definitions()
+        val registry = createKoogToolRegistry(specifications) {
+            AssistantToolResult(JsonObject(emptyMap()))
+        }
+
+        assertEquals(specifications.map(ToolSpec::name), registry.tools.map { it.name })
+        specifications.forEach { specification ->
+            val descriptor = registry.getTool(specification.name).descriptor
+            assertEquals(specification.name, descriptor.name)
+            val required = (specification.parameters.toKotlinxJsonObject()["required"] as? JsonArray)
+                .orEmpty()
+                .map { it.jsonPrimitive.content }
+                .toSet()
+            assertEquals(
+                required,
+                descriptor.requiredParameters.map { it.name }.toSet(),
+            )
+        }
+    }
+
+    @Test
+    fun `Koog descriptor preserves grouped action enum and legacy schema constraints`() {
+        val specifications = ToolRegistry.definitions + SkillTools.definitions()
+        val registry = createKoogToolRegistry(specifications) {
+            AssistantToolResult(JsonObject(emptyMap()))
+        }
+        val phoneControl = registry.getTool("phone_control").descriptor
+        val action = phoneControl.requiredParameters.single { it.name == "action" }
+        val actionValues = (action.type as ToolParameterType.Enum).entries.toSet()
+
+        assertTrue(actionValues.containsAll(setOf("read_screen", "tap", "open_app")))
+
+        val multimediaSpec = specifications.single { it.name == "multimedia_management" }
+        val multimediaTool = registry.getTool("multimedia_management") as KoogAssistantTool
+        val providerSchema = (multimediaTool.toAssistantTool(false).parameters() as InputSchema.Obj)
+            .properties
+        val limit = providerSchema.getValue("limit").jsonObject
+        val originalLimit = multimediaSpec.parameters.toKotlinxJsonObject()
+            .getValue("properties")
+            .jsonObject
+            .getValue("limit")
+
+        assertEquals(originalLimit, limit)
+    }
+
+    @Test
+    fun `Koog tool execution delegates the original arguments and returns the structured result`() =
+        runBlocking {
+            var received: FunctionCall? = null
+            val specification = ToolRegistry.find("device_management")
+                ?: error("Device management must be registered.")
+            val registry = createKoogToolRegistry(listOf(specification)) { call ->
+                received = call
+                AssistantToolResult(buildJsonObject { put("result", "ok") })
+            }
+            val tool = registry.getTool(specification.name) as KoogAssistantTool
+            val arguments = buildJsonObject {
+                put("action", "get_current_time")
+                put("timezone", "UTC")
+            }
+
+            val result = tool.execute(arguments)
+
+            assertEquals(specification.name, received?.name)
+            assertEquals(arguments, received?.args)
+            assertEquals("""{"result":"ok"}""", result.response.toString())
+        }
+}
