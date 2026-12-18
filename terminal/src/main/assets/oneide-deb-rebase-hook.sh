@@ -70,6 +70,36 @@ normalize_maintainer_scripts() {
     done
 }
 
+wrap_update_alternatives() {
+    local target_tree="$1"
+    local binary="$target_tree/bin/update-alternatives"
+    local real="$target_tree/bin/update-alternatives.real"
+    local magic
+
+    if [[ -f "$binary" ]]; then
+        magic="$(od -An -N4 -tx1 -- "$binary" | tr -d '[:space:]')"
+        if [[ "$magic" == "7f454c46" ]]; then
+            mv -f -- "$binary" "$real"
+        elif [[ ! -f "$real" ]]; then
+            printf 'Unable to preserve update-alternatives from package: %s\n' "$binary" >&2
+            return 1
+        fi
+    fi
+    [[ -f "$real" ]] || return 0
+
+    cat > "$binary" <<EOF
+#!$prefix_dir/bin/bash
+readonly prefix="$prefix_dir"
+exec "\$prefix/bin/update-alternatives.real" \\
+    --admindir "\$prefix/var/lib/dpkg/alternatives" \\
+    --altdir "\$prefix/etc/alternatives" \\
+    --instdir "\$prefix" \\
+    --log "\$prefix/var/log/alternatives.log" \\
+    "\$@"
+EOF
+    chmod 0755 -- "$binary" "$real"
+}
+
 rebase_package() {
     local package="$1"
     local source_tree
@@ -99,9 +129,10 @@ rebase_package() {
     normalize_maintainer_scripts "$work_dir/package/DEBIAN"
     rebase_text_files "$target_tree"
     rebase_symlinks "$target_tree"
+    wrap_update_alternatives "$target_tree/files/usr"
 
     rebased_package="$work_dir/package.rebased.deb"
-    "$dpkg_deb" -Zzstd -z1 --build --root-owner-group "$work_dir/package" "$rebased_package"
+    "$dpkg_deb" -Zzstd -z1 --build "$work_dir/package" "$rebased_package"
     replacement="$package.oneide-rebased.$$"
     cp -- "$rebased_package" "$replacement"
     mv -f -- "$replacement" "$package"

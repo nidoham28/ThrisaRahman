@@ -1,5 +1,8 @@
 package com.naira.assistant.core.tools.skill
 
+import com.naira.assistant.tool.builtin.TERMUX_COMMAND_TOOL_NAME
+import com.nidoham.terminal.TermuxCommandPolicy
+
 internal object Skills {
     private val createImageWithChatGPT = SkillDefinition(
         id = "create_image_with_chatgpt",
@@ -69,5 +72,53 @@ internal object Skills {
         ),
     )
 
-    val all: List<SkillDefinition> = listOf(createImageWithChatGPT)
+    private val useTermuxTerminal = SkillDefinition(
+        id = "use_termux_terminal",
+        title = "Use the Termux terminal",
+        summary = "Uses approved Termux diagnostics, workspace text writes, directory creation, and allowlisted package installs.",
+        tags = listOf("terminal", "termux", "shell", "command", "diagnostics"),
+        origin = SkillOrigin.BUILT_IN,
+        whenToUse = listOf(
+            "The user explicitly asks to inspect the local Termux environment, create a workspace text file or directory, or install an approved utility package.",
+        ),
+        whenNotToUse = listOf(
+            "The user asks for arbitrary shell commands, deleting or overwriting files, unlisted packages, direct network access, or unsafe side effects.",
+            "The user asks for help writing or explaining a command rather than running a supported diagnostic.",
+        ),
+        steps = listOf(
+            SkillStep(
+                tool = null,
+                instruction = "Choose exactly one supported action. Diagnostics: " +
+                    "${TermuxCommandPolicy.supportedCommands.joinToString()}. Install only: " +
+                    "${TermuxCommandPolicy.installablePackages.joinToString()}. " +
+                    "Workspace writes may create only new .txt, .md, .json, .csv, or .log files using relative paths without '..'. " +
+                    "If the request is outside these limits, explain the limitation and do not substitute another action.",
+            ),
+            SkillStep(
+                tool = TERMUX_COMMAND_TOOL_NAME,
+                instruction = "Call the tool with the appropriate bounded action and only the arguments it needs. These safe actions do not need an extra approval prompt; unsupported or sensitive actions are rejected.",
+                arguments = """Diagnostic: `{"action":"run_diagnostic","command":"<exact supported command>"}`. Write a new text file: `{"action":"write_text_file","path":"notes.txt","content":"<text>"}`. Create a directory: `{"action":"create_directory","path":"reports"}`. Install: `{"action":"install_package","package":"nano"}`.""",
+            ),
+            SkillStep(
+                tool = null,
+                instruction = "Report the actual result. Distinguish a non-zero exit or unavailable command from success, confirm created paths or package results, and do not claim more than the result shows.",
+            ),
+        ),
+        knowledge = listOf(
+            "This playbook does not grant authorization for unsupported operations. The exact diagnostics, workspace operations, and allowlisted package installs are bounded and do not need an additional approval prompt.",
+            "Writes are confined to the app's Termux workspace, create new text-only data files, and never overwrite existing files.",
+            "Only the exact supported diagnostics and utility package names can be used. No arbitrary shell, direct network command, package removal, or script execution is exposed.",
+        ),
+        pitfalls = listOf(
+            "Trying to transform an unsupported command or package into an allowed one.",
+            "Claiming success when the command failed or a write/install did not complete.",
+        ),
+        successCriteria = listOf(
+            "Only an explicitly requested, supported diagnostic, workspace write, directory creation, or package install was submitted.",
+            "The user approved the action before execution.",
+            "The reported result matches the command output or workspace/package result.",
+        ),
+    )
+
+    val all: List<SkillDefinition> = listOf(createImageWithChatGPT, useTermuxTerminal)
 }

@@ -225,6 +225,7 @@ data class ToolSpec(
     val name: String,
     val description: String,
     val parameters: JsonValue,
+    val executionTimeoutMillis: Long? = null,
 )
 
 /** A tool invocation requested by the model. */

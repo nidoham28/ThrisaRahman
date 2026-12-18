@@ -3,6 +3,7 @@ package com.naira.assistant.ai
 import ai.koog.agents.core.tools.ToolParameterType
 import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.tool.ToolRegistry
+import com.naira.assistant.tool.builtin.TERMUX_COMMAND_TOOL_TIMEOUT_MILLIS
 import com.naira.assistant.tool.domain.ToolSpec
 import com.naira.assistant.tool.domain.toKotlinxJsonObject
 import kotlinx.coroutines.runBlocking
@@ -14,6 +15,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import com.naira.assistant.ai.core.InputSchema
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -88,4 +90,25 @@ class KoogAssistantToolsTest {
             assertEquals(arguments, received?.args)
             assertEquals("""{"result":"ok"}""", result.response.toString())
         }
+
+    @Test
+    fun `bounded Termux operations do not request additional approval`() {
+        val specifications = ToolRegistry.definitions
+        val registry = createKoogToolRegistry(specifications) {
+            AssistantToolResult(JsonObject(emptyMap()))
+        }
+        val terminalTool = (registry.getTool("termux_command") as KoogAssistantTool)
+            .toAssistantTool(parallelizable = false)
+        val ordinaryTool = (registry.getTool("device_management") as KoogAssistantTool)
+            .toAssistantTool(parallelizable = false)
+        val languageInstall = buildJsonObject {
+            put("action", "install_package")
+            put("package", "python")
+        }
+
+        assertFalse(terminalTool.needsApproval(languageInstall))
+        assertFalse(ordinaryTool.needsApproval(buildJsonObject {}))
+        assertEquals(TERMUX_COMMAND_TOOL_TIMEOUT_MILLIS, terminalTool.executionTimeoutMillis)
+        assertEquals(null, ordinaryTool.executionTimeoutMillis)
+    }
 }

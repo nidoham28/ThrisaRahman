@@ -122,6 +122,32 @@ class SkillToolsTest {
     }
 
     @Test
+    fun `get skill returns bounded Termux operations without an approval prompt`() {
+        val result = SkillTools.getSkillResult(
+            skillId = "use_termux_terminal",
+            availableTools = setOf("termux_command"),
+        )
+
+        assertEquals("true", result.getValue("found").jsonPrimitive.content)
+        val terminalStep = result.getValue("steps").jsonArray
+            .map { it.jsonObject }
+            .single { it.getValue("tool").jsonPrimitive.content == "termux_command" }
+
+        assertEquals("true", terminalStep.getValue("available").jsonPrimitive.content)
+        assertTrue(terminalStep.getValue("instruction").jsonPrimitive.content.contains("do not need"))
+        assertTrue(
+            result.getValue("knowledge").jsonArray.any {
+                it.jsonPrimitive.content.contains("do not need an additional approval prompt")
+            },
+        )
+        assertTrue(
+            result.getValue("knowledge").jsonArray.any {
+                it.jsonPrimitive.content.contains("never overwrite")
+            },
+        )
+    }
+
+    @Test
     fun `an unknown skill id corrects itself in one round`() {
         val result = SkillTools.getSkillResult("no_such_skill", availableTools = emptySet())
 

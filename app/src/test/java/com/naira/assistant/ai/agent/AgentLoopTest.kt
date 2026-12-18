@@ -206,6 +206,30 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `tool-specific timeout overrides the agent default`() = runTest {
+        val slow = tool("slow") {
+            awaitCancellation()
+        }.copy(executionTimeoutMillis = 20)
+        provider.stream {
+            toolCall("call-1", "slow")
+            finish()
+        }
+        provider.stream {
+            text("The lookup timed out.")
+            finish()
+        }
+
+        val finished = runToEnd(
+            request(
+                tools = listOf(slow),
+                toolTimeoutMillis = 10,
+            )
+        ).finished()
+
+        assertTrue(finished.message.tool("call-1").outputText().contains("timed out after 20 ms"))
+    }
+
+    @Test
     fun `agent execution limits must be positive`() = runTest {
         val parallelError = runCatching {
             runToEnd(request(maxParallelToolCalls = 0))

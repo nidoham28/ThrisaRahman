@@ -22,6 +22,7 @@ import com.naira.assistant.tool.builtin.nairaInformationToolSpec
 import com.naira.assistant.tool.builtin.wikipediaManagementToolSpec
 import com.naira.assistant.tool.builtin.createAlarmManagementTool
 import com.naira.assistant.tool.builtin.createReminderManagementTool
+import com.naira.assistant.tool.builtin.termuxCommandToolSpec
 import com.naira.assistant.tool.domain.Tool
 import com.naira.assistant.tool.domain.ToolCall
 import com.naira.assistant.tool.domain.ToolSpec
@@ -149,6 +150,7 @@ class ToolRegistry(tools: List<Tool> = emptyList()) {
             wikipediaManagementToolSpec(),
             liveWeatherReportToolSpec(),
             randomManagementToolSpec(),
+            termuxCommandToolSpec(),
         ).also { registered ->
             val duplicateNames = registered.groupingBy(ToolSpec::name)
                 .eachCount()

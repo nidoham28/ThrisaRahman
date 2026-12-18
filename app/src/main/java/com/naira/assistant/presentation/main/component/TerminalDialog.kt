@@ -78,7 +78,6 @@ fun TerminalDialog(onDismiss: () -> Unit) {
                 reserveNavigationBarSpace = false,
                 reserveStatusBarSpace = false,
                 showExtraKeys = true,
-                adjustForIme = false,
             )
         }
     }

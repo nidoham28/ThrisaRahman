@@ -20,10 +20,12 @@ fun toolSpec(
     name: String,
     description: String,
     parameters: KtJsonObject,
+    executionTimeoutMillis: Long? = null,
 ): ToolSpec = ToolSpec(
     name = name,
     description = description,
     parameters = parameters.toCustomJsonObject(),
+    executionTimeoutMillis = executionTimeoutMillis,
 )
 
 fun JsonValue.toKotlinxJsonObject(): KtJsonObject =

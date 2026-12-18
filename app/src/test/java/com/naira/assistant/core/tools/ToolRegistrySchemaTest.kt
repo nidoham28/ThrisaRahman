@@ -1,9 +1,11 @@
 package com.naira.assistant.core.tools
 
 import com.naira.assistant.tool.ToolRegistry
+import com.naira.assistant.tool.builtin.TERMUX_COMMAND_TOOL_TIMEOUT_MILLIS
 import com.naira.assistant.ai.AgentOrchestrator
 import com.naira.assistant.tool.domain.toKotlinxJsonObject
 import com.naira.assistant.tool.util.ToolSearchEngine
+import com.nidoham.terminal.TermuxCommandPolicy
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -38,6 +40,32 @@ class ToolRegistrySchemaTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun `Termux command schema advertises only the supported command allowlist`() {
+        val termuxTool = ToolRegistry.find("termux_command")
+            ?: error("The Termux command tool must be registered.")
+        val termuxSchema = termuxTool.parameters
+            .toKotlinxJsonObject()
+        val properties = termuxSchema.getValue("properties").jsonObject
+        val commandSchema = properties.getValue("command").jsonObject
+        val actions = properties.getValue("action").jsonObject
+            .getValue("enum").jsonArray.map { it.jsonPrimitive.content }
+        val packages = properties.getValue("package").jsonObject
+            .getValue("enum").jsonArray.map { it.jsonPrimitive.content }
+
+        assertEquals(
+            TermuxCommandPolicy.supportedCommands,
+            commandSchema.getValue("enum").jsonArray.map { it.jsonPrimitive.content },
+        )
+        assertEquals(
+            listOf("run_diagnostic", "write_text_file", "create_directory", "install_package"),
+            actions,
+        )
+        assertEquals(TermuxCommandPolicy.installablePackages, packages)
+        assertEquals(15 * 60 * 1_000L, termuxTool.executionTimeoutMillis)
+        assertEquals(TERMUX_COMMAND_TOOL_TIMEOUT_MILLIS, termuxTool.executionTimeoutMillis)
     }
 
     @Test

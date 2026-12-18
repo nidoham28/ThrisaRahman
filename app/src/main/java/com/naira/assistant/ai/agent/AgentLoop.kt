@@ -297,10 +297,11 @@ internal class AgentLoop(
             .getOrElse {
                 return errorOutput("Invalid tool arguments JSON for ${tool.toolName}.")
             }
-        val output = withTimeoutOrNull(request.toolTimeoutMillis) {
+        val timeoutMillis = definition.executionTimeoutMillis ?: request.toolTimeoutMillis
+        val output = withTimeoutOrNull(timeoutMillis) {
             definition.execute(args)
         } ?: return errorOutput(
-            "Tool '${tool.toolName}' timed out after ${request.toolTimeoutMillis} ms and was cancelled."
+            "Tool '${tool.toolName}' timed out after $timeoutMillis ms and was cancelled."
         )
         output.ifEmpty { listOf(UIMessagePart.Text(EMPTY_TOOL_OUTPUT)) }
     } catch (e: CancellationException) {

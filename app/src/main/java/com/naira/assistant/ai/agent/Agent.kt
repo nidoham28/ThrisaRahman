@@ -126,5 +126,8 @@ internal fun runAgent(request: AgentRequest, hooks: AgentHooks): Flow<AgentEvent
     require(request.maxSteps > 0) { "maxSteps must be positive" }
     require(request.maxParallelToolCalls > 0) { "maxParallelToolCalls must be positive" }
     require(request.toolTimeoutMillis > 0) { "toolTimeoutMillis must be positive" }
+    require(request.tools.all { it.executionTimeoutMillis == null || it.executionTimeoutMillis > 0 }) {
+        "Tool executionTimeoutMillis must be positive when specified"
+    }
     AgentLoop(request, hooks, this).run()
 }

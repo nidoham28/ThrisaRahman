@@ -39,10 +39,12 @@ import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executeCapture
 import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executePerformScreenAction
 import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executeReadScreenText
 import com.naira.assistant.core.tools.executor.TimeToolExecutor.executeGetCurrentTime
+import com.naira.assistant.core.tools.executor.TermuxCommandToolExecutor
 import com.naira.assistant.core.tools.executor.executeWeatherReport
 import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.EmailContactStorage
+import com.naira.assistant.tool.builtin.TERMUX_COMMAND_TOOL_NAME
 import com.naira.assistant.tool.domain.ToolSpec
 import com.naira.assistant.tool.domain.ToolCall
 import com.naira.assistant.tool.database.SupabaseMemoryStore
@@ -134,6 +136,9 @@ class ToolCallDispatcher(
         }
 
         return when (call.name) {
+            TERMUX_COMMAND_TOOL_NAME -> AssistantToolResult(
+                TermuxCommandToolExecutor.execute(call, appContext),
+            )
             "phone_control" -> executePhoneControlTool(call)
             "random_management" -> executeRandomManagementTool(call)
             else -> AssistantToolResult(

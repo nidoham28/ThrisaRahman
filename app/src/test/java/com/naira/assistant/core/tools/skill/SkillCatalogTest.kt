@@ -13,14 +13,17 @@ import org.junit.Test
 class SkillCatalogTest {
 
     @Test
-    fun `chatgpt image skill is the only default skill`() {
+    fun `built in skills are registered and identify their origin`() {
         assertEquals(
-            listOf("create_image_with_chatgpt"),
+            listOf("create_image_with_chatgpt", "use_termux_terminal"),
             Skills.all.map(SkillDefinition::id),
         )
-        val skill = SkillCatalog.find("create_image_with_chatgpt")
-        assertEquals(SkillOrigin.BUILT_IN, skill?.origin)
-        assertTrue(skill?.tags.orEmpty().contains("image create"))
+        val imageSkill = SkillCatalog.find("create_image_with_chatgpt")
+        assertEquals(SkillOrigin.BUILT_IN, imageSkill?.origin)
+        assertTrue(imageSkill?.tags.orEmpty().contains("image create"))
+        val terminalSkill = SkillCatalog.find("use_termux_terminal")
+        assertEquals(SkillOrigin.BUILT_IN, terminalSkill?.origin)
+        assertTrue(terminalSkill?.requiredTools?.contains("termux_command") == true)
     }
 
     /**
@@ -117,10 +120,19 @@ class SkillCatalogTest {
 
         // Sign-out path: no other account's guidance survives a refresh.
         assertEquals(
-            listOf("create_image_with_chatgpt"),
+            listOf("create_image_with_chatgpt", "use_termux_terminal"),
             SkillCatalog.all.map(SkillDefinition::id),
         )
         assertTrue(SkillCatalog.authored.isEmpty())
+    }
+
+    @Test
+    fun `Termux requests discover the terminal playbook first`() {
+        val skill = SkillCatalog.search("run a command in the Termux terminal", limit = 1).single()
+
+        assertEquals("use_termux_terminal", skill.id)
+        assertTrue(skill.knowledge.any { it.contains("do not need an additional approval prompt") })
+        assertTrue(skill.steps.any { it.tool == "termux_command" })
     }
 
     @Test

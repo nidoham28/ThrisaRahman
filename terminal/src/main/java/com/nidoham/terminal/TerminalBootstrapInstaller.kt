@@ -11,6 +11,29 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.util.zip.ZipInputStream
 
+private const val BOOTSTRAP_ARM_ASSET = "bootstrap-arm.zip"
+private const val BOOTSTRAP_AARCH64_ASSET = "bootstrap-aarch64.zip"
+
+internal fun bootstrapAssetForAbis(supportedAbis: Array<String>): String? =
+    supportedAbis.firstNotNullOfOrNull { abi ->
+        when (abi) {
+            "arm64-v8a" -> BOOTSTRAP_AARCH64_ASSET
+            "armeabi-v7a" -> BOOTSTRAP_ARM_ASSET
+            else -> null
+        }
+    }
+
+internal fun updateAlternativesWrapper(prefix: String): String = """
+    #!$prefix/bin/bash
+    readonly prefix="$prefix"
+    exec "${'$'}prefix/bin/update-alternatives.real" \
+        --admindir "${'$'}prefix/var/lib/dpkg/alternatives" \
+        --altdir "${'$'}prefix/etc/alternatives" \
+        --instdir "${'$'}prefix" \
+        --log "${'$'}prefix/var/log/alternatives.log" \
+        "${'$'}@"
+""".trimIndent() + "\n"
+
 internal class TerminalBootstrapInstaller(private val context: Context) {
     private val prefixDirectory = File(context.filesDir, "usr")
     private val stagingDirectory = File(context.filesDir, ".usr-bootstrap-staging")
@@ -21,8 +44,8 @@ internal class TerminalBootstrapInstaller(private val context: Context) {
 
     fun hasPreparedRootfs(): Boolean =
         isInstalled(prefixDirectory) &&
-            setupMarker.isFile &&
-            setupMarker.readText(Charsets.UTF_8) == ROOTFS_SETUP_MARKER
+                setupMarker.isFile &&
+                setupMarker.readText(Charsets.UTF_8) == ROOTFS_SETUP_MARKER
 
     fun installIfNeeded(): File {
         if (hasPreparedRootfs()) {
@@ -33,9 +56,10 @@ internal class TerminalBootstrapInstaller(private val context: Context) {
             writeSetupMarker()
             return prefixDirectory
         }
-        if (Build.SUPPORTED_ABIS.none { it == "arm64-v8a" }) {
-            throw IOException("The bundled bootstrap is only available for arm64-v8a.")
-        }
+        val bootstrapAsset = bootstrapAssetForAbis(Build.SUPPORTED_ABIS)
+            ?: throw IOException(
+                "The bundled bootstrap is only available for armeabi-v7a and arm64-v8a.",
+            )
 
         if (stagingDirectory.exists() && !stagingDirectory.deleteRecursively()) {
             throw IOException("Unable to clear the incomplete bootstrap staging directory.")
@@ -45,9 +69,10 @@ internal class TerminalBootstrapInstaller(private val context: Context) {
 
         var installed = false
         try {
-            extractBootstrap()
+            extractBootstrap(bootstrapAsset)
             relocateTextFiles(stagingDirectory)
             relocateAptShellPaths(stagingDirectory)
+            installUpdateAlternatives(stagingDirectory)
             createSymlinks()
             prepareAptDirectories(stagingDirectory)
             writePackageRebaseHook(stagingDirectory)
@@ -74,6 +99,7 @@ internal class TerminalBootstrapInstaller(private val context: Context) {
     private fun prepareInstalledRootfs() {
         relocateTextFiles(prefixDirectory)
         relocateAptShellPaths(prefixDirectory)
+        installUpdateAlternatives(prefixDirectory)
         prepareAptDirectories(prefixDirectory)
         writePackageRebaseHook(prefixDirectory)
         writeAptConfiguration(prefixDirectory)
@@ -83,12 +109,12 @@ internal class TerminalBootstrapInstaller(private val context: Context) {
         setupMarker.writeText(ROOTFS_SETUP_MARKER, Charsets.UTF_8)
     }
 
-    private fun extractBootstrap() {
+    private fun extractBootstrap(bootstrapAsset: String) {
         var entryCount = 0
         var extractedBytes = 0L
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
 
-        context.assets.open(BOOTSTRAP_ASSET).use { asset ->
+        context.assets.open(bootstrapAsset).use { asset ->
             ZipInputStream(asset.buffered()).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
@@ -171,9 +197,9 @@ internal class TerminalBootstrapInstaller(private val context: Context) {
                 if (!file.isFile || file.length() > MAX_TEXT_FILE_BYTES) return@fileLoop
                 val relativePath = file.relativeTo(rootDirectory).invariantSeparatorsPath
                 val shouldRelocate = relativePath.startsWith("etc/") ||
-                    relativePath.startsWith("lib/pkgconfig/") ||
-                    relativePath.startsWith("var/lib/dpkg/") ||
-                    file.isShellScript()
+                        relativePath.startsWith("lib/pkgconfig/") ||
+                        relativePath.startsWith("var/lib/dpkg/") ||
+                        file.isShellScript()
                 if (!shouldRelocate) return@fileLoop
                 val bytes = file.readBytes()
                 if (isElfFile(bytes) || bytes.any { it == 0.toByte() }) return@fileLoop
@@ -231,11 +257,22 @@ internal class TerminalBootstrapInstaller(private val context: Context) {
             "etc/apt",
             "var/lib/apt/lists/partial",
             "var/lib/dpkg",
+            "var/lib/dpkg/updates",
+            "var/lib/dpkg/info",
+            "var/lib/dpkg/triggers",
             "var/cache/apt/archives/partial",
             "var/log/apt",
             "tmp",
         ).forEach { relativePath ->
             ensureDirectory(File(rootDirectory, relativePath))
+        }
+        val statusFile = File(rootDirectory, "var/lib/dpkg/status")
+        if (!statusFile.exists()) {
+            statusFile.createNewFile()
+        }
+        val availableFile = File(rootDirectory, "var/lib/dpkg/available")
+        if (!availableFile.exists()) {
+            availableFile.createNewFile()
         }
     }
 
@@ -319,6 +356,26 @@ internal class TerminalBootstrapInstaller(private val context: Context) {
         }
     }
 
+    private fun installUpdateAlternatives(rootDirectory: File) {
+        val binary = File(rootDirectory, "bin/update-alternatives")
+        val originalBinary = File(rootDirectory, "bin/update-alternatives.real")
+
+        if (binary.isFile && isElfFile(binary.readBytes())) {
+            if (originalBinary.exists() && !originalBinary.delete()) {
+                throw IOException("Unable to replace the previous update-alternatives binary.")
+            }
+            if (!binary.renameTo(originalBinary)) {
+                throw IOException("Unable to preserve the update-alternatives binary.")
+            }
+        }
+        if (!originalBinary.isFile) {
+            throw IOException("The bootstrap is missing the update-alternatives binary.")
+        }
+
+        binary.writeText(updateAlternativesWrapper(prefixDirectory.absolutePath), Charsets.UTF_8)
+        Os.chmod(binary.absolutePath, OWNER_READ_WRITE_EXECUTE)
+    }
+
     private fun replaceFixedLengthBytes(
         buffer: ByteArray,
         pattern: ByteArray,
@@ -355,8 +412,8 @@ internal class TerminalBootstrapInstaller(private val context: Context) {
             ?: throw IOException("Unable to inspect the existing terminal prefix.")
         if (children.any { child ->
                 child.name !in allowedChildren ||
-                    !child.isDirectory ||
-                    !child.listFiles().isNullOrEmpty()
+                        !child.isDirectory ||
+                        !child.listFiles().isNullOrEmpty()
             }) {
             throw IOException(
                 "The existing terminal prefix contains files; refusing to replace it with the bootstrap.",
@@ -401,10 +458,10 @@ internal class TerminalBootstrapInstaller(private val context: Context) {
 
     private fun isElfFile(bytes: ByteArray): Boolean =
         bytes.size >= 4 &&
-            bytes[0] == 0x7f.toByte() &&
-            bytes[1] == 'E'.code.toByte() &&
-            bytes[2] == 'L'.code.toByte() &&
-            bytes[3] == 'F'.code.toByte()
+                bytes[0] == 0x7f.toByte() &&
+                bytes[1] == 'E'.code.toByte() &&
+                bytes[2] == 'L'.code.toByte() &&
+                bytes[3] == 'F'.code.toByte()
 
     private fun File.isShellScript(): Boolean =
         inputStream().use { input -> input.read() == '#'.code && input.read() == '!'.code }
@@ -417,27 +474,26 @@ internal class TerminalBootstrapInstaller(private val context: Context) {
 
     private fun setExecutableIfNeeded(relativePath: String, file: File) {
         val executable = relativePath.startsWith("bin/") ||
-            relativePath.startsWith("libexec/") ||
-            relativePath == "lib/apt/apt-helper" ||
-            relativePath.startsWith("lib/apt/methods/")
+                relativePath.startsWith("libexec/") ||
+                relativePath == "lib/apt/apt-helper" ||
+                relativePath.startsWith("lib/apt/methods/")
         val packageScript = relativePath.startsWith("var/lib/dpkg/info/") &&
-            file.isShellScript()
+                file.isShellScript()
         if ((executable || packageScript) && file.isFile) {
             Os.chmod(file.absolutePath, OWNER_READ_WRITE_EXECUTE)
         }
     }
 
     private companion object {
-        const val BOOTSTRAP_ASSET = "bootstrap-aarch64.zip"
-        const val DEB_REBASE_HOOK_ASSET = "oneide-deb-rebase-hook.sh"
-        const val SYMLINKS_FILE = "SYMLINKS.txt"
-        const val SYMLINK_SEPARATOR = '←'
-        const val BOOTSTRAP_SOURCE_DATA_DIRECTORY = "/data/data/com.termux"
-        const val OWNER_READ_WRITE_EXECUTE = 0x1C0
-        const val MAX_ENTRIES = 10_000
-        const val MAX_SYMLINKS_BYTES = 2 * 1024 * 1024
-        const val MAX_TEXT_FILE_BYTES = 8 * 1024 * 1024L
-        const val MAX_UNPACKED_BYTES = 512 * 1024 * 1024L
-        const val ROOTFS_SETUP_MARKER = "oneide-rootfs-setup-v1"
+        private const val DEB_REBASE_HOOK_ASSET = "oneide-deb-rebase-hook.sh"
+        private const val SYMLINKS_FILE = "SYMLINKS.txt"
+        private const val SYMLINK_SEPARATOR = '←'
+        private const val BOOTSTRAP_SOURCE_DATA_DIRECTORY = "/data/data/com.termux"
+        private const val OWNER_READ_WRITE_EXECUTE = 0x1C0
+        private const val MAX_ENTRIES = 10_000
+        private const val MAX_SYMLINKS_BYTES = 2 * 1024 * 1024
+        private const val MAX_TEXT_FILE_BYTES = 8 * 1024 * 1024L
+        private const val MAX_UNPACKED_BYTES = 512 * 1024 * 1024L
+        private const val ROOTFS_SETUP_MARKER = "oneide-rootfs-setup-v3"
     }
 }

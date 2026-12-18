@@ -32,6 +32,26 @@ internal data class KoogToolResult(
         image = image,
         imageMimeType = imageMimeType,
     )
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (javaClass != other?.javaClass) return false
+
+        other as KoogToolResult
+
+        if (response != other.response) return false
+        if (!image.contentEquals(other.image)) return false
+        if (imageMimeType != other.imageMimeType) return false
+
+        return true
+    }
+
+    override fun hashCode(): Int {
+        var result = response.hashCode()
+        result = 31 * result + (image?.contentHashCode() ?: 0)
+        result = 31 * result + imageMimeType.hashCode()
+        return result
+    }
 }
 
 internal fun createKoogToolRegistry(
@@ -103,6 +123,7 @@ internal class KoogAssistantTool(
                 }
             },
             parallelizable = parallelizable,
+            executionTimeoutMillis = specification.executionTimeoutMillis,
         )
     }
 
@@ -130,7 +151,7 @@ private fun ToolSpec.toKoogDescriptor(): ToolDescriptor {
     require(undeclaredRequired.isEmpty()) {
         "Tool '$name' requires undeclared parameters: ${undeclaredRequired.joinToString()}."
     }
-    val descriptors = properties.map { (parameterName, parameterSchema) ->
+    val descriptors = properties.map { [parameterName, parameterSchema] ->
         val objectSchema = parameterSchema as? JsonObject
             ?: error("Tool '$name' parameter '$parameterName' must have an object schema.")
         objectSchema.toKoogParameter(parameterName)
@@ -194,7 +215,7 @@ private fun JsonObject.toKoogParameterType(parameterName: String): ToolParameter
         "object" -> {
             val properties = (this["properties"] as? JsonObject)
                 .orEmpty()
-                .map { (propertyName, propertySchema) ->
+                .map { [propertyName, propertySchema] ->
                     val objectSchema = propertySchema as? JsonObject
                         ?: error("Nested parameter '$parameterName.$propertyName' must have an object schema.")
                     objectSchema.toKoogParameter(propertyName)

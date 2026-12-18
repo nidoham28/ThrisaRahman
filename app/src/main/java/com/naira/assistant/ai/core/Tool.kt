@@ -18,6 +18,7 @@ data class Tool(
     val needsApproval: (JsonElement) -> Boolean = { false },
     val execute: suspend (JsonElement) -> List<UIMessagePart>,
     val parallelizable: Boolean = false,
+    val executionTimeoutMillis: Long? = null,
 )
 
 @Serializable

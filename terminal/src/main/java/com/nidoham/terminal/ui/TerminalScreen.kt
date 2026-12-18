@@ -66,7 +66,6 @@ fun TerminalScreen(
     initialCommand: String? = null,
     readOnly: Boolean = false,
     showExtraKeys: Boolean = true,
-    adjustForIme: Boolean = true,
 ) {
     val context = LocalContext.current
     var terminalView by remember { mutableStateOf<TerminalView?>(null) }
@@ -179,7 +178,7 @@ fun TerminalScreen(
             .fillMaxSize()
             .then(if (reserveStatusBarSpace) Modifier.statusBarsPadding() else Modifier)
             .then(if (reserveNavigationBarSpace) Modifier.navigationBarsPadding() else Modifier)
-            .then(if (!readOnly && adjustForIme) Modifier.imePadding() else Modifier)
+            .then(if (readOnly) Modifier else Modifier.imePadding())
             .background(terminalBackground)
     ) {
         if (statusMessage.startsWith("Bootstrap failed")) {
