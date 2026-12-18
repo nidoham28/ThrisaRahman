@@ -1,8 +1,8 @@
 package com.naira.assistant.ai
 
-import me.rerere.ai.core.MessageRole
-import me.rerere.ai.ui.UIMessage
-import me.rerere.ai.ui.UIMessagePart
+import com.naira.assistant.ai.core.MessageRole
+import com.naira.assistant.ai.chat.UIMessage
+import com.naira.assistant.ai.chat.UIMessagePart
 
 internal const val MAX_CONVERSATION_HISTORY_TURNS = 8
 internal const val MAX_CONVERSATION_HISTORY_CHARACTERS = 24_000

@@ -1,9 +1,8 @@
 package com.naira.assistant.ai
 
-import me.rerere.ai.core.ReasoningLevel
-import me.rerere.ai.provider.Model
-import me.rerere.ai.provider.ModelAbility
-import me.rerere.ai.provider.TextGenerationParams
+import com.naira.assistant.ai.core.ReasoningLevel
+import com.naira.assistant.ai.model.Model
+import com.naira.assistant.ai.model.ModelAbility
 
 /**
  * Internal sampling profile for every assistant request.
@@ -11,7 +10,7 @@ import me.rerere.ai.provider.TextGenerationParams
  * These values are deliberately not user-facing: the assistant keeps one tuned profile so replies
  * stay focused and consistent without exposing knobs the user cannot meaningfully evaluate.
  *
- * Providers only receive the fields their API documents (see [TextGenerationParams]), so the same
+ * Koog receives the fields their API documents (see [AssistantGenerationParams]), so the same
  * profile is safe across Gemini, OpenRouter, Tokens BD, custom OpenAI-compatible endpoints, Claude
  * and the Responses API:
  *
@@ -85,7 +84,7 @@ internal object AssistantSampling {
         reasoningLevel: ReasoningLevel,
         answerTokens: Int = ANSWER_MAX_TOKENS,
         seed: Int? = null,
-    ): TextGenerationParams = TextGenerationParams(
+    ): AssistantGenerationParams = AssistantGenerationParams(
         model = model,
         temperature = TEMPERATURE,
         topP = TOP_P,

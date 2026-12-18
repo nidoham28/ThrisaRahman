@@ -2,7 +2,7 @@ package com.naira.assistant.ai
 
 import com.naira.assistant.tool.domain.universalToolDescription
 import com.naira.assistant.tool.ToolRegistry
-import me.rerere.ai.agent.AgentFinishReason
+import com.naira.assistant.ai.agent.AgentFinishReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

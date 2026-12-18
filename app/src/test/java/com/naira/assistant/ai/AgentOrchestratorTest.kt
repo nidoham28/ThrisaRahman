@@ -3,9 +3,9 @@ package com.naira.assistant.ai
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import me.rerere.ai.core.MessageRole
-import me.rerere.ai.ui.UIMessage
-import me.rerere.ai.ui.UIMessagePart
+import com.naira.assistant.ai.core.MessageRole
+import com.naira.assistant.ai.chat.UIMessage
+import com.naira.assistant.ai.chat.UIMessagePart
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

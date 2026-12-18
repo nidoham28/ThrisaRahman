@@ -1,8 +1,8 @@
 package com.naira.assistant.ai
 
-import me.rerere.ai.core.ReasoningLevel
-import me.rerere.ai.provider.Model
-import me.rerere.ai.provider.ModelAbility
+import com.naira.assistant.ai.core.ReasoningLevel
+import com.naira.assistant.ai.model.Model
+import com.naira.assistant.ai.model.ModelAbility
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

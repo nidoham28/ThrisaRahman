@@ -1,6 +1,6 @@
 package com.naira.assistant.presentation.main
 
-import me.rerere.ai.ui.UIMessagePart as AgentPart
+import com.naira.assistant.ai.chat.UIMessagePart as AgentPart
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

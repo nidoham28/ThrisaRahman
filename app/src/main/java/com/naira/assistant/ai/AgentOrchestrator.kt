@@ -12,9 +12,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import me.rerere.ai.core.MessageRole
-import me.rerere.ai.ui.UIMessage
-import me.rerere.ai.ui.UIMessagePart
+import com.naira.assistant.ai.core.MessageRole
+import com.naira.assistant.ai.chat.UIMessage
+import com.naira.assistant.ai.chat.UIMessagePart
 
 const val DELEGATE_TOOL_NAME = "delegate_to_specialists"
 

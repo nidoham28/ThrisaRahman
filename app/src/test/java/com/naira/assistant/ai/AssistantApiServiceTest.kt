@@ -15,11 +15,10 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import me.rerere.ai.core.InputSchema
-import me.rerere.ai.core.ReasoningLevel
-import me.rerere.ai.provider.ProviderSetting
-import me.rerere.ai.provider.ModelAbility
-import me.rerere.ai.ui.UIMessagePart
+import com.naira.assistant.ai.core.InputSchema
+import com.naira.assistant.ai.core.ReasoningLevel
+import com.naira.assistant.ai.model.ModelAbility
+import com.naira.assistant.ai.chat.UIMessagePart
 import com.naira.assistant.domain.settings.AssistantProvider
 import okhttp3.Request
 import org.junit.Assert.assertFalse
@@ -192,7 +191,7 @@ class AssistantApiServiceTest {
         val setting = createAssistantProviderSetting(
             provider = AssistantProvider.OPENROUTER,
             apiKey = "Bearer \"sk-or-v1-abc\"",
-        ) as ProviderSetting.OpenAI
+        )
 
         assertEquals("sk-or-v1-abc", setting.apiKey)
     }
@@ -212,11 +211,10 @@ class AssistantApiServiceTest {
         val setting = createAssistantProviderSetting(
             provider = AssistantProvider.OPENROUTER,
             apiKey = " openrouter-key ",
-        ) as ProviderSetting.OpenAI
+        )
 
         assertEquals("openrouter-key", setting.apiKey)
         assertEquals("https://openrouter.ai/api/v1", setting.baseUrl)
-        assertFalse(setting.useResponseApi)
     }
 
     @Test
@@ -224,22 +222,24 @@ class AssistantApiServiceTest {
         val setting = createAssistantProviderSetting(
             provider = AssistantProvider.TOKENS_BD,
             apiKey = " tok_live-test ",
-        ) as ProviderSetting.OpenAI
+        )
 
         assertEquals("tok_live-test", setting.apiKey)
         assertEquals("https://tokens.bd/v1", setting.baseUrl)
-        assertFalse(setting.useResponseApi)
     }
 
     @Test
-    fun `uses the supported Google GenerateContent API for Gemini assistant`() {
+    fun `uses the official Gemini OpenAI-compatible endpoint`() {
         val setting = createAssistantProviderSetting(
             provider = AssistantProvider.GEMINI,
             apiKey = " gemini-key ",
-        ) as ProviderSetting.Google
+        )
 
         assertEquals("gemini-key", setting.apiKey)
-        assertFalse(setting.useInteractionsApi)
+        assertEquals(
+            "https://generativelanguage.googleapis.com/v1beta/openai/",
+            setting.baseUrl,
+        )
     }
 
     @Test
@@ -275,7 +275,7 @@ class AssistantApiServiceTest {
             provider = AssistantProvider.CUSTOM,
             apiKey = " custom-key ",
             providerBaseUrl = " https://custom.example/v1 ",
-        ) as ProviderSetting.OpenAI
+        )
         assertEquals("custom-key", custom.apiKey)
         assertEquals("https://custom.example/v1", custom.baseUrl)
 
@@ -283,7 +283,7 @@ class AssistantApiServiceTest {
             provider = AssistantProvider.TOKENS_BD,
             apiKey = "tokens-key",
             providerBaseUrl = "https://ignored.example/v1",
-        ) as ProviderSetting.OpenAI
+        )
         assertEquals(AssistantProvider.TOKENS_BD.info.defaultBaseUrl, tokensBd.baseUrl)
     }
 

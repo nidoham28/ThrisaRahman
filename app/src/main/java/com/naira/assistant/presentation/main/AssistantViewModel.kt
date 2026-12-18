@@ -55,12 +55,12 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import me.rerere.ai.agent.AgentEvent
-import me.rerere.ai.agent.AgentFinishReason
-import me.rerere.ai.core.MessageRole
-import me.rerere.ai.core.ReasoningLevel
-import me.rerere.ai.ui.UIMessage as AgentMessage
-import me.rerere.ai.ui.UIMessagePart as AgentPart
+import com.naira.assistant.ai.agent.AgentEvent
+import com.naira.assistant.ai.agent.AgentFinishReason
+import com.naira.assistant.ai.core.MessageRole
+import com.naira.assistant.ai.core.ReasoningLevel
+import com.naira.assistant.ai.chat.UIMessage as AgentMessage
+import com.naira.assistant.ai.chat.UIMessagePart as AgentPart
 import androidx.core.net.toUri
 import com.naira.assistant.ai.AssistantToolResult
 import com.naira.assistant.ai.IntentResolver

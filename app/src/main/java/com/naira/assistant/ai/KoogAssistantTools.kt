@@ -17,9 +17,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
-import me.rerere.ai.core.InputSchema
-import me.rerere.ai.core.Tool as AssistantTool
-import me.rerere.ai.ui.UIMessagePart
+import com.naira.assistant.ai.core.InputSchema
+import com.naira.assistant.ai.core.Tool as AssistantTool
+import com.naira.assistant.ai.chat.UIMessagePart
 
 @Serializable
 internal data class KoogToolResult(

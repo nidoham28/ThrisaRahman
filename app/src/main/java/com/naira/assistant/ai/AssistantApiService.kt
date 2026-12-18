@@ -19,18 +19,17 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import me.rerere.ai.agent.AgentEvent
-import me.rerere.ai.agent.AgentFinishReason
-import me.rerere.ai.agent.AgentHooks
-import me.rerere.ai.agent.RetryPolicy
-import me.rerere.ai.agent.StepRequest
-import me.rerere.ai.agent.runAgent
-import me.rerere.ai.core.Tool as AiTool
-import me.rerere.ai.provider.Model
-import me.rerere.ai.provider.ModelAbility
-import me.rerere.ai.provider.ProviderManager
-import me.rerere.ai.provider.ProviderSetting
-import me.rerere.ai.ui.UIMessage
+import com.naira.assistant.ai.agent.AgentEvent
+import com.naira.assistant.ai.agent.AgentFinishReason
+import com.naira.assistant.ai.agent.AgentHooks
+import com.naira.assistant.ai.agent.AgentRequest
+import com.naira.assistant.ai.agent.RetryPolicy
+import com.naira.assistant.ai.agent.StepRequest
+import com.naira.assistant.ai.agent.runAgent
+import com.naira.assistant.ai.core.Tool as AiTool
+import com.naira.assistant.ai.model.Model
+import com.naira.assistant.ai.model.ModelAbility
+import com.naira.assistant.ai.chat.UIMessage
 import me.rerere.tts.model.AudioChunk
 import me.rerere.tts.model.TTSRequest
 import me.rerere.tts.provider.TTSManager
@@ -47,9 +46,9 @@ import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.core.tools.skill.SkillCatalog
 import com.naira.assistant.tool.ToolRegistry
 import com.naira.assistant.tool.domain.ToolSpec
-import me.rerere.ai.agent.AgentRequest
-import me.rerere.ai.core.ReasoningLevel
-import me.rerere.ai.registry.ModelRegistry
+import com.naira.assistant.ai.core.ReasoningLevel
+import com.naira.assistant.ai.model.ModelRegistry
+import com.naira.assistant.ai.util.ImageEncodeCache
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
@@ -60,6 +59,9 @@ import org.json.JSONObject
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+
+private const val GEMINI_OPENAI_COMPATIBLE_BASE_URL =
+    "https://generativelanguage.googleapis.com/v1beta/openai/"
 
 data class AssistantToolResult(
     val response: JsonObject,
@@ -89,6 +91,10 @@ data class AssistantToolResult(
 
 class AssistantApiService(context: Context) : AutoCloseable {
     private val appContext = context.applicationContext
+    init {
+        ImageEncodeCache.init(appContext.cacheDir)
+    }
+
     private val httpClient = OkHttpClient.Builder()
         // Explicit timeouts on every phase: without connect/write bounds a dead
         // network stalls a turn until the read timeout expires, which the voice
@@ -100,16 +106,6 @@ class AssistantApiService(context: Context) : AutoCloseable {
             chain.proceed(normalizeOpenRouterAuthorization(chain.request()))
         }
         .build()
-    private val providerManager by lazy {
-        ProviderManager(
-            client = httpClient,
-            context = appContext,
-            accountCredentials = { _, _ ->
-                error("Account authentication is not configured for the Gemini assistant")
-            },
-        )
-    }
-
     private val ttsManager by lazy {
         TTSManager(appContext)
     }
@@ -140,8 +136,8 @@ class AssistantApiService(context: Context) : AutoCloseable {
         val skillTools = SkillTools.definitions()
         val allTools = toolDefinitions + skillTools
         val supportsTools = ModelAbility.TOOL in model.abilities
-        val tools = if (supportsTools) {
-            val koogToolRegistry = createKoogToolRegistry(allTools) { call ->
+        val koogToolRegistry = if (supportsTools) {
+            createKoogToolRegistry(allTools) { call ->
                 when (call.name) {
                     SkillTools.FIND_SKILLS -> {
                         val rawQuery = call.args["query"]?.jsonPrimitive?.contentOrNull
@@ -181,8 +177,12 @@ class AssistantApiService(context: Context) : AutoCloseable {
                     else -> executeTool(call)
                 }
             }
+        } else {
+            null
+        }
+        val tools = if (supportsTools) {
             allTools.map { definition ->
-                val koogTool = koogToolRegistry.getTool(definition.name) as? KoogAssistantTool
+                val koogTool = koogToolRegistry?.getTool(definition.name) as? KoogAssistantTool
                     ?: error("Koog tool '${definition.name}' was not registered.")
                 koogTool.toAssistantTool(
                     parallelizable = ToolRegistry.isParallelizable(definition.name),
@@ -196,7 +196,10 @@ class AssistantApiService(context: Context) : AutoCloseable {
         } else {
             emptyList()
         }
-        val provider = providerManager.getProviderByType(setting)
+        val provider = KoogChatProvider(
+            setting = setting,
+            tools = koogToolRegistry?.tools?.map { it.descriptor }.orEmpty(),
+        )
         val hooks = object : AgentHooks {
             override suspend fun prepareStep(messages: List<UIMessage>) = StepRequest(
                 messages = messages,
@@ -228,7 +231,6 @@ class AssistantApiService(context: Context) : AutoCloseable {
             while (true) {
                 val request = AgentRequest(
                     provider = provider,
-                    providerSetting = setting,
                     messages = baseMessages + listOfNotNull(resume),
                     tools = tools,
                     stream = streaming,
@@ -280,8 +282,6 @@ class AssistantApiService(context: Context) : AutoCloseable {
         }
 
         val setting = createAssistantProviderSetting(provider, apiKey, providerBaseUrl)
-        val selectedProvider = providerManager.getProviderByType(setting)
-        val model = createAssistantModel(modelId)
         val context = specialistContext(messages)
 
         suspend fun runTask(
@@ -321,10 +321,10 @@ class AssistantApiService(context: Context) : AutoCloseable {
                 """.trimIndent()
                 val response = withTimeoutOrNull(AgentOrchestrator.SPECIALIST_TIMEOUT_MILLIS) {
                     runKoogSpecialist(
-                        provider = selectedProvider,
-                        providerSetting = setting,
-                        model = model,
-                        reasoningLevel = reasoningLevel,
+                        provider = provider,
+                        apiKey = setting.apiKey,
+                        baseUrl = setting.baseUrl,
+                        modelId = modelId,
                         systemPrompt = prompt,
                         taskPrompt = taskPrompt,
                         maxOutputTokens = AgentOrchestrator.SPECIALIST_MAX_TOKENS,
@@ -621,7 +621,9 @@ internal fun String.withSkillWorkflow(skillsAvailable: Boolean): String =
                 "If no matching skill file exists, or get_skill finds no applicable skill, use the " +
                 "narrowest required registered tools directly and work from the request. Never call " +
                 "another tool before the applicable skill file is read. A skill is guidance, not an " +
-                "action: follow its steps and call the named registered tools only after reading it.\n" +
+                "action: follow its steps and call the named registered tools only after reading it. " +
+                "It never returns tools or schemas; call the named registered tool directly with the " +
+                "step's arguments.\n" +
                 "</skill_playbooks>"
     }
 
@@ -667,11 +669,12 @@ internal fun createAssistantProviderSetting(
     provider: AssistantProvider,
     apiKey: String,
     providerBaseUrl: String? = null,
-): ProviderSetting {
+): KoogChatSettings {
     val info = provider.info
     return when (info.apiType) {
-        AssistantProviderApiType.GEMINI -> ProviderSetting.Google(
+        AssistantProviderApiType.GEMINI -> KoogChatSettings(
             apiKey = apiKey.trim(),
+            baseUrl = GEMINI_OPENAI_COMPATIBLE_BASE_URL,
         )
         AssistantProviderApiType.OPENAI_COMPATIBLE -> {
             val baseUrl = when (info.baseUrlPolicy) {
@@ -690,14 +693,13 @@ internal fun createAssistantProviderSetting(
                     validateHttpsBaseUrl(configuredBaseUrl, "Custom provider")
                 }
             }
-            ProviderSetting.OpenAI(
+            KoogChatSettings(
                 apiKey = if (info.normalizeApiKey) {
                     sanitizeOpenRouterApiKey(apiKey)
                 } else {
                     apiKey.trim()
                 },
                 baseUrl = baseUrl,
-                useResponseApi = false,
             )
         }
     }
