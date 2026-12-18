@@ -69,13 +69,15 @@ android {
 }
 
 dependencies {
-    implementation(project(":common"))
-
     implementation(libs.androidx.core.ktx)
-    implementation(libs.okhttp)
-
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.kotlinx.coroutines.core)
+    api(libs.okhttp)
+    api(libs.okhttp.sse)
+    api(libs.okhttp.logging)
+    api(libs.kotlinx.serialization.json)
+    api(libs.kotlinx.coroutines.core)
+    api(libs.kotlinx.datetime)
+    api(libs.commons.text)
+    api(libs.quickjs)
 
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.ui)

@@ -1,7 +1,7 @@
 package me.rerere.ai.util
 
 import android.util.Log
-import me.rerere.ai.BuildConfig
+import com.naira.assistant.BuildConfig
 
 /**
  * Prints the request body, and only does so in debug builds.

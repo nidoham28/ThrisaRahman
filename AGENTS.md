@@ -20,14 +20,12 @@ Actual source code and verified project configuration are the final authority.
 
 ## 2. Fixed Module Architecture
 
-The project currently consists of six Gradle modules:
+The project currently consists of four Gradle modules:
 
 | Module | Responsibility |
 |---|---|
-| `:app` | Android application, UI and application integration |
-| `:ai` | AI agent runtime, model providers and streaming |
-| `:common` | Shared utilities and infrastructure |
-| `:speech` | Speech recognition, TTS and audio processing |
+| `:app` | Android application, UI, Koog agent runtime and AI provider integration |
+| `:speech` | Speech recognition, TTS, audio processing and shared runtime utilities |
 | `:terminal` | PTY transport and terminal engine |
 | `:onnx` | ONNX Runtime and on-device inference |
 
@@ -35,6 +33,8 @@ The project currently consists of six Gradle modules:
 
 - Do not introduce a `:search` module.
 - Do not restore the removed `:search` module without an explicit requirement.
+- Keep AI agent and provider code in `:app`; Koog supplies the agent runtime while existing provider adapters remain available.
+- Keep the former shared utility APIs under `:speech` so speech and app code can continue using them without a `:common` module.
 - Preserve the responsibilities of existing modules.
 - New modules may be introduced when architecturally justified.
 - Existing modules may be reorganized when necessary.
@@ -42,7 +42,7 @@ The project currently consists of six Gradle modules:
 - Avoid circular dependencies.
 - Prefer clear public APIs and modular boundaries.
 
-The six-module architecture is the current baseline, not a restriction against necessary architectural improvements.
+The four-module architecture is the current baseline, not a restriction against necessary architectural improvements.
 
 ---
 
@@ -53,8 +53,6 @@ The AI agent has full development permissions across the entire repository.
 | Project Area | Permission |
 |---|---|
 | `app/` | Full access |
-| `ai/` | Full access |
-| `common/` | Full access |
 | `speech/` | Full access |
 | `terminal/` | Full access |
 | `onnx/` | Full access |
@@ -113,6 +111,7 @@ Responsibilities:
 - MainActivity and Compose navigation.
 - UI screens and components.
 - ViewModels and application state.
+- Koog agent runtime and existing AI provider integrations.
 - Application and domain integration.
 - AI tool definitions, registration and execution.
 - Settings and user preferences.
@@ -123,44 +122,7 @@ Responsibilities:
 
 Keep UI, business logic, data access and service responsibilities appropriately separated.
 
-### 4.2 `:ai` — AI Engine
-
-Responsibilities:
-
-- Provider-independent agent loop.
-- AI model and provider adapters.
-- Message and streaming event models.
-- Model registry.
-- Request construction and utilities.
-- Tool-call orchestration.
-- Provider-specific request and response handling.
-
-Rules:
-
-- Keep provider-specific logic isolated.
-- Preserve streaming and tool-call contracts.
-- Avoid unnecessary coupling to UI.
-- Improve the agent architecture when technically justified.
-- Support new providers and capabilities through maintainable abstractions.
-
-### 4.3 `:common` — Shared Infrastructure
-
-Responsibilities:
-
-- Shared Android primitives.
-- HTTP utilities.
-- SSE primitives.
-- Common utility classes.
-- Reusable infrastructure.
-
-Rules:
-
-- Keep shared components reusable.
-- Avoid unnecessary feature-specific dependencies.
-- Prevent circular dependencies.
-- Move genuinely shared functionality here when appropriate.
-
-### 4.4 `:speech` — Speech Engine
+### 4.2 `:speech` — Speech Engine and Shared Runtime Utilities
 
 Responsibilities:
 
@@ -170,6 +132,7 @@ Responsibilities:
 - Audio chunk models.
 - Audio synthesis.
 - Playback controller.
+- Shared HTTP/SSE helpers, cache utilities and runtime support retained from the former `:common` module.
 
 Rules:
 
@@ -178,8 +141,9 @@ Rules:
 - Handle cancellation and lifecycle.
 - Avoid blocking the main thread.
 - Keep application-level voice orchestration in `:app`.
+- Keep shared utility APIs reusable and avoid circular dependencies.
 
-### 4.5 `:terminal` — Terminal Engine
+### 4.3 `:terminal` — Terminal Engine
 
 Responsibilities:
 
@@ -197,7 +161,7 @@ Rules:
 - Keep terminal engine logic reusable.
 - Avoid duplicating terminal functionality.
 
-### 4.6 `:onnx` — On-device Inference
+### 4.4 `:onnx` — On-device Inference
 
 Responsibilities:
 
@@ -435,16 +399,10 @@ Ask for clarification only when requirements are genuinely ambiguous or an actio
 Naira Assistant/
 │
 ├── app/
-│   └── Android application, UI and integration
-│
-├── ai/
-│   └── AI agent engine and model providers
-│
-├── common/
-│   └── Shared infrastructure and utilities
+│   └── Android application, UI, Koog agent runtime and AI provider integrations
 │
 ├── speech/
-│   └── ASR, TTS and audio processing
+│   └── ASR, TTS, audio processing and shared runtime utilities
 │
 ├── terminal/
 │   └── PTY and terminal engine

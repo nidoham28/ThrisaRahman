@@ -319,37 +319,15 @@ class AssistantApiService(context: Context) : AutoCloseable {
                     actions, or delegate further.
                 """.trimIndent()
                 val response = withTimeoutOrNull(AgentOrchestrator.SPECIALIST_TIMEOUT_MILLIS) {
-                    var finalText: String? = null
-                    val request = AgentRequest(
+                    runKoogSpecialist(
                         provider = selectedProvider,
                         providerSetting = setting,
-                        messages = listOf(
-                            UIMessage.system(prompt),
-                            UIMessage.user(taskPrompt),
-                        ),
-                        tools = emptyList(),
-                        stream = true,
-                        maxSteps = AgentOrchestrator.SPECIALIST_MAX_STEPS,
-                        retry = RetryPolicy.NETWORK,
+                        model = model,
+                        reasoningLevel = reasoningLevel,
+                        systemPrompt = prompt,
+                        taskPrompt = taskPrompt,
+                        maxOutputTokens = AgentOrchestrator.SPECIALIST_MAX_TOKENS,
                     )
-                    val hooks = object : AgentHooks {
-                        override suspend fun prepareStep(messages: List<UIMessage>) = StepRequest(
-                            messages = messages,
-                            // Specialists answer in one short paragraph, so they keep the tuned
-                            // sampling profile but not the full assistant output budget.
-                            params = AssistantSampling.params(
-                                model = model,
-                                reasoningLevel = reasoningLevel,
-                                answerTokens = AgentOrchestrator.SPECIALIST_MAX_TOKENS,
-                            ),
-                        )
-                    }
-                    runAgent(request, hooks).collect { event ->
-                        if (event is AgentEvent.Finished) {
-                            finalText = event.message.toText()
-                        }
-                    }
-                    finalText
                 }
                 when {
                     response == null -> SpecialistOutcome(

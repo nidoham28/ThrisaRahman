@@ -134,18 +134,25 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        optIn.add("kotlin.uuid.ExperimentalUuidApi")
+        optIn.add("kotlin.time.ExperimentalTime")
     }
 }
 
 dependencies {
-    implementation(project(":ai"))
-    implementation(project(":common"))
     implementation(project(":speech"))
     implementation(project(":onnx"))
     implementation(project(":terminal"))
 
     implementation(libs.newpipeextractor)
     implementation(libs.koog.agents)
+    implementation(libs.okhttp)
+    implementation(libs.okhttp.sse)
+    implementation(libs.okhttp.logging)
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.datetime)
+    implementation(libs.commons.text)
+    implementation(libs.quickjs)
 
     // এটা মিসিং ছিল — @Serializable চালাতে runtime লাগে
     implementation(libs.kotlinx.serialization.json)
@@ -179,6 +186,7 @@ dependencies {
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
