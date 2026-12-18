@@ -65,6 +65,22 @@ class StreamChunkHandlerTest {
     }
 
     @Test
+    fun `tool call end retains provider metadata`() {
+        var messages = listOf(UIMessage.user("use a tool"))
+        val handler = StreamChunkHandler(model)
+        val metadata = GoogleThoughtMetadata("signature").toMetadata()
+
+        messages = handler.handle(messages, StreamChunk.ToolCallStart("call-1"))
+        messages = handler.handle(
+            messages,
+            StreamChunk.ToolCallEnd("call-1", metadata),
+        )
+
+        val tool = messages.last().parts.single() as UIMessagePart.Tool
+        assertEquals("signature", tool.metadataAs<GoogleThoughtMetadata>()?.thoughtSignature)
+    }
+
+    @Test
     fun `interleaved text chunks should be merged by id`() {
         var messages = listOf(UIMessage.user("hello"))
         val handler = StreamChunkHandler(model)

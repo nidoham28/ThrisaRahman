@@ -1,15 +1,15 @@
 [versions]
 agp = "9.5.3"
 annotation = "1.11.0"
-coreKtx = "1.19.1"
+coreKtx = "1.20.0"
 exifinterface = "1.4.2"
 junit = "4.13.2"
 junitVersion = "1.3.0"
 espressoCore = "3.7.0"
-ktorClientAndroid = "3.6.2"
-ktorClientContentNegotiation = "3.6.2"
-ktorClientCore = "3.6.2"
-ktorSerializationKotlinxJson = "3.6.2"
+ktorClientAndroid = "3.6.3"
+ktorClientContentNegotiation = "3.6.3"
+ktorClientCore = "3.6.3"
+ktorSerializationKotlinxJson = "3.6.3"
 supabase = "3.9.0"
 lifecycleRuntimeKtx = "2.11.1"
 activityCompose = "1.13.0"
@@ -25,7 +25,7 @@ serializationJson = "1.13.0"
 kotlinxCoroutines = "1.11.0"
 kotlinxDatetime = "0.8.0"
 commonsText = "1.15.0"
-quickjs = "1.1.3"
+quickjs = "1.1.4"
 coil = "3.7.0"
 
 # speech module
@@ -36,6 +36,7 @@ jsoup = "1.24.1"
 appcompat = "1.8.0"
 material = "1.14.0"
 koog = "1.4.0"
+koogGoogleClient = "1.4.0-beta"
 
 
 multiplatform-nav3-ui = "1.2.0"
@@ -67,6 +68,8 @@ guava-listenablefuture = { group = "com.google.guava", name = "listenablefuture"
 
 # ai / common modules
 koog-agents = { module = "ai.koog:koog-agents", version.ref = "koog" }
+koog-google-client = { module = "ai.koog:prompt-executor-google-client-android", version.ref = "koogGoogleClient" }
+koog-openrouter-client = { module = "ai.koog:prompt-executor-openrouter-client-android", version.ref = "koog" }
 ktor-client-android = { module = "io.ktor:ktor-client-android", version.ref = "ktorClientAndroid" }
 ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktorClientContentNegotiation" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktorClientCore" }

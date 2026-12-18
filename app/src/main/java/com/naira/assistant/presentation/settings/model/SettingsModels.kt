@@ -36,7 +36,7 @@ internal enum class EditField(
     ),
     GEMINI_MODEL(
         "Gemini model ID",
-        "Enter a Gemini API model ID, for example gemini-3.5-flash-lite.",
+        "Enter a Gemini API model ID, for example gemini-3.1-flash-lite.",
         AssistantProvider.GEMINI.defaultModelId,
         requiresNonBlank = true,
     ),

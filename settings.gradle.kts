@@ -44,6 +44,12 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven {
+            url = uri("https://packages.jetbrains.team/maven/p/grazi/grazie-platform-public")
+            content {
+                includeModule("ai.koog", "prompt-executor-google-client-android")
+            }
+        }
         maven { url = uri("https://jitpack.io") }
     }
 }

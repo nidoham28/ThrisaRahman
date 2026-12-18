@@ -1,6 +1,7 @@
 package com.naira.assistant.domain
 
 import com.naira.assistant.domain.settings.AssistantProvider
+import com.naira.assistant.domain.settings.resolveGeminiModelId
 import com.naira.assistant.domain.settings.resolveSelectedProvider
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -38,6 +39,18 @@ class ApiKeyStorageTest {
         assertEquals(
             AssistantProvider.TOKENS_BD,
             resolveSelectedProvider("tokens_bd", "gemini"),
+        )
+    }
+
+    @Test
+    fun `migrates the previous Gemini default while preserving custom model IDs`() {
+        assertEquals(
+            "gemini-3.1-flash-lite",
+            resolveGeminiModelId("gemini-3.5-flash-lite"),
+        )
+        assertEquals(
+            "gemini-custom-model",
+            resolveGeminiModelId("gemini-custom-model"),
         )
     }
 }

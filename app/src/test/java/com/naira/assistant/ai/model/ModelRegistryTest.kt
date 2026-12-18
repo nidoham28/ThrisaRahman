@@ -51,6 +51,20 @@ class ModelRegistryTest {
     }
 
     @Test
+    fun testGemini31FlashLite() {
+        assertTrue(ModelRegistry.GEMINI_3_1_FLASH_LITE.match("gemini-3.1-flash-lite"))
+        assertTrue(ModelRegistry.GEMINI_3_SERIES.match("gemini-3.1-flash-lite"))
+        assertEquals(
+            listOf(Modality.TEXT, Modality.IMAGE),
+            ModelRegistry.MODEL_INPUT_MODALITIES.getData("gemini-3.1-flash-lite"),
+        )
+        assertEquals(
+            listOf(ModelAbility.TOOL, ModelAbility.REASONING),
+            ModelRegistry.MODEL_ABILITIES.getData("gemini-3.1-flash-lite"),
+        )
+    }
+
+    @Test
     fun testClaudeSeries() {
         assertTrue(ModelRegistry.CLAUDE_SERIES.match("claude-sonnet-4.5-20250929"))
         assertTrue(ModelRegistry.CLAUDE_SERIES.match("claude-4.5-sonnet"))

@@ -49,6 +49,9 @@ import com.naira.assistant.tool.domain.ToolSpec
 import com.naira.assistant.ai.core.ReasoningLevel
 import com.naira.assistant.ai.model.ModelRegistry
 import com.naira.assistant.ai.util.ImageEncodeCache
+import com.naira.assistant.ai.provider.jsonCodec
+import com.naira.assistant.ai.provider.openrouter.normalizeOpenRouterAuthorization
+import com.naira.assistant.ai.provider.openrouter.sanitizeOpenRouterApiKey
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
@@ -60,8 +63,7 @@ import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-private const val GEMINI_OPENAI_COMPATIBLE_BASE_URL =
-    "https://generativelanguage.googleapis.com/v1beta/openai/"
+private const val GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com"
 
 data class AssistantToolResult(
     val response: JsonObject,
@@ -627,44 +629,6 @@ internal fun String.withSkillWorkflow(skillsAvailable: Boolean): String =
                 "</skill_playbooks>"
     }
 
-/**
- * Cleans an OpenRouter key as the user pasted it: outer quotes, stray spacing
- * and an accidental "Bearer" prefix (a saved "Bearer sk-or-…" becomes a wire
- * header of "Bearer Bearer sk-or-…", which OpenRouter rejects with
- * "Missing Authentication header").
- */
-internal fun sanitizeOpenRouterApiKey(raw: String): String {
-    var token = raw.trim()
-    val bearerPrefix = Regex("^bearer\\s+", RegexOption.IGNORE_CASE)
-    while (true) {
-        val stripped = when {
-            token.length >= 2 &&
-                ((token.first() == '"' && token.last() == '"') ||
-                    (token.first() == '\'' && token.last() == '\'')) ->
-                token.substring(1, token.length - 1).trim()
-            else -> bearerPrefix.replace(token, "").trim()
-        }
-        if (stripped == token) return token
-        token = stripped
-    }
-}
-
-internal fun normalizeOpenRouterAuthorization(request: Request): Request {
-    if (request.url.host != "openrouter.ai") return request
-
-    val apiKey = request.headers.values("Authorization")
-        .asReversed()
-        .firstNotNullOfOrNull { header ->
-            if (!header.startsWith("Bearer ", ignoreCase = true)) return@firstNotNullOfOrNull null
-            sanitizeOpenRouterApiKey(header.substringAfter(' ')).takeIf(String::isNotEmpty)
-        }
-        ?: error("OpenRouter API key is missing from the request authorization header.")
-
-    return request.newBuilder()
-        .header("Authorization", "Bearer $apiKey")
-        .build()
-}
-
 internal fun createAssistantProviderSetting(
     provider: AssistantProvider,
     apiKey: String,
@@ -674,7 +638,8 @@ internal fun createAssistantProviderSetting(
     return when (info.apiType) {
         AssistantProviderApiType.GEMINI -> KoogChatSettings(
             apiKey = apiKey.trim(),
-            baseUrl = GEMINI_OPENAI_COMPATIBLE_BASE_URL,
+            baseUrl = GEMINI_API_BASE_URL,
+            codec = provider.jsonCodec(),
         )
         AssistantProviderApiType.OPENAI_COMPATIBLE -> {
             val baseUrl = when (info.baseUrlPolicy) {
@@ -700,6 +665,7 @@ internal fun createAssistantProviderSetting(
                     apiKey.trim()
                 },
                 baseUrl = baseUrl,
+                codec = provider.jsonCodec(),
             )
         }
     }

@@ -19,10 +19,16 @@ import com.naira.assistant.ai.core.InputSchema
 import com.naira.assistant.ai.core.ReasoningLevel
 import com.naira.assistant.ai.model.ModelAbility
 import com.naira.assistant.ai.chat.UIMessagePart
+import com.naira.assistant.ai.provider.openrouter.normalizeOpenRouterAuthorization
+import com.naira.assistant.ai.provider.openrouter.sanitizeOpenRouterApiKey
+import com.naira.assistant.ai.provider.google.GoogleJsonCodec
+import com.naira.assistant.ai.provider.openai_compatible.OpenAICompatibleJsonCodec
+import com.naira.assistant.ai.provider.openrouter.OpenRouterJsonCodec
 import com.naira.assistant.domain.settings.AssistantProvider
 import okhttp3.Request
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -215,6 +221,8 @@ class AssistantApiServiceTest {
 
         assertEquals("openrouter-key", setting.apiKey)
         assertEquals("https://openrouter.ai/api/v1", setting.baseUrl)
+        assertEquals(AssistantProviderApiType.OPENAI_COMPATIBLE, setting.apiType)
+        assertSame(OpenRouterJsonCodec, setting.codec)
     }
 
     @Test
@@ -226,18 +234,21 @@ class AssistantApiServiceTest {
 
         assertEquals("tok_live-test", setting.apiKey)
         assertEquals("https://tokens.bd/v1", setting.baseUrl)
+        assertSame(OpenAICompatibleJsonCodec, setting.codec)
     }
 
     @Test
-    fun `uses the official Gemini OpenAI-compatible endpoint`() {
+    fun `uses the native Gemini API endpoint`() {
         val setting = createAssistantProviderSetting(
             provider = AssistantProvider.GEMINI,
             apiKey = " gemini-key ",
         )
 
         assertEquals("gemini-key", setting.apiKey)
+        assertEquals(AssistantProviderApiType.GEMINI, setting.apiType)
+        assertSame(GoogleJsonCodec, setting.codec)
         assertEquals(
-            "https://generativelanguage.googleapis.com/v1beta/openai/",
+            "https://generativelanguage.googleapis.com",
             setting.baseUrl,
         )
     }
@@ -245,7 +256,7 @@ class AssistantApiServiceTest {
     @Test
     fun `stores assistant provider metadata in each provider definition`() {
         assertEquals(AssistantProviderApiType.GEMINI, AssistantProvider.GEMINI.info.apiType)
-        assertEquals("gemini-3.5-flash-lite", AssistantProvider.GEMINI.info.defaultModelId)
+        assertEquals("gemini-3.1-flash-lite", AssistantProvider.GEMINI.info.defaultModelId)
         assertEquals(AssistantProviderBaseUrlPolicy.NONE, AssistantProvider.GEMINI.info.baseUrlPolicy)
 
         assertEquals(
@@ -278,6 +289,7 @@ class AssistantApiServiceTest {
         )
         assertEquals("custom-key", custom.apiKey)
         assertEquals("https://custom.example/v1", custom.baseUrl)
+        assertSame(OpenAICompatibleJsonCodec, custom.codec)
 
         val tokensBd = createAssistantProviderSetting(
             provider = AssistantProvider.TOKENS_BD,

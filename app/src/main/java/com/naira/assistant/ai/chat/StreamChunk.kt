@@ -77,7 +77,10 @@ sealed class StreamChunk {
 
     @Serializable
     @SerialName("tool_call_end")
-    data class ToolCallEnd(val id: String) : StreamChunk()
+    data class ToolCallEnd(
+        val id: String,
+        val metadata: JsonObject? = null,
+    ) : StreamChunk()
 
     /** Result of a tool call that the provider already executed server-side; the client must not run it again. */
     @Serializable

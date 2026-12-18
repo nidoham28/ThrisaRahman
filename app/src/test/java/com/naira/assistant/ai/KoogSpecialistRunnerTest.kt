@@ -7,14 +7,14 @@ import com.naira.assistant.domain.settings.AssistantProvider
 
 class KoogSpecialistRunnerTest {
     @Test
-    fun `Gemini specialist uses official OpenAI compatibility endpoint`() {
+    fun `Gemini specialist uses native Google API endpoint`() {
         val setting = createAssistantProviderSetting(
             provider = AssistantProvider.GEMINI,
             apiKey = "test-key",
         )
 
         assertEquals(
-            "https://generativelanguage.googleapis.com/v1beta/openai/",
+            "https://generativelanguage.googleapis.com",
             setting.baseUrl,
         )
     }

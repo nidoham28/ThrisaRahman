@@ -13,7 +13,7 @@ enum class AssistantProvider(
         AssistantProviderInfo(
             displayName = "Gemini",
             apiKeyPlaceholder = "AIza...",
-            defaultModelId = "gemini-3.5-flash-lite",
+            defaultModelId = "gemini-3.1-flash-lite",
             apiType = AssistantProviderApiType.GEMINI,
             supportsCustomModel = true,
         ),
@@ -70,6 +70,16 @@ enum class AssistantProvider(
 
 internal fun resolveSelectedProvider(accountValue: String?, deviceValue: String?): AssistantProvider =
     AssistantProvider.fromStorageValue(accountValue ?: deviceValue)
+
+private const val LEGACY_GEMINI_DEFAULT_MODEL_ID = "gemini-3.5-flash-lite"
+
+internal fun resolveGeminiModelId(savedModelId: String?): String =
+    when {
+        savedModelId.isNullOrBlank() -> AssistantProvider.GEMINI.defaultModelId
+        savedModelId.equals(LEGACY_GEMINI_DEFAULT_MODEL_ID, ignoreCase = true) ->
+            AssistantProvider.GEMINI.defaultModelId
+        else -> savedModelId
+    }
 
 class ApiKeyStorage(context: Context) {
 
@@ -162,10 +172,11 @@ class ApiKeyStorage(context: Context) {
         }
     }
 
-    fun getGeminiModelId(userId: String? = null): String =
-        userId?.let { prefs.getString(geminiModelKey(it), null) }
+    fun getGeminiModelId(userId: String? = null): String {
+        val savedModelId = userId?.let { prefs.getString(geminiModelKey(it), null) }
             ?: prefs.getString(geminiModelKey(null), null)
-            ?: AssistantProvider.GEMINI.defaultModelId
+        return resolveGeminiModelId(savedModelId)
+    }
 
     fun saveGeminiModelId(modelId: String, userId: String? = null) {
         require(modelId.isNotBlank()) { "Gemini model ID must not be blank" }

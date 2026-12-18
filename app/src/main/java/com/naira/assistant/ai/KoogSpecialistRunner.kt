@@ -2,15 +2,10 @@ package com.naira.assistant.ai
 
 import ai.koog.agents.core.agent.AIAgent
 import ai.koog.agents.core.tools.ToolDescriptor
-import ai.koog.http.client.ktor.KtorKoogHttpClient
 import ai.koog.prompt.Prompt
 import ai.koog.prompt.dsl.ModerationResult
 import ai.koog.prompt.executor.clients.LLMClient
-import ai.koog.prompt.executor.clients.openai.OpenAILLMClient
-import ai.koog.prompt.executor.clients.openai.OpenAIClientSettings
 import ai.koog.prompt.executor.model.PromptExecutor
-import ai.koog.prompt.llm.LLMCapability
-import ai.koog.prompt.llm.LLMProvider
 import ai.koog.prompt.llm.LLModel
 import ai.koog.prompt.message.Message
 import ai.koog.prompt.params.LLMParams
@@ -18,6 +13,8 @@ import ai.koog.prompt.streaming.StreamFrame
 import kotlinx.coroutines.flow.Flow
 import com.naira.assistant.ai.agent.RetryPolicy
 import com.naira.assistant.ai.agent.withRetry
+import com.naira.assistant.ai.provider.jsonCodec
+import com.naira.assistant.ai.model.Model
 import com.naira.assistant.domain.settings.AssistantProvider
 
 internal suspend fun runKoogSpecialist(
@@ -33,27 +30,13 @@ internal suspend fun runKoogSpecialist(
     require(modelId.isNotBlank()) { "Model id must not be blank" }
     require(maxOutputTokens > 0) { "Maximum output tokens must be positive." }
 
-    val client = OpenAILLMClient(
-        apiKey = apiKey,
-        settings = OpenAIClientSettings(
-            baseUrl = baseUrl.trimEnd('/'),
-            chatCompletionsPath = "chat/completions",
-        ),
-        httpClientFactory = KtorKoogHttpClient.Factory(),
-    )
+    val codec = provider.jsonCodec()
+    val client = codec.createClient(apiKey, baseUrl.trimEnd('/'))
     val executor = KoogClientPromptExecutor(client, maxOutputTokens)
     val agent = AIAgent(
         promptExecutor = executor,
         systemPrompt = systemPrompt,
-        llmModel = LLModel(
-            provider = LLMProvider.OpenAI,
-            id = modelId,
-            capabilities = listOf(
-                LLMCapability.OpenAIEndpoint.Completions,
-                LLMCapability.Temperature,
-            ),
-            contextLength = 1_000_000L,
-        ),
+        llmModel = codec.encodeModel(createAssistantModel(modelId)),
     )
     return try {
         withRetry(RetryPolicy.NETWORK) {

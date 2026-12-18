@@ -151,6 +151,12 @@ object ModelRegistry {
         toolReasoningAbility()
     }
 
+    val GEMINI_3_1_FLASH_LITE = defineModel {
+        tokens("gemini", "3", "1", "flash", "lite")
+        visionInput()
+        toolReasoningAbility()
+    }
+
     val GEMINI_3_1_FLASH_IMAGE = defineModel {
         tokens("gemini", "3", "1", "flash", "image")
         visionInput()
@@ -187,7 +193,14 @@ object ModelRegistry {
     }
 
     val GEMINI_3_SERIES = defineGroup {
-        add(GEMINI_3_PRO, GEMINI_3_FLASH, GEMINI_3_1_PRO_PREVIEW, GEMINI_3_1_PRO_PREVIEW_CUSTOMTOOLS, GEMINI_3_5)
+        add(
+            GEMINI_3_PRO,
+            GEMINI_3_FLASH,
+            GEMINI_3_1_PRO_PREVIEW,
+            GEMINI_3_1_PRO_PREVIEW_CUSTOMTOOLS,
+            GEMINI_3_1_FLASH_LITE,
+            GEMINI_3_5,
+        )
     }
 
     val GEMINI_SERIES = defineGroup {

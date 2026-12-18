@@ -128,6 +128,10 @@ functions for simple JVM tools whose generated schema matches the existing contr
 current provider/agent compatibility layer responsible for preserving streaming, approvals, and
 tool-result UI behavior until those contracts are migrated together.
 
+Keep provider request/response codecs under `app/src/main/java/com/naira/assistant/ai/provider/`.
+Provider-specific differences belong in provider packages; reuse the Chat Completions codec only
+when providers share its wire format.
+
 ### 4.2 `:speech` — Speech Engine and Shared Runtime Utilities
 
 Responsibilities:
