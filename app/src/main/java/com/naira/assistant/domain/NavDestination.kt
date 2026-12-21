@@ -26,7 +26,8 @@ enum class NavDestination(
     SPEAK("Speak", isAction = true),
     /** Saved conversation history. Memories itself lives in the drawer. */
     RECENT("Recent"),
-    PROFILE("Profile"),
+    /** Full-screen Termux terminal with live AI activity. */
+    TERMUX("Termux"),
     ;
 
     companion object {

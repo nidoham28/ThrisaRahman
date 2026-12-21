@@ -2,14 +2,11 @@
 
 package com.naira.assistant.presentation.settings.page.category
 
-import android.os.Build
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Mic
@@ -55,16 +52,7 @@ internal object PermissionsSettingsPage : CategoryNameUi() {
                     subtitle = if (permissionStatus.allGranted) "All permissions granted"
                     else "${permissionStatus.grantedCount} of ${permissionStatus.totalCount} granted",
                     icon = Icons.Outlined.Security,
-                    children = listOfNotNull(
-                        if (!permissionStatus.allGranted) {
-                            SettingsNode.Item(
-                                id = "grant-all-permissions", title = "Request all permissions",
-                                subtitle = "Ask for all required permissions at once",
-                                icon = Icons.Outlined.CheckCircle,
-                                onClick = permissionActions.onRequestAll,
-                                trailing = { TrailingBadge("REQUEST ALL", Aqua) }
-                            )
-                        } else null,
+                    children = listOf(
                         SettingsNode.Item(
                             id = "permission-mic", title = "Microphone",
                             subtitle = "Voice conversations & speech recognition",
@@ -142,31 +130,6 @@ internal object PermissionsSettingsPage : CategoryNameUi() {
                                         else -> "GRANT"
                                     },
                                     if (permissionStatus.hasMedia) Success else Aqua
-                                )
-                            }
-                        ),
-                        SettingsNode.Item(
-                            id = "permission-all-files", title = "All files access",
-                            subtitle = if (!permissionStatus.allFilesAccessSupported) {
-                                "Not required: photos, videos and audio are covered by the Media permission"
-                            } else {
-                                "Manage shared files and folders on this device"
-                            },
-                            icon = Icons.Outlined.FolderOpen,
-                            onClick = permissionActions.onRequestAllFiles,
-                            trailing = {
-                                TrailingBadge(
-                                    when {
-                                        Build.VERSION.SDK_INT < Build.VERSION_CODES.R -> "NOT NEEDED"
-                                        !permissionStatus.allFilesAccessSupported -> "NOT REQUIRED"
-                                        permissionStatus.hasAllFiles -> "ALLOWED"
-                                        else -> "GRANT"
-                                    },
-                                    if (permissionStatus.hasAllFiles && permissionStatus.allFilesAccessSupported) {
-                                        Success
-                                    } else {
-                                        Aqua
-                                    }
                                 )
                             }
                         ),

@@ -132,6 +132,9 @@ Keep provider request/response codecs under `app/src/main/java/com/naira/assista
 Provider-specific differences belong in provider packages; reuse the Chat Completions codec only
 when providers share its wire format.
 
+Main screens live under `presentation/main/pages/`. The Profile tab was replaced by `TermuxPage`
+(`NavDestination.TERMUX`), which hosts the full-screen `TerminalScreen`.
+
 ### 4.2 `:speech` — Speech Engine and Shared Runtime Utilities
 
 Responsibilities:

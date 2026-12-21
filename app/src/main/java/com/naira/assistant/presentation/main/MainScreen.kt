@@ -53,14 +53,13 @@ import com.naira.assistant.presentation.main.component.DrawerAction
 import com.naira.assistant.presentation.main.component.Header
 import com.naira.assistant.presentation.main.component.ImageViewerDialog
 import com.naira.assistant.presentation.main.component.MusicPlayerDialog
-import com.naira.assistant.presentation.main.component.ReminderInboxDialog
-import com.naira.assistant.presentation.main.component.TerminalDialog
 import com.naira.assistant.presentation.main.component.VideoPlayerDialog
 import com.naira.assistant.presentation.main.pages.ChatPage
 import com.naira.assistant.presentation.main.pages.CustomizePage
 import com.naira.assistant.presentation.main.pages.HomePage
-import com.naira.assistant.presentation.main.pages.ProfilePage
+import com.naira.assistant.presentation.main.pages.NotificationsPage
 import com.naira.assistant.presentation.main.pages.RecentPage
+import com.naira.assistant.presentation.main.pages.TermuxPage
 import com.naira.assistant.presentation.main.pages.WeatherSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -73,7 +72,7 @@ private object Tab {
     const val HOME = 0
     const val CHAT = 1
     const val RECENT = 3
-    const val PROFILE = 4
+    const val TERMUX = 4
 }
 
 @Composable
@@ -94,14 +93,10 @@ fun MainScreen(
 
     // --- UI state -----------------------------------------------------------
     var selectedTab by rememberSaveable { mutableIntStateOf(Tab.HOME) }
-    var showReminderInbox by rememberSaveable { mutableStateOf(false) }
-    var showTerminal by rememberSaveable { mutableStateOf(false) }
+    var showNotifications by rememberSaveable { mutableStateOf(false) }
     var showMusicPlayer by rememberSaveable { mutableStateOf(false) }
     var showCustomize by rememberSaveable { mutableStateOf(false) }
     var viewedImage by remember { mutableStateOf<String?>(null) }
-    val dismissTerminal = {
-        showTerminal = false
-    }
 
     // --- Stable singletons --------------------------------------------------
     val accountStorage = remember(appContext) { AccountSettingsStorage(appContext) }
@@ -217,12 +212,12 @@ fun MainScreen(
     // Drawer takes precedence over tab pop. Both are more important than
     // letting the activity finish.
     BackHandler(
-        enabled = drawerState.isOpen || showCustomize || showTerminal || selectedTab != Tab.HOME,
+        enabled = drawerState.isOpen || showNotifications || showCustomize || selectedTab != Tab.HOME,
     ) {
         if (drawerState.isOpen) {
             scope.launch { drawerState.close() }
-        } else if (showTerminal) {
-            dismissTerminal()
+        } else if (showNotifications) {
+            showNotifications = false
         } else if (showCustomize) {
             showCustomize = false
         } else {
@@ -258,7 +253,7 @@ fun MainScreen(
         Scaffold(
             containerColor = Night,
             bottomBar = {
-                if (!isImeVisible && !showCustomize) {
+                if (!isImeVisible && !showCustomize && !showNotifications) {
                     AssistantNavigation(
                         selectedTab,
                         voice.state,
@@ -280,10 +275,19 @@ fun MainScreen(
                 ) {
                     Header(
                         onMenuClick = { scope.launch { drawerState.open() } },
-                        onNotificationsClick = { showReminderInbox = true },
+                        onNotificationsClick = { showNotifications = true },
                         notificationCount = upcomingReminders.size,
                     )
-                    if (showCustomize) {
+                    if (showNotifications) {
+                        NotificationsPage(
+                            reminders = upcomingReminders,
+                            onBack = { showNotifications = false },
+                            onOpenSchedule = {
+                                showNotifications = false
+                                onOpenSchedule()
+                            },
+                        )
+                    } else if (showCustomize) {
                         CustomizePage(
                             avatarType = assistantAvatarType,
                             avatarImageUri = assistantAvatarImageUri,
@@ -312,7 +316,7 @@ fun MainScreen(
                                 selectedTab = Tab.CHAT
                             },
                         )
-                        Tab.PROFILE -> ProfilePage()
+                        Tab.TERMUX -> TermuxPage()
                         // HOME, plus defensively any unexpected index (2 = mic slot).
                         else -> HomePage(
                             voice = voice.state,
@@ -321,28 +325,12 @@ fun MainScreen(
                             weatherStatus = weatherStatus,
                             mood = currentSessionMood,
                             onMusicClick = { showMusicPlayer = true },
-                            onTerminalClick = { showTerminal = true },
                             avatarType = assistantAvatarType,
                             avatarImageUri = assistantAvatarImageUri,
                         )
                     }
                 }
             }
-        }
-
-        if (showReminderInbox) {
-            ReminderInboxDialog(
-                reminders = upcomingReminders,
-                onDismiss = { showReminderInbox = false },
-                onOpenSchedule = {
-                    showReminderInbox = false
-                    onOpenSchedule()
-                },
-            )
-        }
-
-        if (showTerminal) {
-            TerminalDialog(onDismiss = dismissTerminal)
         }
 
         viewedImage?.let { imageUri ->

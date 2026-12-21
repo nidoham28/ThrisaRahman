@@ -12,7 +12,7 @@ ktorClientCore = "3.6.3"
 ktorSerializationKotlinxJson = "3.6.3"
 supabase = "3.9.0"
 lifecycleRuntimeKtx = "2.11.1"
-activityCompose = "1.13.0"
+activityCompose = "1.13.1"
 kotlin = "2.5.0"
 composeBom = "2026.12.00"
 termux = "0.118.0"
@@ -29,7 +29,7 @@ quickjs = "1.1.4"
 coil = "3.7.0"
 
 # speech module
-media3 = "1.11.1"
+media3 = "1.11.2"
 
 # search module
 jsoup = "1.24.1"
@@ -37,7 +37,6 @@ appcompat = "1.8.0"
 material = "1.14.0"
 koog = "1.4.0"
 koogGoogleClient = "1.4.0-beta"
-
 
 multiplatform-nav3-ui = "1.2.0"
 
