@@ -563,15 +563,6 @@ fun SettingsScreen(
             cloudSettingsRepository.recordChange(CloudSettingsPatch(speechEngine = value))
             synchronizeCloudSettings()
         },
-        onToggleLiveVoice = { enabled ->
-            state.saveLiveVoiceEnabled(enabled)
-            // A live session holds its own socket and microphone; the running service
-            // must be restarted so the switch takes effect immediately.
-            if (state.wakeWordServiceEnabled) {
-                WakeWordForegroundService.stop(context)
-                if (enabled) runCatching { WakeWordForegroundService.start(context) }
-            }
-        },
         onSaveTheme = { value ->
             state.saveTheme(value)
             cloudSettingsRepository.recordChange(CloudSettingsPatch(theme = value))
@@ -696,8 +687,6 @@ fun SettingsScreen(
             EditField.OPENROUTER_BASE_URL -> state.openRouterBaseUrl
             EditField.CUSTOM_PROVIDER_MODEL -> state.customProviderModelId
             EditField.CUSTOM_PROVIDER_BASE_URL -> state.customProviderBaseUrl
-            EditField.GEMINI_LIVE_MODEL -> state.liveModel
-            EditField.GEMINI_LIVE_VOICE -> state.liveVoice
         }
         EditFieldDialog(
             field = field,
@@ -741,12 +730,6 @@ fun SettingsScreen(
                     EditField.CUSTOM_PROVIDER_BASE_URL -> {
                         state.saveCustomProviderBaseUrl(value)
                     }
-                    EditField.GEMINI_LIVE_MODEL -> {
-                        state.saveLiveModel(value)
-                    }
-                    EditField.GEMINI_LIVE_VOICE -> {
-                        state.saveLiveVoice(value)
-                    }
                     else -> {
                         state.saveProfileField(field, value)
                         val patch = when (field) {
@@ -764,8 +747,6 @@ fun SettingsScreen(
                             EditField.TOKENS_BD_MODEL -> CloudSettingsPatch()
                             EditField.CUSTOM_PROVIDER_MODEL -> CloudSettingsPatch()
                             EditField.CUSTOM_PROVIDER_BASE_URL -> CloudSettingsPatch()
-                            EditField.GEMINI_LIVE_MODEL -> CloudSettingsPatch()
-                            EditField.GEMINI_LIVE_VOICE -> CloudSettingsPatch()
                         }
                         cloudSettingsRepository.recordChange(patch)
                         synchronizeCloudSettings()
