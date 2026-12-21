@@ -2,6 +2,7 @@ package com.naira.assistant.presentation.settings.page
 
 import com.naira.assistant.core.sound.SpeechEngine
 import com.naira.assistant.domain.settings.AssistantLanguage
+import com.naira.assistant.domain.settings.AssistantCharacter
 import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.domain.settings.EmailContact
@@ -19,16 +20,16 @@ internal data class SettingsPageContext(
     val onSaveActiveProvider: (AssistantProvider) -> Unit,
     val onEditKey: (AssistantProvider) -> Unit,
     val onEditCustomTtsApiKey: () -> Unit,
-    val onDataManagementAction: (String) -> Unit,
     val onEditField: (EditField) -> Unit,
     val onEditEmailContact: (EmailContact?) -> Unit,
     val onSaveGender: (Gender) -> Unit,
     val onSaveAssistantName: (String) -> Unit,
+    val onSaveAssistantCharacter: (AssistantCharacter) -> Unit,
+    val onSaveGeminiTtsVoice: (String) -> Unit,
     val onSaveRelationship: (RelationType) -> Unit,
     val onSaveLanguage: (AssistantLanguage) -> Unit,
     val onSaveAssistantThinkingMode: (AssistantThinkingMode) -> Unit,
     val onSaveSpeechEngine: (SpeechEngine) -> Unit,
-    val onSaveTheme: (String) -> Unit,
     val onToggleWakeWordService: (Boolean) -> Unit,
     val onLogout: () -> Unit,
 )

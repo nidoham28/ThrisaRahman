@@ -45,14 +45,17 @@ class SpeechSettingsStorage(context: Context) {
         preferences.edit().putString(KEY_GEMINI_TTS_MODEL, value.trim()).apply()
     }
 
-    fun getGeminiTtsVoice(): String = getCharacter().voice.geminiVoiceName
+    fun getGeminiTtsVoice(): String = getGeminiTtsVoice(getCharacter())
 
     fun setGeminiTtsVoice(value: String) {
         preferences.edit().putString(KEY_GEMINI_TTS_VOICE, value.trim()).apply()
     }
 
-    fun getGeminiTtsVoice(character: AssistantCharacter): String =
-        character.voice.geminiVoiceName
+    fun getGeminiTtsVoice(character: AssistantCharacter): String {
+        val choices = character.voice.localVoiceGender.geminiVoiceNames
+        val saved = preferences.getString(KEY_GEMINI_TTS_VOICE, null)?.trim()
+        return saved?.takeIf { it in choices } ?: character.voice.geminiVoiceName
+    }
 
     fun getCustomTtsVoice(): String = preferences.getString(KEY_CUSTOM_TTS_VOICE, DEFAULT_CUSTOM_TTS_VOICE)
         ?: DEFAULT_CUSTOM_TTS_VOICE

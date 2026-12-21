@@ -11,6 +11,7 @@ import com.naira.assistant.core.sound.SpeechEngine
 import com.naira.assistant.domain.settings.AccountSettingsStorage
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.AssistantLanguage
+import com.naira.assistant.domain.settings.AssistantCharacter
 import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.AssistantSettingsStorage
 import com.naira.assistant.domain.settings.BackgroundWakeWordSettingsStorage
@@ -82,6 +83,7 @@ internal class SettingsState(
     var phone by mutableStateOf(accountStorage.getPhoneNumber())
     var gender by mutableStateOf(accountStorage.getGender())
     var assistantName by mutableStateOf(assistantStorage.getName())
+    var assistantCharacter by mutableStateOf(assistantStorage.getCharacter())
     var relationship by mutableStateOf(assistantStorage.getRelationship())
     var showAssistantAvatar by mutableStateOf(interfaceSettingsStorage.showAssistantAvatar())
     var codeWordWrap by mutableStateOf(interfaceSettingsStorage.codeWordWrap())
@@ -97,10 +99,6 @@ internal class SettingsState(
     var geminiTtsVoice by mutableStateOf(speechStorage.getGeminiTtsVoice(assistantStorage.getCharacter()))
     var customTtsVoice by mutableStateOf(speechStorage.getCustomTtsVoice())
 
-    init {
-        refreshGeminiTtsVoice()
-    }
-
     fun saveGeminiTtsModel(value: String) {
         speechStorage.setGeminiTtsModel(value)
         geminiTtsModel = speechStorage.getGeminiTtsModel()
@@ -113,9 +111,6 @@ internal class SettingsState(
 
     fun refreshGeminiTtsVoice() {
         geminiTtsVoice = speechStorage.getGeminiTtsVoice(assistantStorage.getCharacter())
-        if (speechStorage.getGeminiTtsVoice() != geminiTtsVoice) {
-            speechStorage.setGeminiTtsVoice(geminiTtsVoice)
-        }
     }
 
     fun saveCustomTtsVoice(value: String) {
@@ -321,8 +316,28 @@ internal class SettingsState(
 
     fun saveAssistantName(value: String) {
         val trimmed = value.trim()
+        if (trimmed.isEmpty()) return
+        val previousCharacter = assistantCharacter
         assistantName = trimmed
         assistantStorage.setName(trimmed)
+        assistantCharacter = assistantStorage.getCharacter()
+        if (assistantCharacter != previousCharacter) {
+            speechStorage.setGeminiTtsVoice(assistantCharacter.voice.geminiVoiceName)
+        }
+        refreshGeminiTtsVoice()
+    }
+
+    fun saveAssistantCharacter(value: AssistantCharacter) {
+        val hasCustomName = assistantName.isNotBlank() && AssistantCharacter.entries.none {
+            it.displayName.equals(assistantName, ignoreCase = true)
+        }
+        assistantStorage.setCharacter(value)
+        assistantCharacter = value
+        if (!hasCustomName) {
+            assistantStorage.setName(value.displayName)
+            assistantName = value.displayName
+        }
+        speechStorage.setGeminiTtsVoice(value.voice.geminiVoiceName)
         refreshGeminiTtsVoice()
     }
 
@@ -352,6 +367,7 @@ internal class SettingsState(
         phone = accountStorage.getPhoneNumber()
         gender = accountStorage.getGender()
         assistantName = assistantStorage.getName()
+        assistantCharacter = assistantStorage.getCharacter()
         refreshGeminiTtsVoice()
         relationship = assistantStorage.getRelationship()
         theme = userSettingsStorage.getTheme()

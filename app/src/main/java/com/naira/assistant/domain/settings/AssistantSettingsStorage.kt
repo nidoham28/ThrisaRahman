@@ -71,17 +71,39 @@ class AssistantSettingsStorage(context: Context) {
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun getName(): String {
-        val savedName = prefs.getString(KEY_NAME, DEFAULT_NAME) ?: DEFAULT_NAME
-        val selectedName = AssistantCharacter.fromName(savedName).displayName
-        if (savedName != selectedName) setName(selectedName)
-        return selectedName
+        val savedName = prefs.getString(KEY_NAME, null)?.trim()
+        return savedName?.takeIf(String::isNotEmpty) ?: DEFAULT_NAME
     }
 
     fun setName(value: String) {
-        prefs.edit { putString(KEY_NAME, AssistantCharacter.fromName(value).displayName) }
+        val cleaned = value.trim().ifEmpty { DEFAULT_NAME }
+        prefs.edit {
+            putString(KEY_NAME, cleaned)
+            AssistantCharacter.entries
+                .firstOrNull { it.displayName.equals(cleaned, ignoreCase = true) }
+                ?.let { putString(KEY_CHARACTER, it.name) }
+        }
     }
 
-    fun getCharacter(): AssistantCharacter = AssistantCharacter.fromName(getName())
+    fun getCharacter(): AssistantCharacter {
+        val stored = prefs.getString(KEY_CHARACTER, null)
+            ?.let { runCatching { enumValueOf<AssistantCharacter>(it) }.getOrNull() }
+        if (stored != null) return stored
+        val legacyName = getName()
+        val migrated = AssistantCharacter.fromName(legacyName)
+        val wasCharacterName = AssistantCharacter.entries.any {
+            it.displayName.equals(legacyName, ignoreCase = true)
+        }
+        prefs.edit {
+            putString(KEY_CHARACTER, migrated.name)
+            if (!wasCharacterName) putString(KEY_NAME, migrated.displayName)
+        }
+        return migrated
+    }
+
+    fun setCharacter(value: AssistantCharacter) {
+        prefs.edit { putString(KEY_CHARACTER, value.name) }
+    }
 
     fun getLanguage(): AssistantLanguage = readEnum(KEY_LANGUAGE, AssistantLanguage.BANGLA)
     fun setLanguage(value: AssistantLanguage) = writeEnum(KEY_LANGUAGE, value)
@@ -106,6 +128,7 @@ class AssistantSettingsStorage(context: Context) {
     private companion object {
         const val PREFS_NAME = "assistant_settings"
         const val KEY_NAME = "name"
+        const val KEY_CHARACTER = "character"
         const val KEY_LANGUAGE = "language"
         const val KEY_RELATIONSHIP = "relationship"
         const val KEY_THINKING_MODE = "thinking_mode"

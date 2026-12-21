@@ -54,6 +54,7 @@ import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.EmailContact
 import com.naira.assistant.presentation.settings.component.ApiKeyDialog
+import com.naira.assistant.presentation.settings.component.AssistantCardsPage
 import com.naira.assistant.presentation.settings.component.EditFieldDialog
 import com.naira.assistant.presentation.settings.component.EmailContactDialog
 import com.naira.assistant.presentation.settings.component.NodeCard
@@ -136,7 +137,6 @@ fun SettingsScreen(
     var awaitingAccessibilityGrant by remember { mutableStateOf(false) }
     var showAccessibilityHelp by remember { mutableStateOf(false) }
     var showLogoutConfirmation by rememberSaveable { mutableStateOf(false) }
-    var dataManagementAction by rememberSaveable { mutableStateOf<String?>(null) }
 
     var refreshPermissionsTrigger by remember { mutableIntStateOf(0) }
     var enableWakeWordAfterPermission by remember { mutableStateOf(false) }
@@ -527,7 +527,6 @@ fun SettingsScreen(
         onSaveActiveProvider = ::chooseActiveProvider,
         onEditKey = { editingProviderName = it.name },
         onEditCustomTtsApiKey = { editingCustomTtsApiKey = true },
-        onDataManagementAction = { dataManagementAction = it },
         onEditField = { editingFieldName = it.name },
         onEditEmailContact = ::editEmailContact,
         onSaveGender = { value ->
@@ -542,6 +541,14 @@ fun SettingsScreen(
             )
             synchronizeCloudSettings()
         },
+        onSaveAssistantCharacter = { value ->
+            state.saveAssistantCharacter(value)
+            cloudSettingsRepository.recordChange(
+                CloudSettingsPatch(assistantName = state.assistantName)
+            )
+            synchronizeCloudSettings()
+        },
+        onSaveGeminiTtsVoice = { value -> state.saveGeminiTtsVoice(value) },
         onSaveRelationship = { value ->
             state.saveRelationship(value)
             cloudSettingsRepository.recordChange(CloudSettingsPatch(relationship = value))
@@ -562,11 +569,6 @@ fun SettingsScreen(
         onSaveSpeechEngine = { value ->
             state.saveSpeechEngine(value)
             cloudSettingsRepository.recordChange(CloudSettingsPatch(speechEngine = value))
-            synchronizeCloudSettings()
-        },
-        onSaveTheme = { value ->
-            state.saveTheme(value)
-            cloudSettingsRepository.recordChange(CloudSettingsPatch(theme = value))
             synchronizeCloudSettings()
         },
         onToggleWakeWordService = { enabled ->
@@ -620,6 +622,8 @@ fun SettingsScreen(
                 RootList(current.children) { id -> pathIds = pathIds + id }
             } else if (current.id == "providers") {
                 ProviderCardsPage(pageContext, ::saveProviderCredential)
+            } else if (current.id == "assistant") {
+                AssistantCardsPage(pageContext)
             } else {
                 NodeCard(current.children) { id -> pathIds = pathIds + id }
             }
@@ -783,17 +787,6 @@ fun SettingsScreen(
             onDismiss = {
                 showEmailContactDialog = false
                 emailContactBeingEdited = null
-            },
-        )
-    }
-
-    dataManagementAction?.let { action ->
-        AlertDialog(
-            onDismissRequest = { dataManagementAction = null },
-            title = { Text(action) },
-            text = { Text("Backup export and restore are not available yet.") },
-            confirmButton = {
-                TextButton(onClick = { dataManagementAction = null }) { Text("OK") }
             },
         )
     }

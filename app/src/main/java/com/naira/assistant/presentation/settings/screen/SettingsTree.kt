@@ -11,19 +11,15 @@ import com.naira.assistant.presentation.settings.page.SettingsPageContext
 import com.naira.assistant.presentation.settings.page.category.AboutSettingsPage
 import com.naira.assistant.presentation.settings.page.category.AiProvidersSettingsPage
 import com.naira.assistant.presentation.settings.page.category.AssistantSettingsPage
-import com.naira.assistant.presentation.settings.page.category.DataManagementSettingsPage
 import com.naira.assistant.presentation.settings.page.category.EmailSettingsPage
 import com.naira.assistant.presentation.settings.page.category.PermissionsSettingsPage
-import com.naira.assistant.presentation.settings.page.category.PreferencesSettingsPage
 import com.naira.assistant.presentation.settings.page.category.ProfileSettingsPage
 import com.naira.assistant.presentation.settings.page.category.WhatsAppSettingsPage
 
 private val settingsCategoryPages: List<CategoryNameUi> = listOf(
-    PreferencesSettingsPage,
     ProfileSettingsPage,
     AssistantSettingsPage,
     AiProvidersSettingsPage,
-    DataManagementSettingsPage,
     EmailSettingsPage,
     WhatsAppSettingsPage,
     PermissionsSettingsPage,
