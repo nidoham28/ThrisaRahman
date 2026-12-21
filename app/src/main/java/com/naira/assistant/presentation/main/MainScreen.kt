@@ -246,9 +246,8 @@ fun MainScreen(
                     when (action) {
                         DrawerAction.CUSTOMIZE -> showCustomize = true
                         DrawerAction.SETTINGS -> onOpenSettings()
-                        DrawerAction.SCHEDULE -> onOpenSchedule()
                         DrawerAction.PLUGINS -> onOpenPlugins()
-                        DrawerAction.SKILLS -> onOpenSkills()
+                        DrawerAction.KNOWLEDGE -> onOpenSkills()
                         DrawerAction.MEMORIES -> onOpenMemories()
                         else -> onDrawerAction(action)
                     }

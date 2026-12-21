@@ -26,6 +26,7 @@ internal data class SettingsPageContext(
     val onSaveAssistantName: (String) -> Unit,
     val onSaveAssistantCharacter: (AssistantCharacter) -> Unit,
     val onSaveGeminiTtsVoice: (String) -> Unit,
+    val onSaveVoiceModel: (String) -> Unit,
     val onSaveRelationship: (RelationType) -> Unit,
     val onSaveLanguage: (AssistantLanguage) -> Unit,
     val onSaveAssistantThinkingMode: (AssistantThinkingMode) -> Unit,

@@ -36,18 +36,29 @@ object GeminiLiveSpec {
     /** Live model used when the user has not chosen one. */
     const val DEFAULT_MODEL = "gemini-3.8-live"
 
-    /** Models offered in the settings picker; any model ID can still be typed manually. */
-    val SUGGESTED_MODELS: List<String> = listOf(
-        "gemini-3.8-live",
-        "gemini-3.8-live-extended-thinking",
-        "gemini-3.1-flash-live-preview",
-        "gemini-2.5-flash-native-audio-preview-12-2025",
+    /** Voice models offered in the Assistant settings picker. */
+    val VOICE_MODELS: List<GeminiLiveVoiceModel> = listOf(
+        GeminiLiveVoiceModel("gemini-3.8-live", "Gemini 3.8 Live"),
+        GeminiLiveVoiceModel("gemini-3.1-flash-live-preview", "Gemini 3.1 Flash Live"),
+        GeminiLiveVoiceModel("gemini-2.5-flash-native-audio-preview-12-2025", "Gemini 2.5 Flash Native Audio"),
     )
 
     /** Reads the model id exactly once so a blank setting can never reach the wire. */
     fun normalizedModel(model: String?): String =
         model?.trim()?.takeIf(String::isNotEmpty) ?: DEFAULT_MODEL
+
+    /** Friendly name for [model], falling back to the raw id for unknown values. */
+    fun voiceModelLabel(model: String?): String {
+        val id = normalizedModel(model)
+        return VOICE_MODELS.firstOrNull { it.id == id }?.label ?: id
+    }
 }
+
+/** A selectable Gemini Live voice model: [id] goes to the API, [label] to the UI. */
+data class GeminiLiveVoiceModel(
+    val id: String,
+    val label: String,
+)
 
 /** One function declaration the model may call, already in Gemini `parameters` form. */
 data class GeminiLiveFunctionDeclaration(

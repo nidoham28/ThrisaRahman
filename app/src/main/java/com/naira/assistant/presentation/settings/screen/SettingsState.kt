@@ -95,13 +95,13 @@ internal class SettingsState(
             .getOrDefault(SpeechEngine.SYSTEM)
     )
     var wakeWordServiceEnabled by mutableStateOf(backgroundWakeWordSettingsStorage.isServiceEnabled())
-    var geminiTtsModel by mutableStateOf(speechStorage.getGeminiTtsModel())
+    var liveModel by mutableStateOf(speechStorage.getLiveModel())
     var geminiTtsVoice by mutableStateOf(speechStorage.getGeminiTtsVoice(assistantStorage.getCharacter()))
     var customTtsVoice by mutableStateOf(speechStorage.getCustomTtsVoice())
 
-    fun saveGeminiTtsModel(value: String) {
-        speechStorage.setGeminiTtsModel(value)
-        geminiTtsModel = speechStorage.getGeminiTtsModel()
+    fun saveLiveModel(value: String) {
+        speechStorage.setLiveModel(value)
+        liveModel = speechStorage.getLiveModel()
     }
 
     fun saveGeminiTtsVoice(value: String) {

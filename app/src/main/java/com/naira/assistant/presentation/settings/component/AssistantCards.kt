@@ -47,10 +47,10 @@ import com.naira.assistant.core.theme.Aqua
 import com.naira.assistant.core.theme.CardStroke
 import com.naira.assistant.core.theme.TextHigh
 import com.naira.assistant.core.theme.TextSoft
+import com.naira.assistant.core.sound.live.GeminiLiveSpec
 import com.naira.assistant.domain.settings.AssistantCharacter
 import com.naira.assistant.domain.settings.AssistantLanguage
 import com.naira.assistant.domain.settings.RelationType
-import com.naira.assistant.presentation.settings.model.EditField
 import com.naira.assistant.presentation.settings.model.SettingsNode
 import com.naira.assistant.presentation.settings.page.SettingsPageContext
 
@@ -74,6 +74,7 @@ internal fun AssistantCardsPage(context: SettingsPageContext) {
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showResponseStyleDialog by remember { mutableStateOf(false) }
     var showVoiceDialog by remember { mutableStateOf(false) }
+    var showVoiceModelDialog by remember { mutableStateOf(false) }
 
     val items = listOf(
         SettingsNode.Item(
@@ -114,9 +115,9 @@ internal fun AssistantCardsPage(context: SettingsPageContext) {
         SettingsNode.Item(
             id = "assistant-voice-model",
             title = "Voice model",
-            subtitle = state.geminiTtsModel,
+            subtitle = GeminiLiveSpec.voiceModelLabel(state.liveModel),
             icon = Icons.Outlined.SettingsVoice,
-            onClick = { context.onEditField(EditField.GEMINI_TTS_MODEL) },
+            onClick = { showVoiceModelDialog = true },
         ),
     )
 
@@ -209,6 +210,25 @@ internal fun AssistantCardsPage(context: SettingsPageContext) {
                 showVoiceDialog = false
             },
             onDismiss = { showVoiceDialog = false },
+        )
+    }
+
+    if (showVoiceModelDialog) {
+        AssistantOptionDialog(
+            title = "Voice model",
+            selectedKey = GeminiLiveSpec.normalizedModel(state.liveModel),
+            options = GeminiLiveSpec.VOICE_MODELS.map { model ->
+                AssistantOption(
+                    key = model.id,
+                    title = model.label,
+                    subtitle = model.id,
+                )
+            },
+            onSelect = { modelId ->
+                context.onSaveVoiceModel(modelId)
+                showVoiceModelDialog = false
+            },
+            onDismiss = { showVoiceModelDialog = false },
         )
     }
 }

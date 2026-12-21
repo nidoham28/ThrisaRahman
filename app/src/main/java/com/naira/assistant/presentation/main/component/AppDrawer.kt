@@ -28,14 +28,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Psychology
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,12 +71,10 @@ object AppBrand {
 /* ------------------------------- Model ------------------------------- */
 
 enum class DrawerAction(val title: String, val icon: ImageVector) {
-    CUSTOMIZE("Customize", Icons.Outlined.Tune),
+    CUSTOMIZE("Customize", Icons.Outlined.Palette),
     PLUGINS("Plugins", Icons.Outlined.Extension),
-    SKILLS("Skills", Icons.Outlined.Extension),
-    LIBRARY("Library", Icons.AutoMirrored.Outlined.LibraryBooks),
+    KNOWLEDGE("Knowledge", Icons.Outlined.AutoStories),
     MEMORIES("Memories", Icons.Outlined.Psychology),
-    SCHEDULE("Schedule", Icons.Outlined.Schedule),
 
     USAGE_LIMIT("Usage limit", Icons.Outlined.DataUsage),
     SETTINGS("Settings", Icons.Outlined.Settings),
@@ -92,10 +89,8 @@ private val DrawerSections = listOf(
         listOf(
             DrawerAction.CUSTOMIZE,
             DrawerAction.PLUGINS,
-            DrawerAction.SKILLS,
-            DrawerAction.LIBRARY,
-            DrawerAction.MEMORIES,
-            DrawerAction.SCHEDULE
+            DrawerAction.KNOWLEDGE,
+            DrawerAction.MEMORIES
         )
     ),
     DrawerSection(

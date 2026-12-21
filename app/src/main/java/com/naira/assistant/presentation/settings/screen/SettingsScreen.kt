@@ -549,6 +549,7 @@ fun SettingsScreen(
             synchronizeCloudSettings()
         },
         onSaveGeminiTtsVoice = { value -> state.saveGeminiTtsVoice(value) },
+        onSaveVoiceModel = { value -> state.saveLiveModel(value) },
         onSaveRelationship = { value ->
             state.saveRelationship(value)
             cloudSettingsRepository.recordChange(CloudSettingsPatch(relationship = value))
@@ -685,7 +686,6 @@ fun SettingsScreen(
             EditField.PHONE -> state.phone
             EditField.CUSTOM_USER_AGENT -> state.customUserAgent
             EditField.GEMINI_MODEL -> state.geminiModelId
-            EditField.GEMINI_TTS_MODEL -> state.geminiTtsModel
             EditField.CUSTOM_TTS_VOICE -> state.customTtsVoice
             EditField.CUSTOM_TTS_MODEL -> state.customTtsModel
             EditField.CUSTOM_TTS_BASE_URL -> state.customTtsBaseUrl
@@ -702,9 +702,6 @@ fun SettingsScreen(
                 when (field) {
                     EditField.GEMINI_MODEL -> {
                         state.saveGeminiModelId(value)
-                    }
-                    EditField.GEMINI_TTS_MODEL -> {
-                        state.saveGeminiTtsModel(value)
                     }
                     EditField.CUSTOM_TTS_VOICE -> {
                         state.saveCustomTtsVoice(value)
@@ -745,7 +742,6 @@ fun SettingsScreen(
                             EditField.PHONE -> CloudSettingsPatch(phone = state.phone)
                             EditField.CUSTOM_USER_AGENT -> CloudSettingsPatch()
                             EditField.GEMINI_MODEL -> CloudSettingsPatch()
-                            EditField.GEMINI_TTS_MODEL -> CloudSettingsPatch()
                             EditField.CUSTOM_TTS_VOICE -> CloudSettingsPatch()
                             EditField.CUSTOM_TTS_MODEL -> CloudSettingsPatch()
                             EditField.CUSTOM_TTS_BASE_URL -> CloudSettingsPatch()
