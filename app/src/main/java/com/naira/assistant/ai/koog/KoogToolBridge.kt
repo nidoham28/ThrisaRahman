@@ -1,12 +1,19 @@
-package com.naira.assistant.ai
+package com.naira.assistant.ai.koog
 
 import ai.koog.agents.core.tools.Tool as KoogTool
 import ai.koog.agents.core.tools.ToolDescriptor
 import ai.koog.agents.core.tools.ToolParameterDescriptor
 import ai.koog.agents.core.tools.ToolParameterType
 import ai.koog.agents.core.tools.ToolRegistry as KoogToolRegistry
+import ai.koog.prompt.message.AttachmentContent
+import ai.koog.prompt.message.AttachmentSource
+import ai.koog.prompt.message.MessagePart
 import ai.koog.serialization.JSONSerializer
 import ai.koog.serialization.typeToken
+import com.naira.assistant.ai.AssistantToolResult
+import com.naira.assistant.ai.chat.UIMessagePart
+import com.naira.assistant.ai.core.InputSchema
+import com.naira.assistant.ai.core.Tool as AssistantTool
 import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.tool.builtin.TERMUX_COMMAND_TOOL_NAME
 import com.naira.assistant.tool.domain.ToolSpec
@@ -19,9 +26,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
-import com.naira.assistant.ai.core.InputSchema
-import com.naira.assistant.ai.core.Tool as AssistantTool
-import com.naira.assistant.ai.chat.UIMessagePart
 
 @Serializable
 internal data class KoogToolResult(
@@ -38,13 +42,10 @@ internal data class KoogToolResult(
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (javaClass != other?.javaClass) return false
-
         other as KoogToolResult
-
         if (response != other.response) return false
         if (!image.contentEquals(other.image)) return false
         if (imageMimeType != other.imageMimeType) return false
-
         return true
     }
 
@@ -67,20 +68,11 @@ internal fun createKoogToolRegistry(
     require(duplicateNames.isEmpty()) {
         "Koog tool names must be unique: ${duplicateNames.joinToString()}."
     }
-
     return KoogToolRegistry {
-        tools(specifications.map { specification ->
-            KoogAssistantTool(specification, handler)
-        })
+        tools(specifications.map { specification -> KoogAssistantTool(specification, handler) })
     }
 }
 
-/**
- * Koog's typed tool boundary for an existing app capability.
- *
- * The legacy agent loop still owns streaming, approval state, and multimodal UI events; this adapter
- * lets it execute the same capability through Koog's class-based tool and registry APIs.
- */
 internal class KoogAssistantTool(
     val specification: ToolSpec,
     private val handler: suspend (FunctionCall) -> AssistantToolResult,
@@ -101,6 +93,26 @@ internal class KoogAssistantTool(
     override fun encodeResultToString(result: KoogToolResult, serializer: JSONSerializer): String =
         result.response.toString()
 
+    override fun encodeResultToParts(
+        result: KoogToolResult,
+        serializer: JSONSerializer,
+    ): List<MessagePart.ContentPart> = buildList {
+        add(MessagePart.Text(result.response.toString()))
+        result.image?.let { bytes ->
+            add(
+                MessagePart.Attachment(
+                    AttachmentSource.Image(
+                        content = AttachmentContent.Binary.Base64(
+                            android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP),
+                        ),
+                        format = result.imageMimeType.substringAfter('/', "jpeg"),
+                        mimeType = result.imageMimeType,
+                    ),
+                ),
+            )
+        }
+    }
+
     fun toAssistantTool(parallelizable: Boolean): AssistantTool {
         val schema = specification.parameters.toKotlinxJsonObject()
         val properties = schema["properties"] as? JsonObject ?: JsonObject(emptyMap())
@@ -120,7 +132,7 @@ internal class KoogAssistantTool(
                     val command = fields?.get("command") as? JsonPrimitive
                     val commandText = command?.takeIf { it.isString }?.content
                     action?.content == "run_command" &&
-                            commandText?.let(TermuxCommandPolicy::requiresApproval) == true
+                        commandText?.let(TermuxCommandPolicy::requiresApproval) == true
                 }
             },
             execute = { arguments ->
@@ -164,12 +176,11 @@ private fun ToolSpec.toKoogDescriptor(): ToolDescriptor {
     require(undeclaredRequired.isEmpty()) {
         "Tool '$name' requires undeclared parameters: ${undeclaredRequired.joinToString()}."
     }
-    val descriptors = properties.map { [parameterName, parameterSchema] ->
+    val descriptors = properties.map { (parameterName, parameterSchema) ->
         val objectSchema = parameterSchema as? JsonObject
             ?: error("Tool '$name' parameter '$parameterName' must have an object schema.")
         objectSchema.toKoogParameter(parameterName)
     }
-
     return ToolDescriptor(
         name = name,
         description = description,
@@ -203,9 +214,7 @@ private fun JsonObject.toKoogParameterType(parameterName: String): ToolParameter
 
     val typeName = rawType.jsonPrimitive.contentOrNull
         ?: error("Tool parameter '$parameterName' has an invalid JSON Schema type.")
-    val enumValues = (this["enum"] as? JsonArray)?.map { value ->
-        value.jsonPrimitive.content
-    }
+    val enumValues = (this["enum"] as? JsonArray)?.map { value -> value.jsonPrimitive.content }
     if (enumValues != null) {
         require(typeName == "string") {
             "Koog enum parameters currently require string values ('$parameterName')."
@@ -228,7 +237,7 @@ private fun JsonObject.toKoogParameterType(parameterName: String): ToolParameter
         "object" -> {
             val properties = (this["properties"] as? JsonObject)
                 .orEmpty()
-                .map { [propertyName, propertySchema] ->
+                .map { (propertyName, propertySchema) ->
                     val objectSchema = propertySchema as? JsonObject
                         ?: error("Nested parameter '$parameterName.$propertyName' must have an object schema.")
                     objectSchema.toKoogParameter(propertyName)

@@ -1,12 +1,7 @@
-package com.naira.assistant.ai.provider.openrouter
+package com.naira.assistant.ai.koog
 
 import okhttp3.Request
 
-/**
- * Cleans an OpenRouter key as the user pasted it: outer quotes, stray spacing
- * and an accidental "Bearer" prefix (a saved "Bearer sk-or-…" becomes a wire
- * header of "Bearer Bearer sk-or-…", which OpenRouter rejects).
- */
 internal fun sanitizeOpenRouterApiKey(raw: String): String {
     var token = raw.trim()
     val bearerPrefix = Regex("^bearer\\s+", RegexOption.IGNORE_CASE)

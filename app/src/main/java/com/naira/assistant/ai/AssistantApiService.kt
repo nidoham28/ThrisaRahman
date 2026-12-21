@@ -1,8 +1,32 @@
 package com.naira.assistant.ai
 
 import android.content.Context
-import java.net.URI
+import com.naira.assistant.ai.chat.UIMessage
+import com.naira.assistant.ai.core.ReasoningLevel
+import com.naira.assistant.ai.core.Tool as AiTool
+import com.naira.assistant.ai.koog.GoogleThoughtSignatureStore
+import com.naira.assistant.ai.koog.KoogAgentRequest
+import com.naira.assistant.ai.koog.KoogAssistantTool
+import com.naira.assistant.ai.koog.KoogChatSettings
+import com.naira.assistant.ai.koog.createKoogToolRegistry
+import com.naira.assistant.ai.koog.normalizeOpenRouterAuthorization
+import com.naira.assistant.ai.koog.runKoogAgent
+import com.naira.assistant.ai.koog.runKoogSpecialist
+import com.naira.assistant.ai.koog.toKoogModel
+import com.naira.assistant.ai.model.Model
+import com.naira.assistant.ai.model.ModelAbility
+import com.naira.assistant.ai.model.ModelRegistry
+import com.naira.assistant.ai.util.ImageEncodeCache
+import com.naira.assistant.core.tools.skill.SkillCatalog
+import com.naira.assistant.domain.FunctionCall
+import com.naira.assistant.domain.settings.AssistantProvider
+import com.naira.assistant.domain.settings.AssistantThinkingMode
+import com.naira.assistant.domain.settings.AssistantVoice
+import com.naira.assistant.tool.ToolRegistry
+import com.naira.assistant.tool.domain.ToolSpec
+import ai.koog.agents.core.tools.ToolRegistry as KoogToolRegistry
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -10,60 +34,28 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
-import com.naira.assistant.ai.agent.AgentEvent
-import com.naira.assistant.ai.agent.AgentFinishReason
-import com.naira.assistant.ai.agent.AgentHooks
-import com.naira.assistant.ai.agent.AgentRequest
-import com.naira.assistant.ai.agent.RetryPolicy
-import com.naira.assistant.ai.agent.StepRequest
-import com.naira.assistant.ai.agent.runAgent
-import com.naira.assistant.ai.core.Tool as AiTool
-import com.naira.assistant.ai.model.Model
-import com.naira.assistant.ai.model.ModelAbility
-import com.naira.assistant.ai.chat.UIMessage
 import me.rerere.tts.model.AudioChunk
 import me.rerere.tts.model.TTSRequest
 import me.rerere.tts.provider.TTSManager
 import me.rerere.tts.provider.TTSProviderException
 import me.rerere.tts.provider.TTSProviderSetting
-import okhttp3.OkHttpClient
-import java.util.concurrent.TimeUnit
-import com.naira.assistant.domain.settings.AssistantProviderApiType
-import com.naira.assistant.domain.settings.AssistantProviderBaseUrlPolicy
-import com.naira.assistant.domain.settings.AssistantProvider
-import com.naira.assistant.domain.settings.AssistantThinkingMode
-import com.naira.assistant.domain.settings.AssistantVoice
-import com.naira.assistant.domain.FunctionCall
-import com.naira.assistant.core.tools.skill.SkillCatalog
-import com.naira.assistant.tool.ToolRegistry
-import com.naira.assistant.tool.domain.ToolSpec
-import com.naira.assistant.ai.core.ReasoningLevel
-import com.naira.assistant.ai.model.ModelRegistry
-import com.naira.assistant.ai.util.ImageEncodeCache
-import com.naira.assistant.ai.provider.jsonCodec
-import com.naira.assistant.ai.provider.openrouter.normalizeOpenRouterAuthorization
-import com.naira.assistant.ai.provider.openrouter.sanitizeOpenRouterApiKey
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONObject
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-
-private const val GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com"
 
 data class AssistantToolResult(
     val response: JsonObject,
@@ -73,13 +65,10 @@ data class AssistantToolResult(
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (javaClass != other?.javaClass) return false
-
         other as AssistantToolResult
-
         if (response != other.response) return false
         if (!image.contentEquals(other.image)) return false
         if (imageMimeType != other.imageMimeType) return false
-
         return true
     }
 
@@ -93,14 +82,12 @@ data class AssistantToolResult(
 
 class AssistantApiService(context: Context) : AutoCloseable {
     private val appContext = context.applicationContext
+
     init {
         ImageEncodeCache.init(appContext.cacheDir)
     }
 
     private val httpClient = OkHttpClient.Builder()
-        // Explicit timeouts on every phase: without connect/write bounds a dead
-        // network stalls a turn until the read timeout expires, which the voice
-        // loop feels as a frozen assistant.
         .connectTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
@@ -108,6 +95,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
             chain.proceed(normalizeOpenRouterAuthorization(chain.request()))
         }
         .build()
+
     private val ttsManager by lazy {
         TTSManager(appContext)
     }
@@ -193,21 +181,8 @@ class AssistantApiService(context: Context) : AutoCloseable {
         } else {
             emptyList()
         }
-        val currentToolIds = if (supportsTools) {
-            allTools.map(ToolSpec::name)
-        } else {
-            emptyList()
-        }
-        val provider = KoogChatProvider(
-            setting = setting,
-            tools = koogToolRegistry?.tools?.map { it.descriptor }.orEmpty(),
-        )
-        val hooks = object : AgentHooks {
-            override suspend fun prepareStep(messages: List<UIMessage>) = StepRequest(
-                messages = messages,
-                params = AssistantSampling.params(model, reasoningLevel),
-            )
-        }
+        val toolRegistry = koogToolRegistry ?: KoogToolRegistry.EMPTY
+        val currentToolIds = if (supportsTools) allTools.map(ToolSpec::name) else emptyList()
         val baseMessages = listOf(
             UIMessage.system(
                 systemPrompt
@@ -215,34 +190,41 @@ class AssistantApiService(context: Context) : AutoCloseable {
                     .withSkillWorkflow(skillsAvailable = skillTools.any { it.name == SkillTools.FIND_SKILLS })
                     .withAvailableToolCatalog(currentToolIds)
                     .let { prompt ->
-                        // The note is per turn, so it is appended here rather than baked into the
-                        // character instructions that every turn shares.
                         resolvedRequest?.interpretation
                             ?.let { prompt.withRequestInterpretation(it) }
                             ?: prompt
                     },
             ),
         ) + messages
-        // One user request is answered by as many model rounds as the work needs. A round that
-        // stops only because it spent its own step budget is resumed on the same assistant
-        // message, so the remaining steps happen here instead of being handed back to the user.
-        // The skill cache is shared across rounds so guidance lookups do not repeat.
+        val googleThoughtSignatures = if (provider == AssistantProvider.GEMINI) {
+            GoogleThoughtSignatureStore()
+        } else {
+            null
+        }
+
         return flow {
             var resume: UIMessage? = null
             var continuations = 0
             while (true) {
-                val request = AgentRequest(
-                    provider = provider,
+                val request = KoogAgentRequest(
+                    setting = setting,
+                    model = model,
+                    params = AssistantSampling.params(model, reasoningLevel),
+                    llmModel = model.toKoogModel(setting),
                     messages = baseMessages + listOfNotNull(resume),
                     tools = tools,
+                    toolRegistry = toolRegistry,
                     stream = streaming,
                     maxSteps = maxSteps,
-                    retry = RetryPolicy.NETWORK,
                     maxParallelToolCalls = maxParallelToolCalls,
                     toolTimeoutMillis = toolTimeoutMillis,
+                    retryPolicy = RetryPolicy.NETWORK,
+                    googleThoughtSignatures = googleThoughtSignatures,
                 )
                 var finished: AgentEvent.Finished? = null
-                runAgent(request, hooks).collect { event ->
+                flow<AgentEvent> {
+                    runKoogAgent(request, this)
+                }.collect { event ->
                     if (event is AgentEvent.Finished) {
                         finished = event
                     } else {
@@ -284,6 +266,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
         }
 
         val setting = createAssistantProviderSetting(provider, apiKey, providerBaseUrl)
+        val model = createAssistantModel(modelId)
         val context = specialistContext(messages)
 
         suspend fun runTask(
@@ -312,7 +295,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
                     appendLine()
                     append(
                         "Use only the supplied information. Do not claim to have used tools or " +
-                            "verified external facts. Be concise and state uncertainty."
+                            "verified external facts. Be concise and state uncertainty.",
                     )
                 }
                 val prompt = """
@@ -323,10 +306,8 @@ class AssistantApiService(context: Context) : AutoCloseable {
                 """.trimIndent()
                 val response = withTimeoutOrNull(AgentOrchestrator.SPECIALIST_TIMEOUT_MILLIS) {
                     runKoogSpecialist(
-                        provider = provider,
-                        apiKey = setting.apiKey,
-                        baseUrl = setting.baseUrl,
-                        modelId = modelId,
+                        setting = setting,
+                        model = model,
                         systemPrompt = prompt,
                         taskPrompt = taskPrompt,
                         maxOutputTokens = AgentOrchestrator.SPECIALIST_MAX_TOKENS,
@@ -366,7 +347,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
                     role = task.role,
                     completed = true,
                     error = outcome.error,
-                )
+                ),
             )
             return outcome
         }
@@ -454,14 +435,14 @@ class AssistantApiService(context: Context) : AutoCloseable {
                 response.use {
                     if (!it.isSuccessful) {
                         if (continuation.isActive) continuation.resumeWithException(
-                            TTSProviderException("Custom TTS request failed (${it.code}).", it.code)
+                            TTSProviderException("Custom TTS request failed (${it.code}).", it.code),
                         )
                         return
                     }
                     val bytes = it.body.bytes()
                     if (bytes.isEmpty()) {
                         if (continuation.isActive) continuation.resumeWithException(
-                            IllegalStateException("Custom TTS returned no audio.")
+                            IllegalStateException("Custom TTS returned no audio."),
                         )
                         return
                     }
@@ -471,7 +452,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
                             format = me.rerere.tts.model.AudioFormat.MP3,
                             isLast = true,
                             metadata = mapOf("provider" to "custom", "model" to model, "voice" to voice),
-                        )
+                        ),
                     )
                 }
             }
@@ -492,50 +473,15 @@ class AssistantApiService(context: Context) : AutoCloseable {
         val TOKENS_BD_BASE_URL = requireNotNull(AssistantProvider.TOKENS_BD.info.defaultBaseUrl)
         const val DEFAULT_TTS_MODEL = "gemini-2.5-flash-preview-tts"
 
-        /**
-         * Step ceiling for a single agent round.
-         *
-         * This bounds one model round, not the tool set: [streamChat] resumes a round that only
-         * stopped because it spent this budget, so the effective budget for a turn is this value
-         * times [MAX_AGENT_CONTINUATIONS]. It stays because a model can otherwise loop forever;
-         * it never restricts which tools are reachable.
-         */
         private const val MAX_AGENT_STEPS = 50
         private const val TOOL_TIMEOUT_MILLIS = 60_000L
 
-        /**
-         * Concurrency for safe, independent tool calls in one batch.
-         *
-         * Sized to the runtime rather than to a product limit: on a small device this stays
-         * close to serial, on a large one it runs many calls at once, and it never caps how many
-         * tools a turn may use across its batches.
-         */
         val MAX_PARALLEL_TOOL_CALLS: Int = Runtime.getRuntime().availableProcessors().coerceAtLeast(4)
     }
 }
 
-/**
- * Upper bound on automatic resumptions of a single turn.
- *
- * This is a runaway guard, not a tool limit: it exists only so a model that never converges
- * cannot bill the user forever. Each resumption re-enters a round with its own
- * [AssistantApiService] step budget, so the effective budget for one request is far beyond any
- * real task, and no tool is ever made unreachable by it. The count is shared with the
- * continuation tests instead of being duplicated there.
- */
 internal const val MAX_AGENT_CONTINUATIONS = 64
 
-/**
- * Decides whether a finished agent round should be resumed automatically.
- *
- * Only a round that stopped because it spent its own step budget is resumed: the model still
- * had work to do, so continuing on the same assistant message keeps the task here instead of
- * handing the rest back to the user. Every other finish reason is a real stopping point —
- * a completed answer, a request for approval, or a caller pause.
- *
- * A round that produced no new content is not resumed, and the resumption count is bounded by
- * [MAX_AGENT_CONTINUATIONS] so a model that never converges cannot loop forever.
- */
 internal fun shouldContinueAgentRun(
     reason: AgentFinishReason,
     continuationsUsed: Int,
@@ -543,8 +489,8 @@ internal fun shouldContinueAgentRun(
     nextPartCount: Int,
 ): Boolean =
     reason == AgentFinishReason.StepLimitReached &&
-            continuationsUsed < MAX_AGENT_CONTINUATIONS &&
-            nextPartCount > previousPartCount
+        continuationsUsed < MAX_AGENT_CONTINUATIONS &&
+        nextPartCount > previousPartCount
 
 internal fun String.withAvailableToolCatalog(toolIds: List<String>): String {
     val sortedToolIds = toolIds.distinct()
@@ -569,15 +515,6 @@ internal fun String.withAvailableToolCatalog(toolIds: List<String>): String {
     }
 }
 
-/**
- * Appends the resolver's reading of the newest message as a `<request_reading>` block.
- *
- * This is what lets the assistant act on "torch", "battery" or "and tomorrow?" instead of
- * asking the user to restate the request with complete detail. It is one advisory line, and
- * being advisory is deliberate: the message itself is still in the conversation, so the model
- * can ignore a wrong guess rather than being misled by it. The repeated rules stay in the base
- * `<short_requests>` and `<asking>` blocks, so this block carries data only.
- */
 internal fun String.withRequestInterpretation(interpretation: String): String {
     val reading = interpretation.trim()
     if (reading.isEmpty()) return this
@@ -596,94 +533,39 @@ internal fun String.withToolCapabilityNotice(supportsTools: Boolean): String =
         this
     } else {
         "$this\n\n<tool_capability>\nThis model cannot call tools. Do not claim any device or data\n" +
-                "action; say that a tool-capable model is needed instead.\n</tool_capability>"
+            "action; say that a tool-capable model is needed instead.\n</tool_capability>"
     }
 
-/**
- * Appends the skill-finder rule, but only when the skill tools are declared.
- *
- * The text pipeline advertises `find_skills` / `get_skill`; a Live voice session declares the
- * concrete tools directly and cannot browse a response mid-speech. Naming a tool the live model
- * does not have would send it chasing an uncallable function, so this block is added per turn
- * exactly when those tools exist.
- *
- * The block is named `<skill_playbooks>` rather than `<skills>` because `<skills>` is already the
- * document section that carries the user's own written guidance. Reusing the name would put two
- * different `<skills>` elements in one XML document.
- */
 internal fun String.withSkillWorkflow(skillsAvailable: Boolean): String =
     if (!skillsAvailable) {
         this
     } else {
         "$this\n\n<skill_playbooks>\n" +
-                "For every actionable user request, infer one or more discovery tags (for example " +
-                "\"image create\", \"phone control\", \"calendar\", or \"weather\") and call " +
-                "find_skills with the user's goal, tags, and a top-N limit. Read the top matching " +
-                "skill file in full with get_skill before calling any non-skill tool.\n" +
-                "If no matching skill file exists, or get_skill finds no applicable skill, use the " +
-                "narrowest required registered tools directly and work from the request. Never call " +
-                "another tool before the applicable skill file is read. A skill is guidance, not an " +
-                "action: follow its steps and call the named registered tools only after reading it. " +
-                "It never returns tools or schemas; call the named registered tool directly with the " +
-                "step's arguments.\n" +
-                "</skill_playbooks>"
+            "For every actionable user request, infer one or more discovery tags (for example " +
+            "\"image create\", \"phone control\", \"calendar\", or \"weather\") and call " +
+            "find_skills with the user's goal, tags, and a top-N limit. Read the top matching " +
+            "skill file in full with get_skill before calling any non-skill tool.\n" +
+            "If no matching skill file exists, or get_skill finds no applicable skill, use the " +
+            "narrowest required registered tools directly and work from the request. Never call " +
+            "another tool before the applicable skill file is read. A skill is guidance, not an " +
+            "action: follow its steps and call the named registered tools only after reading it. " +
+            "It never returns tools or schemas; call the named registered tool directly with the " +
+            "step's arguments.\n" +
+            "</skill_playbooks>"
     }
+
+internal fun validateHttpsBaseUrl(rawBaseUrl: String, providerName: String): String =
+    com.naira.assistant.ai.koog.validateHttpsBaseUrl(rawBaseUrl, providerName)
 
 internal fun createAssistantProviderSetting(
     provider: AssistantProvider,
     apiKey: String,
     providerBaseUrl: String? = null,
-): KoogChatSettings {
-    val info = provider.info
-    return when (info.apiType) {
-        AssistantProviderApiType.GEMINI -> KoogChatSettings(
-            apiKey = apiKey.trim(),
-            baseUrl = GEMINI_API_BASE_URL,
-            codec = provider.jsonCodec(),
-        )
-        AssistantProviderApiType.OPENAI_COMPATIBLE -> {
-            val baseUrl = when (info.baseUrlPolicy) {
-                AssistantProviderBaseUrlPolicy.NONE ->
-                    error("${info.displayName} does not have an API base URL configured.")
-                AssistantProviderBaseUrlPolicy.FIXED ->
-                    requireNotNull(info.defaultBaseUrl)
-                AssistantProviderBaseUrlPolicy.OPTIONAL_OVERRIDE ->
-                    providerBaseUrl.toHttpsBaseUrlOrDefault(
-                        default = requireNotNull(info.defaultBaseUrl),
-                        providerName = info.displayName,
-                    )
-                AssistantProviderBaseUrlPolicy.REQUIRED -> {
-                    val configuredBaseUrl = providerBaseUrl?.trim()?.takeIf(String::isNotEmpty)
-                        ?: error("Add an API base URL for your custom provider in Settings → AI Providers.")
-                    validateHttpsBaseUrl(configuredBaseUrl, "Custom provider")
-                }
-            }
-            KoogChatSettings(
-                apiKey = if (info.normalizeApiKey) {
-                    sanitizeOpenRouterApiKey(apiKey)
-                } else {
-                    apiKey.trim()
-                },
-                baseUrl = baseUrl,
-                codec = provider.jsonCodec(),
-            )
-        }
-    }
-}
-
-private fun String?.toHttpsBaseUrlOrDefault(default: String, providerName: String): String {
-    val baseUrl = this?.trim()?.takeIf(String::isNotEmpty) ?: return default
-    return validateHttpsBaseUrl(baseUrl, providerName)
-}
-
-internal fun validateHttpsBaseUrl(rawBaseUrl: String, providerName: String): String {
-    val baseUrl = rawBaseUrl.trim()
-    val uri = runCatching { URI(baseUrl) }.getOrNull()
-    require(uri?.scheme.equals("https", ignoreCase = true) && !uri?.host.isNullOrBlank()) {
-        "$providerName API base URL must be a valid HTTPS URL."
-    }
-    return baseUrl
-}
+): KoogChatSettings = com.naira.assistant.ai.koog.createAssistantProviderSetting(
+    provider = provider,
+    apiKey = apiKey,
+    providerBaseUrl = providerBaseUrl,
+)
 
 internal fun AssistantThinkingMode.toReasoningLevel(): ReasoningLevel = when (this) {
     AssistantThinkingMode.AUTO -> ReasoningLevel.AUTO

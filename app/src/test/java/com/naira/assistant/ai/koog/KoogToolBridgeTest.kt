@@ -1,6 +1,9 @@
-package com.naira.assistant.ai
+package com.naira.assistant.ai.koog
 
 import ai.koog.agents.core.tools.ToolParameterType
+import com.naira.assistant.ai.AssistantToolResult
+import com.naira.assistant.ai.SkillTools
+import com.naira.assistant.ai.core.InputSchema
 import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.tool.ToolRegistry
 import com.naira.assistant.tool.builtin.TERMUX_COMMAND_TOOL_TIMEOUT_MILLIS
@@ -13,13 +16,12 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import com.naira.assistant.ai.core.InputSchema
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class KoogAssistantToolsTest {
+class KoogToolBridgeTest {
 
     @Test
     fun `all app tool specifications register with Koog and keep required parameters`() {
@@ -36,15 +38,12 @@ class KoogAssistantToolsTest {
                 .orEmpty()
                 .map { it.jsonPrimitive.content }
                 .toSet()
-            assertEquals(
-                required,
-                descriptor.requiredParameters.map { it.name }.toSet(),
-            )
+            assertEquals(required, descriptor.requiredParameters.map { it.name }.toSet())
         }
     }
 
     @Test
-    fun `Koog descriptor preserves grouped action enum and legacy schema constraints`() {
+    fun `Koog descriptor preserves grouped action enum and schema constraints`() {
         val specifications = ToolRegistry.definitions + SkillTools.definitions()
         val registry = createKoogToolRegistry(specifications) {
             AssistantToolResult(JsonObject(emptyMap()))

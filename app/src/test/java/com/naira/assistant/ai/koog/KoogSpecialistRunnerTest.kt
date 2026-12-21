@@ -1,9 +1,10 @@
-package com.naira.assistant.ai
+package com.naira.assistant.ai.koog
 
 import ai.koog.prompt.Prompt
+import com.naira.assistant.ai.AssistantSampling
+import com.naira.assistant.domain.settings.AssistantProvider
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import com.naira.assistant.domain.settings.AssistantProvider
 
 class KoogSpecialistRunnerTest {
     @Test
@@ -13,10 +14,8 @@ class KoogSpecialistRunnerTest {
             apiKey = "test-key",
         )
 
-        assertEquals(
-            "https://generativelanguage.googleapis.com",
-            setting.baseUrl,
-        )
+        assertEquals("https://generativelanguage.googleapis.com", setting.baseUrl)
+        assertEquals(AssistantProvider.GEMINI, setting.provider)
     }
 
     @Test

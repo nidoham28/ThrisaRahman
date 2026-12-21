@@ -233,7 +233,7 @@ sealed class UIMessagePart {
      * While generating, the agent loop appends them to the assistant message when it is the model's turn to reply;
      * when a new round starts they are stored separately as a user message, and like any other part they are kept in
      * the session.
-     * On request, [com.naira.assistant.ai.agent.expandNotices] splits them into a user message at their position, so the prefix
+     * On request, [com.naira.assistant.ai.expandNotices] splits them into a user message at their position, so the prefix
      * stays fixed and the prompt cache can hit.
      * [title] is only for UI display; [text] is what is sent to the model.
      */

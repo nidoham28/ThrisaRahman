@@ -1,49 +1,46 @@
-package com.naira.assistant.ai
+package com.naira.assistant.ai.koog
 
-import ai.koog.prompt.message.AttachmentContent
-import ai.koog.prompt.message.AttachmentSource
-import ai.koog.prompt.message.Message
-import ai.koog.prompt.message.MessagePart
-import ai.koog.prompt.message.ResponseMetaInfo
 import ai.koog.prompt.executor.clients.google.GoogleLLMClient
 import ai.koog.prompt.executor.clients.openai.OpenAILLMClient
 import ai.koog.prompt.executor.clients.openrouter.OpenRouterLLMClient
 import ai.koog.prompt.llm.LLMCapability
 import ai.koog.prompt.llm.LLMProvider
+import ai.koog.prompt.message.AttachmentContent
+import ai.koog.prompt.message.AttachmentSource
+import ai.koog.prompt.message.Message
+import ai.koog.prompt.message.MessagePart
+import ai.koog.prompt.message.ResponseMetaInfo
 import ai.koog.prompt.streaming.StreamFrame
 import ai.koog.prompt.streaming.buildStreamFrameFlow
-import com.naira.assistant.ai.core.MessageRole
-import com.naira.assistant.ai.model.Model
+import com.naira.assistant.ai.AssistantGenerationParams
+import com.naira.assistant.ai.chat.GoogleThoughtMetadata
 import com.naira.assistant.ai.chat.UIMessage
 import com.naira.assistant.ai.chat.UIMessagePart
+import com.naira.assistant.ai.chat.metadataAs
 import com.naira.assistant.ai.chat.toMetadata
-import com.naira.assistant.ai.provider.chatgpt.ChatGptJsonCodec
-import com.naira.assistant.ai.provider.chatgpt.toKoogMessages
-import com.naira.assistant.ai.provider.chatgpt.toKoogModel
-import com.naira.assistant.ai.provider.chatgpt.toKoogParams
-import com.naira.assistant.ai.provider.google.GoogleJsonCodec
-import com.naira.assistant.ai.provider.openrouter.OpenRouterJsonCodec
-import com.naira.assistant.ai.provider.jsonCodec
-import com.naira.assistant.domain.settings.AssistantProviderApiType
+import com.naira.assistant.ai.core.MessageRole
+import com.naira.assistant.ai.model.Model
 import com.naira.assistant.domain.settings.AssistantProvider
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.int
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import com.naira.assistant.domain.settings.AssistantProviderApiType
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.time.Clock
 
-class KoogChatProviderTest {
+class KoogPromptMapperTest {
     @Test
     fun `custom OpenAI-compatible model declares chat completions capability`() {
-        val model = Model(modelId = "gemini-3.1-flash-lite").toKoogModel()
+        val model = Model(modelId = "gemini-3.1-flash-lite").toKoogModel(
+            apiType = AssistantProviderApiType.OPENAI_COMPATIBLE,
+            provider = AssistantProvider.CUSTOM,
+        )
 
         assertTrue(model.capabilities?.contains(LLMCapability.Completion) == true)
         assertTrue(model.capabilities?.contains(LLMCapability.OpenAIEndpoint.Completions) == true)
@@ -59,7 +56,7 @@ class KoogChatProviderTest {
             ),
         )
 
-        val koog = message.toKoogMessages().single() as Message.User
+        val koog = message.toKoogMessages(AssistantProviderApiType.OPENAI_COMPATIBLE).single() as Message.User
 
         assertEquals("Describe this", (koog.parts[0] as MessagePart.Text).text)
         val image = koog.parts[1] as MessagePart.Attachment
@@ -82,7 +79,7 @@ class KoogChatProviderTest {
             ),
         )
 
-        val koog = message.toKoogMessages()
+        val koog = message.toKoogMessages(AssistantProviderApiType.OPENAI_COMPATIBLE)
 
         assertEquals(2, koog.size)
         val call = (koog[0] as Message.Assistant).parts.single() as MessagePart.Tool.Call
@@ -93,14 +90,16 @@ class KoogChatProviderTest {
     }
 
     @Test
-    fun `ChatGPT JSON codec decodes provider output`() {
-        val result = ChatGptJsonCodec.decodeResponse(
-            response = Message.Assistant(
-                parts = listOf(MessagePart.Text("hello")),
-                metaInfo = ResponseMetaInfo(Clock.System.now()),
-            ),
-            fallbackModelId = "test-model",
+    fun `Koog response decodes provider output`() {
+        val setting = createAssistantProviderSetting(
+            provider = AssistantProvider.CUSTOM,
+            apiKey = "key",
+            providerBaseUrl = "https://example.test/v1",
         )
+        val result = Message.Assistant(
+            parts = listOf(MessagePart.Text("hello")),
+            metaInfo = ResponseMetaInfo(Clock.System.now()),
+        ).toGenerationResult(setting, fallbackModelId = "test-model")
 
         assertEquals("test-model", result.model)
         assertEquals("hello", (result.message.parts.single() as UIMessagePart.Text).text)
@@ -157,16 +156,20 @@ class KoogChatProviderTest {
 
     @Test
     fun `providers select native or OpenAI compatible Koog clients`() {
-        val gemini = AssistantProvider.GEMINI.jsonCodec()
-        val openRouter = AssistantProvider.OPENROUTER.jsonCodec()
-        val tokensBd = AssistantProvider.TOKENS_BD.jsonCodec()
-        val custom = AssistantProvider.CUSTOM.jsonCodec()
+        val geminiSetting = createAssistantProviderSetting(AssistantProvider.GEMINI, "key")
+        val openRouterSetting = createAssistantProviderSetting(AssistantProvider.OPENROUTER, "key")
+        val tokensBdSetting = createAssistantProviderSetting(AssistantProvider.TOKENS_BD, "key")
+        val customSetting = createAssistantProviderSetting(
+            AssistantProvider.CUSTOM,
+            "key",
+            "https://example.test/v1",
+        )
 
         val clients = listOf(
-            gemini.createClient("key", "https://generativelanguage.googleapis.com"),
-            openRouter.createClient("key", "https://openrouter.ai/api/v1"),
-            tokensBd.createClient("key", "https://tokens.bd/v1"),
-            custom.createClient("key", "https://example.test/v1"),
+            createKoogClient(geminiSetting),
+            createKoogClient(openRouterSetting),
+            createKoogClient(tokensBdSetting),
+            createKoogClient(customSetting),
         )
         try {
             assertTrue(clients[0] is GoogleLLMClient)
@@ -176,11 +179,11 @@ class KoogChatProviderTest {
 
             assertEquals(
                 LLMProvider.Google,
-                gemini.encodeModel(Model(modelId = "gemini-3.1-flash-lite")).provider,
+                Model(modelId = "gemini-3.1-flash-lite").toKoogModel(geminiSetting).provider,
             )
             assertEquals(
                 LLMProvider.OpenRouter,
-                openRouter.encodeModel(Model(modelId = "openrouter/auto")).provider,
+                Model(modelId = "openrouter/auto").toKoogModel(openRouterSetting).provider,
             )
         } finally {
             clients.forEach { it.close() }
@@ -302,8 +305,9 @@ class KoogChatProviderTest {
 
     @Test
     fun `OpenRouter rejects saved tool calls without a name before sending a request`() {
+        val setting = createAssistantProviderSetting(AssistantProvider.OPENROUTER, "key")
         val error = org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
-            OpenRouterJsonCodec.encodePrompt(
+            encodeKoogPrompt(
                 messages = listOf(
                     UIMessage(
                         role = MessageRole.ASSISTANT,
@@ -317,6 +321,7 @@ class KoogChatProviderTest {
                     ),
                 ),
                 params = AssistantGenerationParams(model = Model(modelId = "openrouter/auto")),
+                setting = setting,
             )
         }
 
@@ -325,7 +330,8 @@ class KoogChatProviderTest {
 
     @Test
     fun `Gemini prompt restores thought signature before the matching tool call`() {
-        val prompt = GoogleJsonCodec.encodePrompt(
+        val setting = createAssistantProviderSetting(AssistantProvider.GEMINI, "key")
+        val prompt = encodeKoogPrompt(
             messages = listOf(
                 UIMessage(
                     role = MessageRole.ASSISTANT,
@@ -334,13 +340,13 @@ class KoogChatProviderTest {
                             toolCallId = "call-1",
                             toolName = "lookup",
                             input = """{"query":"weather"}""",
-                            metadata = com.naira.assistant.ai.chat.GoogleThoughtMetadata("sig-1")
-                                .toMetadata(),
+                            metadata = GoogleThoughtMetadata("sig-1").toMetadata(),
                         ),
                     ),
                 ),
             ),
             params = AssistantGenerationParams(model = Model(modelId = "gemini-3.1-flash-lite")),
+            setting = setting,
         )
 
         val parts = (prompt.messages.single() as Message.Assistant).parts
@@ -348,5 +354,38 @@ class KoogChatProviderTest {
         val call = parts.last() as MessagePart.Tool.Call
         assertEquals("sig-1", signature.encrypted)
         assertEquals("call-1", call.id)
+    }
+
+    @Test
+    fun `stream frames translate into endpoint-independent stream chunks`() = runBlocking {
+        val chunks = buildStreamFrameFlow {
+            emitTextDelta("hello")
+            emitTextDelta(" world")
+            emitToolCallDelta(id = "call-1", name = "lookup", args = """{"query":"x"}""", index = 0)
+            emitEnd("stop")
+        }.toStreamChunks(AssistantProviderApiType.OPENAI_COMPATIBLE).toList()
+
+        assertTrue(chunks.any { it is com.naira.assistant.ai.chat.StreamChunk.TextDelta && it.text == "hello" })
+        assertTrue(chunks.any { it is com.naira.assistant.ai.chat.StreamChunk.ToolCallStart && it.toolName == "lookup" })
+        assertTrue(chunks.any { it is com.naira.assistant.ai.chat.StreamChunk.Finish && it.finishReason == "stop" })
+    }
+
+    @Test
+    fun `Google thought signature store captures and returns call metadata`() {
+        val store = GoogleThoughtSignatureStore()
+        store.captureResponse(
+            Json.parseToJsonElement(
+                """{"candidates":[{"content":{"parts":[{"thoughtSignature":"sig-1","functionCall":{"id":"call-1"}}]}}]}""",
+            ),
+        )
+        val metadata = store.take("call-1")
+            ?: error("Expected signature metadata")
+        val wrapper = UIMessagePart.Tool(
+            toolCallId = "call-1",
+            toolName = "lookup",
+            input = "{}",
+            metadata = metadata,
+        )
+        assertEquals("sig-1", wrapper.metadataAs<GoogleThoughtMetadata>()?.thoughtSignature)
     }
 }

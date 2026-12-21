@@ -55,8 +55,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import com.naira.assistant.ai.agent.AgentEvent
-import com.naira.assistant.ai.agent.AgentFinishReason
+import com.naira.assistant.ai.AgentEvent
+import com.naira.assistant.ai.AgentFinishReason
 import com.naira.assistant.ai.core.MessageRole
 import com.naira.assistant.ai.core.ReasoningLevel
 import com.naira.assistant.ai.chat.UIMessage as AgentMessage

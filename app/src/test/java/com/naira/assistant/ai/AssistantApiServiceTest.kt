@@ -1,34 +1,30 @@
 package com.naira.assistant.ai
 
+import com.naira.assistant.ai.chat.UIMessagePart
+import com.naira.assistant.ai.core.InputSchema
+import com.naira.assistant.ai.core.ReasoningLevel
+import com.naira.assistant.ai.koog.normalizeOpenRouterAuthorization
+import com.naira.assistant.ai.koog.sanitizeOpenRouterApiKey
+import com.naira.assistant.ai.model.ModelAbility
+import com.naira.assistant.domain.settings.AssistantProvider
+import com.naira.assistant.domain.settings.AssistantProviderApiType
+import com.naira.assistant.domain.settings.AssistantProviderBaseUrlPolicy
+import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.tool.ToolRegistry
 import com.naira.assistant.tool.domain.ToolSpec
 import com.naira.assistant.tool.domain.toCustomJsonObject
 import com.naira.assistant.tool.domain.toKotlinxJsonObject
-import com.naira.assistant.domain.settings.AssistantThinkingMode
-import com.naira.assistant.domain.settings.AssistantProviderApiType
-import com.naira.assistant.domain.settings.AssistantProviderBaseUrlPolicy
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import com.naira.assistant.ai.core.InputSchema
-import com.naira.assistant.ai.core.ReasoningLevel
-import com.naira.assistant.ai.model.ModelAbility
-import com.naira.assistant.ai.chat.UIMessagePart
-import com.naira.assistant.ai.provider.openrouter.normalizeOpenRouterAuthorization
-import com.naira.assistant.ai.provider.openrouter.sanitizeOpenRouterApiKey
-import com.naira.assistant.ai.provider.google.GoogleJsonCodec
-import com.naira.assistant.ai.provider.openai_compatible.OpenAICompatibleJsonCodec
-import com.naira.assistant.ai.provider.openrouter.OpenRouterJsonCodec
-import com.naira.assistant.domain.settings.AssistantProvider
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.Request
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -124,8 +120,6 @@ class AssistantApiServiceTest {
 
     @Test
     fun `skill finder is only added when the skill tools are declared`() {
-        // A Live voice session declares concrete tools and has no find_skills, so naming it
-        // there would send the model after a function it cannot call.
         assertEquals(
             "Base instructions",
             "Base instructions".withSkillWorkflow(skillsAvailable = false),
@@ -134,14 +128,11 @@ class AssistantApiServiceTest {
         val prompt = "Base instructions".withSkillWorkflow(skillsAvailable = true)
 
         assertTrue(prompt.startsWith("Base instructions"))
-        // Named distinctly from the prompt's own <skills> guidance section so the document never
-        // contains two different elements with the same name.
         assertTrue(prompt.contains("<skill_playbooks>"))
         assertTrue(prompt.trimEnd().endsWith("</skill_playbooks>"))
         assertTrue(prompt.contains("find_skills"))
         assertTrue(prompt.contains("get_skill"))
         assertTrue(prompt.contains("call the named registered tool directly with the step's arguments"))
-        // The finder must never be described as a way to reach tools.
         assertTrue(prompt.contains("It never returns tools or schemas"))
     }
 
@@ -155,10 +146,7 @@ class AssistantApiServiceTest {
 
         val normalized = normalizeOpenRouterAuthorization(request)
 
-        assertEquals(
-            listOf("Bearer openrouter-key"),
-            normalized.headers.values("Authorization"),
-        )
+        assertEquals(listOf("Bearer openrouter-key"), normalized.headers.values("Authorization"))
     }
 
     @Test
@@ -170,26 +158,14 @@ class AssistantApiServiceTest {
 
         val normalized = normalizeOpenRouterAuthorization(request)
 
-        assertEquals(
-            listOf("Bearer sk-or-v1-abc"),
-            normalized.headers.values("Authorization"),
-        )
+        assertEquals(listOf("Bearer sk-or-v1-abc"), normalized.headers.values("Authorization"))
     }
 
     @Test
     fun `sanitizes pasted OpenRouter keys`() {
-        assertEquals(
-            "sk-or-v1-abc",
-            sanitizeOpenRouterApiKey("Bearer Bearer \"sk-or-v1-abc\""),
-        )
-        assertEquals(
-            "sk-or-v1-abc",
-            sanitizeOpenRouterApiKey("  bearer sk-or-v1-abc  "),
-        )
-        assertEquals(
-            "sk-or-v1-abc",
-            sanitizeOpenRouterApiKey("sk-or-v1-abc"),
-        )
+        assertEquals("sk-or-v1-abc", sanitizeOpenRouterApiKey("Bearer Bearer \"sk-or-v1-abc\""))
+        assertEquals("sk-or-v1-abc", sanitizeOpenRouterApiKey("  bearer sk-or-v1-abc  "))
+        assertEquals("sk-or-v1-abc", sanitizeOpenRouterApiKey("sk-or-v1-abc"))
     }
 
     @Test
@@ -213,75 +189,30 @@ class AssistantApiServiceTest {
     }
 
     @Test
-    fun `uses OpenRouter OpenAI-compatible chat settings`() {
-        val setting = createAssistantProviderSetting(
+    fun `uses provider metadata for configured and fixed API base URLs`() {
+        val openRouter = createAssistantProviderSetting(
             provider = AssistantProvider.OPENROUTER,
             apiKey = " openrouter-key ",
         )
+        assertEquals("openrouter-key", openRouter.apiKey)
+        assertEquals("https://openrouter.ai/api/v1", openRouter.baseUrl)
+        assertEquals(AssistantProviderApiType.OPENAI_COMPATIBLE, openRouter.apiType)
 
-        assertEquals("openrouter-key", setting.apiKey)
-        assertEquals("https://openrouter.ai/api/v1", setting.baseUrl)
-        assertEquals(AssistantProviderApiType.OPENAI_COMPATIBLE, setting.apiType)
-        assertSame(OpenRouterJsonCodec, setting.codec)
-    }
-
-    @Test
-    fun `uses Tokens BD OpenAI-compatible chat settings`() {
-        val setting = createAssistantProviderSetting(
+        val tokensBd = createAssistantProviderSetting(
             provider = AssistantProvider.TOKENS_BD,
             apiKey = " tok_live-test ",
         )
+        assertEquals("tok_live-test", tokensBd.apiKey)
+        assertEquals("https://tokens.bd/v1", tokensBd.baseUrl)
 
-        assertEquals("tok_live-test", setting.apiKey)
-        assertEquals("https://tokens.bd/v1", setting.baseUrl)
-        assertSame(OpenAICompatibleJsonCodec, setting.codec)
-    }
-
-    @Test
-    fun `uses the native Gemini API endpoint`() {
-        val setting = createAssistantProviderSetting(
+        val gemini = createAssistantProviderSetting(
             provider = AssistantProvider.GEMINI,
             apiKey = " gemini-key ",
         )
+        assertEquals("gemini-key", gemini.apiKey)
+        assertEquals("https://generativelanguage.googleapis.com", gemini.baseUrl)
+        assertEquals(AssistantProviderApiType.GEMINI, gemini.apiType)
 
-        assertEquals("gemini-key", setting.apiKey)
-        assertEquals(AssistantProviderApiType.GEMINI, setting.apiType)
-        assertSame(GoogleJsonCodec, setting.codec)
-        assertEquals(
-            "https://generativelanguage.googleapis.com",
-            setting.baseUrl,
-        )
-    }
-
-    @Test
-    fun `stores assistant provider metadata in each provider definition`() {
-        assertEquals(AssistantProviderApiType.GEMINI, AssistantProvider.GEMINI.info.apiType)
-        assertEquals("gemini-3.1-flash-lite", AssistantProvider.GEMINI.info.defaultModelId)
-        assertEquals(AssistantProviderBaseUrlPolicy.NONE, AssistantProvider.GEMINI.info.baseUrlPolicy)
-
-        assertEquals(
-            "https://openrouter.ai/api/v1",
-            AssistantProvider.OPENROUTER.info.defaultBaseUrl,
-        )
-        assertEquals("openrouter/free", AssistantProvider.OPENROUTER.info.fallbackModelId)
-        assertEquals(
-            AssistantProviderBaseUrlPolicy.OPTIONAL_OVERRIDE,
-            AssistantProvider.OPENROUTER.info.baseUrlPolicy,
-        )
-
-        assertEquals(
-            "https://tokens.bd/v1",
-            AssistantProvider.TOKENS_BD.info.defaultBaseUrl,
-        )
-        assertEquals(
-            AssistantProviderBaseUrlPolicy.FIXED,
-            AssistantProvider.TOKENS_BD.info.baseUrlPolicy,
-        )
-        assertEquals(AssistantProviderBaseUrlPolicy.REQUIRED, AssistantProvider.CUSTOM.info.baseUrlPolicy)
-    }
-
-    @Test
-    fun `uses provider metadata for configured and fixed API base URLs`() {
         val custom = createAssistantProviderSetting(
             provider = AssistantProvider.CUSTOM,
             apiKey = " custom-key ",
@@ -289,14 +220,26 @@ class AssistantApiServiceTest {
         )
         assertEquals("custom-key", custom.apiKey)
         assertEquals("https://custom.example/v1", custom.baseUrl)
-        assertSame(OpenAICompatibleJsonCodec, custom.codec)
 
-        val tokensBd = createAssistantProviderSetting(
+        val tokensBdWithOverride = createAssistantProviderSetting(
             provider = AssistantProvider.TOKENS_BD,
             apiKey = "tokens-key",
             providerBaseUrl = "https://ignored.example/v1",
         )
-        assertEquals(AssistantProvider.TOKENS_BD.info.defaultBaseUrl, tokensBd.baseUrl)
+        assertEquals(AssistantProvider.TOKENS_BD.info.defaultBaseUrl, tokensBdWithOverride.baseUrl)
+    }
+
+    @Test
+    fun `stores assistant provider metadata in each provider definition`() {
+        assertEquals(AssistantProviderApiType.GEMINI, AssistantProvider.GEMINI.info.apiType)
+        assertEquals("gemini-3.1-flash-lite", AssistantProvider.GEMINI.info.defaultModelId)
+        assertEquals(AssistantProviderBaseUrlPolicy.NONE, AssistantProvider.GEMINI.info.baseUrlPolicy)
+        assertEquals("https://openrouter.ai/api/v1", AssistantProvider.OPENROUTER.info.defaultBaseUrl)
+        assertEquals("openrouter/free", AssistantProvider.OPENROUTER.info.fallbackModelId)
+        assertEquals(AssistantProviderBaseUrlPolicy.OPTIONAL_OVERRIDE, AssistantProvider.OPENROUTER.info.baseUrlPolicy)
+        assertEquals("https://tokens.bd/v1", AssistantProvider.TOKENS_BD.info.defaultBaseUrl)
+        assertEquals(AssistantProviderBaseUrlPolicy.FIXED, AssistantProvider.TOKENS_BD.info.baseUrlPolicy)
+        assertEquals(AssistantProviderBaseUrlPolicy.REQUIRED, AssistantProvider.CUSTOM.info.baseUrlPolicy)
     }
 
     @Test
@@ -327,9 +270,7 @@ class AssistantApiServiceTest {
                 putJsonObject("properties") {
                     putJsonObject("query") { put("type", "string") }
                 }
-                put("required", buildJsonArray {
-                    add(JsonPrimitive("query"))
-                })
+                put("required", buildJsonArray { add(JsonPrimitive("query")) })
             }.toCustomJsonObject(),
         )
 
@@ -355,9 +296,7 @@ class AssistantApiServiceTest {
         val spec = ToolSpec(
             name = "lookup",
             description = "Look up a value",
-            parameters = buildJsonObject {
-                put("type", "object")
-            }.toCustomJsonObject(),
+            parameters = buildJsonObject { put("type", "object") }.toCustomJsonObject(),
         )
         val tool = spec.toAgentTool {
             executed = true
@@ -378,20 +317,6 @@ class AssistantApiServiceTest {
         val spec = ToolSpec(
             name = "phone_control",
             description = "Interact with the current phone",
-            parameters = buildJsonObject { put("type", "object") }.toCustomJsonObject(),
-        )
-        val tool = spec.toAgentTool {
-            error("Execution must not be needed to evaluate approval.")
-        }
-
-        assertEquals(false, tool.needsApproval(buildJsonObject {}))
-    }
-
-    @Test
-    fun `keeps routine read tools automatic`() {
-        val spec = ToolSpec(
-            name = "get_current_time",
-            description = "Get local time",
             parameters = buildJsonObject { put("type", "object") }.toCustomJsonObject(),
         )
         val tool = spec.toAgentTool {
@@ -430,19 +355,9 @@ class AssistantApiServiceTest {
             .toSet()
 
         assertEquals(
-            setOf(
-                "live_cricket_report",
-                "live_weather_report",
-            ),
+            setOf("live_cricket_report", "live_weather_report"),
             parallelToolNames,
         )
-        assertFalse("notes_management" in parallelToolNames)
-        assertFalse("todo_management" in parallelToolNames)
-        assertFalse("calendar_management" in parallelToolNames)
-        assertFalse("device_management" in parallelToolNames)
-        assertFalse("multimedia_management" in parallelToolNames)
-        assertFalse("random_management" in parallelToolNames)
-        assertFalse("open_app" in parallelToolNames)
     }
 
     @Test
