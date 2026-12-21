@@ -151,7 +151,7 @@ internal fun RootList(nodes: List<SettingsNode>, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun SettingsSectionTag(title: String) {
+internal fun SettingsSectionTag(title: String) {
     Text(
         title,
         modifier = Modifier

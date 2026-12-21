@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.naira.assistant.core.sound.SpeechEngine
 import com.naira.assistant.core.theme.Aqua
 import com.naira.assistant.core.theme.CardStroke
 import com.naira.assistant.core.theme.OnAqua
@@ -62,7 +63,7 @@ private val cardProviders = listOf(
     AssistantProvider.TOKENS_BD,
 )
 
-private fun providerTitle(provider: AssistantProvider): String = "Provider - ${provider.displayName} key"
+private fun providerTitle(provider: AssistantProvider): String = "Chat - ${provider.displayName}"
 
 private fun providerSubtext(provider: AssistantProvider): String = when (provider) {
     AssistantProvider.GEMINI -> "Powers chat responses through the Gemini API."
@@ -103,14 +104,36 @@ internal fun ProviderCardsPage(
         Modifier.fillMaxWidth().padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        cardProviders.forEach { provider ->
-            ProviderKeyCard(
-                provider = provider,
-                selected = state.selectedProvider == provider,
-                existingKey = state.keyFor(provider),
-                customBaseUrl = state.customProviderBaseUrl,
-                onSelect = { context.onSaveActiveProvider(provider) },
-                onSaveKey = { key -> onSaveProviderKey(provider, key) },
+        SettingsSectionTag("Chat")
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            cardProviders.forEach { provider ->
+                ProviderKeyCard(
+                    provider = provider,
+                    title = providerTitle(provider),
+                    subtext = providerSubtext(provider),
+                    selected = state.selectedProvider == provider,
+                    existingKey = state.keyFor(provider),
+                    customBaseUrl = state.customProviderBaseUrl,
+                    onSelect = { context.onSaveActiveProvider(provider) },
+                    onSaveKey = { key -> onSaveProviderKey(provider, key) },
+                    onOpenUrl = { url ->
+                        try {
+                            uriHandler.openUri(url)
+                        } catch (_: Exception) {
+                        }
+                    },
+                )
+            }
+        }
+        SettingsSectionTag("Voice")
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            SystemVoiceCard(
+                active = state.speechEngine == SpeechEngine.SYSTEM,
+                onSelect = { context.onSaveSpeechEngine(SpeechEngine.SYSTEM) },
+            )
+            GeminiVoiceCard(
+                context = context,
+                onSaveProviderKey = onSaveProviderKey,
                 onOpenUrl = { url ->
                     try {
                         uriHandler.openUri(url)
@@ -125,12 +148,15 @@ internal fun ProviderCardsPage(
 @Composable
 private fun ProviderKeyCard(
     provider: AssistantProvider,
+    title: String,
+    subtext: String,
     selected: Boolean,
     existingKey: String,
     customBaseUrl: String,
     onSelect: () -> Unit,
     onSaveKey: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
+    readyLabel: String = "Ready",
 ) {
     var input by remember(provider, existingKey) { mutableStateOf(existingKey) }
     var status by remember(provider, existingKey) {
@@ -144,7 +170,7 @@ private fun ProviderKeyCard(
 
     val statusLabel = when (status) {
         KeyStatus.MISSING -> "Add a key"
-        KeyStatus.READY -> "Ready"
+        KeyStatus.READY -> readyLabel
         KeyStatus.ERROR -> "Not working"
     }
     val statusColor = when (status) {
@@ -174,7 +200,7 @@ private fun ProviderKeyCard(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = providerTitle(provider),
+                        text = title,
                         color = if (selected) Aqua else TextHigh,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -183,7 +209,7 @@ private fun ProviderKeyCard(
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        text = providerSubtext(provider),
+                        text = subtext,
                         color = TextSoft,
                         fontSize = 13.sp,
                         maxLines = 2,
@@ -319,5 +345,90 @@ private fun ProviderKeyCard(
             }
         }
     }
+}
+
+@Composable
+private fun SystemVoiceCard(
+    active: Boolean,
+    onSelect: () -> Unit,
+) {
+    val statusLabel = if (active) "Active" else "Inactive"
+    val statusColor = if (active) SuccessAccent else WarningAccent
+    val statusIcon = if (active) Icons.Outlined.CheckCircle else Icons.Outlined.WarningAmber
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(RowSurface)
+            .border(
+                width = if (active) 1.5.dp else 1.dp,
+                color = if (active) Aqua.copy(alpha = 0.7f) else CardStroke.copy(alpha = 0.8f),
+                shape = RoundedCornerShape(22.dp),
+            )
+            .padding(horizontal = 18.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onSelect),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Voice - System",
+                    color = if (active) Aqua else TextHigh,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "Speaks replies with your device's built-in text-to-speech.",
+                    color = TextSoft,
+                    fontSize = 13.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = statusIcon,
+                    contentDescription = null,
+                    tint = statusColor,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = statusLabel,
+                    color = statusColor,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GeminiVoiceCard(
+    context: SettingsPageContext,
+    onSaveProviderKey: (AssistantProvider, String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
+    val state = context.state
+    val active = state.speechEngine == SpeechEngine.ADVANCED
+    ProviderKeyCard(
+        provider = AssistantProvider.GEMINI,
+        title = "Voice - Gemini",
+        subtext = "Powers speech output through the Gemini TTS API.",
+        selected = active,
+        existingKey = state.keyFor(AssistantProvider.GEMINI),
+        customBaseUrl = state.customProviderBaseUrl,
+        onSelect = { context.onSaveSpeechEngine(SpeechEngine.ADVANCED) },
+        onSaveKey = { key -> onSaveProviderKey(AssistantProvider.GEMINI, key) },
+        onOpenUrl = onOpenUrl,
+        readyLabel = if (active) "Active" else "Ready",
+    )
 }
 

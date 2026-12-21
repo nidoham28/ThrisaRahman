@@ -112,7 +112,7 @@ internal data class SettingsSection(
 
 internal val rootSettingsSections = listOf(
     SettingsSection("General Settings", listOf("preferences", "profile", "assistant")),
-    SettingsSection("Provider & Services", listOf("providers", "voice")),
+    SettingsSection("Provider & Services", listOf("providers")),
     SettingsSection("Messaging Services", listOf("messaging-email", "messaging-whatsapp")),
     SettingsSection("Additional Settings", listOf("privacy", "data", "about")),
 )

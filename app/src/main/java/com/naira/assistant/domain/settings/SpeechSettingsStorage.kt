@@ -39,24 +39,20 @@ class SpeechSettingsStorage(context: Context) {
 
     fun getCharacter(): AssistantCharacter = assistantSettingsStorage.getCharacter()
 
-    fun getGeminiTtsModel(): String = preferences.getString(KEY_GEMINI_TTS_MODEL, DEFAULT_GEMINI_TTS_MODEL)
-        ?: DEFAULT_GEMINI_TTS_MODEL
+    fun getGeminiTtsModel(): String = DEFAULT_GEMINI_TTS_MODEL
 
     fun setGeminiTtsModel(value: String) {
         preferences.edit().putString(KEY_GEMINI_TTS_MODEL, value.trim()).apply()
     }
 
-    fun getGeminiTtsVoice(): String = preferences.getString(KEY_GEMINI_TTS_VOICE, DEFAULT_GEMINI_TTS_VOICE)
-        ?: DEFAULT_GEMINI_TTS_VOICE
+    fun getGeminiTtsVoice(): String = getCharacter().voice.geminiVoiceName
 
     fun setGeminiTtsVoice(value: String) {
         preferences.edit().putString(KEY_GEMINI_TTS_VOICE, value.trim()).apply()
     }
 
     fun getGeminiTtsVoice(character: AssistantCharacter): String =
-        getGeminiTtsVoice().takeIf { saved ->
-            character.voice.localVoiceGender.geminiVoiceNames.any { it.equals(saved, ignoreCase = true) }
-        } ?: character.voice.geminiVoiceName
+        character.voice.geminiVoiceName
 
     fun getCustomTtsVoice(): String = preferences.getString(KEY_CUSTOM_TTS_VOICE, DEFAULT_CUSTOM_TTS_VOICE)
         ?: DEFAULT_CUSTOM_TTS_VOICE
