@@ -63,20 +63,47 @@ class TermuxCommandPolicyTest {
     }
 
     @Test
-    fun `requires approval for phone data info network and script access`() {
+    fun `requires approval for phone data info network and non-workspace scripts`() {
         listOf(
             "cat /sdcard/Documents/notes.txt",
             "getprop ro.build.version.release",
             "termux-sms-list",
             "df -h",
-            "python3 analysis.py",
-            "bash ./setup.sh",
+            "python3 /sdcard/analysis.py",
+            "bash /data/setup.sh",
             "curl https://example.com",
             "unknown-safe-tool --version",
         ).forEach { command ->
             assertNull(command, TermuxCommandPolicy.validationError(command))
             assertTrue(command, TermuxCommandPolicy.requiresApproval(command))
         }
+    }
+
+    @Test
+    fun `runs workspace scripts of supported formats without approval`() {
+        listOf(
+            "python3 analysis.py",
+            "python -u scripts/hello.py",
+            "bash ./setup.sh",
+            "node app.js",
+            "ruby tool.rb",
+            "perl script.pl",
+            "lua main.lua",
+            "php index.php",
+            "./scripts/hello.py",
+        ).forEach { command ->
+            assertNull(command, TermuxCommandPolicy.validationError(command))
+            assertFalse(command, TermuxCommandPolicy.requiresApproval(command))
+        }
+    }
+
+    @Test
+    fun `blocks interpreter mismatches and traversal script paths`() {
+        assertNotNull(TermuxCommandPolicy.validationError("python3 ../escape.py"))
+        assertNotNull(TermuxCommandPolicy.validationError("python3 /system/evil.py"))
+        assertNotNull(TermuxCommandPolicy.validationError("python3 -c print(1)"))
+        assertTrue(TermuxCommandPolicy.requiresApproval("node setup.py"))
+        assertNotNull(TermuxCommandPolicy.validationError("python3 notes.txt"))
     }
 
     @Test

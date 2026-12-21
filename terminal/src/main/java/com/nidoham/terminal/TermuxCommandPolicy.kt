@@ -99,13 +99,51 @@ object TermuxCommandPolicy {
         "dash",
         "fish",
         "ksh",
+        "lua",
+        "luajit",
         "node",
         "nodejs",
         "perl",
+        "php",
         "python",
         "python2",
         "python3",
         "ruby",
+        "sh",
+        "zsh",
+    )
+    private val interpreterScriptExtensions = mapOf(
+        "bash" to setOf("sh", "bash"),
+        "dash" to setOf("sh"),
+        "fish" to setOf("fish", "sh"),
+        "ksh" to setOf("sh", "ksh"),
+        "lua" to setOf("lua"),
+        "luajit" to setOf("lua"),
+        "node" to setOf("js", "mjs", "cjs"),
+        "nodejs" to setOf("js", "mjs", "cjs"),
+        "perl" to setOf("pl", "pm"),
+        "php" to setOf("php"),
+        "python" to setOf("py", "pyw"),
+        "python2" to setOf("py", "pyw"),
+        "python3" to setOf("py", "pyw"),
+        "ruby" to setOf("rb"),
+        "sh" to setOf("sh"),
+        "zsh" to setOf("sh", "zsh"),
+    )
+    private val directScriptExtensions = setOf(
+        "bash",
+        "cjs",
+        "fish",
+        "js",
+        "ksh",
+        "lua",
+        "mjs",
+        "php",
+        "pl",
+        "pm",
+        "py",
+        "pyw",
+        "rb",
         "sh",
         "zsh",
     )
@@ -292,6 +330,9 @@ object TermuxCommandPolicy {
                 blockedReason = "Interactive shells and interpreters cannot run through this command tool.",
             )
         }
+        if (isSafeWorkspaceScriptInvocation(executable, tokens)) {
+            return CommandAssessment()
+        }
         if (executable in setOf("cat", "grep", "head", "tail") &&
             (tokens.size == 1 || "-" in tokens.drop(1))
         ) {
@@ -433,23 +474,78 @@ object TermuxCommandPolicy {
     private fun isScriptInvocation(executable: String, tokens: List<String>): Boolean {
         if (executable in scriptInterpreters) {
             return tokens.drop(1).any { argument ->
-                argument.startsWith("./") ||
-                        argument.endsWith(".sh", true) ||
-                        argument.endsWith(".zsh", true) ||
-                        argument.endsWith(".fish", true) ||
-                        argument.endsWith(".py", true) ||
-                        argument.endsWith(".js", true) ||
-                        argument.endsWith(".rb", true) ||
-                        argument.endsWith(".pl", true)
+                isSupportedScriptPath(argument)
             }
         }
-        return executable.endsWith(".sh") ||
-                executable.endsWith(".zsh") ||
-                executable.endsWith(".fish") ||
-                executable.endsWith(".py") ||
-                executable.endsWith(".js") ||
-                executable.endsWith(".rb") ||
-                executable.endsWith(".pl")
+        return directScriptExtension(executable) != null
+    }
+
+    private fun isSafeWorkspaceScriptInvocation(executable: String, tokens: List<String>): Boolean {
+        if (executable in scriptInterpreters) {
+            val allowedExtensions = interpreterScriptExtensions[executable].orEmpty()
+            return scriptArguments(executable, tokens).any { argument ->
+                val extension = scriptPathExtension(argument)
+                extension in allowedExtensions && isSafeWorkspacePath(argument)
+            }
+        }
+        val extension = directScriptExtension(executable)
+            ?: return false
+        if (extension !in directScriptExtensions) return false
+        val path = tokens.first()
+        return path.startsWith("./") && isSafeWorkspacePath(path)
+    }
+
+    private fun scriptArguments(executable: String, tokens: List<String>): List<String> {
+        val optionsWithValue = when (executable) {
+            "python", "python2", "python3" -> setOf("-W", "-X")
+            else -> emptySet()
+        }
+        val arguments = mutableListOf<String>()
+        var index = 1
+        while (index < tokens.size) {
+            val token = tokens[index]
+            if (token == "--") {
+                arguments += tokens.drop(index + 1)
+                break
+            }
+            if (token.startsWith("-")) {
+                index += if (token in optionsWithValue) 2 else 1
+                continue
+            }
+            arguments += token
+            index++
+        }
+        return arguments
+    }
+
+    private fun isSupportedScriptPath(argument: String): Boolean {
+        val extension = scriptPathExtension(argument) ?: return false
+        return extension in directScriptExtensions
+    }
+
+    private fun scriptPathExtension(path: String): String? {
+        val cleaned = path.substringBefore('=')
+        if (cleaned.isEmpty() || cleaned.endsWith('/')) return null
+        val name = cleaned.substringAfterLast('/')
+        val dot = name.lastIndexOf('.')
+        if (dot <= 0 || dot == name.lastIndex) return null
+        return name.substring(dot + 1).lowercase()
+    }
+
+    private fun directScriptExtension(executable: String): String? {
+        val dot = executable.lastIndexOf('.')
+        if (dot <= 0 || dot == executable.lastIndex) return null
+        return executable.substring(dot + 1).lowercase()
+    }
+
+    private fun isSafeWorkspacePath(path: String): Boolean {
+        val cleaned = path.substringBefore('=')
+        if (cleaned.isBlank()) return false
+        if (cleaned.startsWith('/') || cleaned.startsWith('~')) return false
+        val segments = cleaned.split('/')
+        if (segments.any { it == ".." }) return false
+        if (segments.any { it in sensitiveDataRoots }) return false
+        return isSupportedScriptPath(cleaned)
     }
 
     private fun hasBlockedWrapperTarget(executable: String, tokens: List<String>): Boolean {

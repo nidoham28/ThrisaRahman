@@ -21,7 +21,8 @@ fun termuxCommandToolSpec(): ToolSpec = toolSpec(
         trigger = "The user asks to perform a safe terminal operation, install or remove a package, or inspect a package.",
         notFor = "Never run root/system-level commands, Android system path operations, shell chaining or expansions, or security-scanning/exploitation tools. Do not claim success without a successful result.",
         prerequisite = "Normal package install, remove, update, upgrade, and query operations do not need extra approval. " +
-            "Phone data or device information access, script execution, network access, and unclassified commands require user approval. " +
+            "Workspace script files in supported formats (python, shell, node, ruby, perl, lua, php) run directly with their interpreter from the workspace directory. " +
+            "Phone data or device information access, network access, scripts outside the workspace, and unclassified commands require user approval. " +
             "Root/system-level commands remain blocked even if requested. " +
             "Workspace file writes are limited to new text files with relative paths.",
     ),
@@ -51,7 +52,7 @@ fun termuxCommandToolSpec(): ToolSpec = toolSpec(
             }
             putJsonObject("content") {
                 put("type", "string")
-                put("description", "Text content for a new file, limited to 16 KiB UTF-8.")
+                put("description", "Text content for a new file in a supported format (.py, .sh, .js, .json, .txt, .md, .html, .csv, etc.), limited to 16 KiB UTF-8.")
                 put("maxLength", TermuxWorkspace.MAX_TEXT_FILE_BYTES)
             }
             putJsonObject("package") {

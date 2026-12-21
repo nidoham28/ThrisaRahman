@@ -9,30 +9,79 @@ object TermuxWorkspace {
     const val MAX_TEXT_FILE_BYTES = 16 * 1024
 
     private val allowedTextExtensions = setOf(
+        "bash",
+        "c",
+        "cjs",
+        "cfg",
         "conf",
+        "cpp",
         "css",
         "csv",
+        "dart",
+        "env",
+        "fish",
+        "go",
+        "h",
+        "hpp",
         "html",
         "ini",
         "java",
         "js",
+        "jsx",
         "json",
+        "ksh",
         "kt",
         "log",
+        "lua",
         "md",
+        "mjs",
+        "php",
         "pl",
+        "pm",
+        "properties",
         "py",
+        "pyw",
         "rb",
+        "rs",
+        "rst",
+        "scss",
         "sh",
         "sql",
+        "swift",
         "toml",
         "ts",
+        "tsx",
         "txt",
+        "vue",
         "xml",
         "yaml",
         "yml",
+        "zsh",
+    )
+    private val executableScriptExtensions = setOf(
+        "bash",
+        "cjs",
+        "fish",
+        "js",
+        "ksh",
+        "lua",
+        "mjs",
+        "php",
+        "pl",
+        "pm",
+        "py",
+        "pyw",
+        "rb",
+        "sh",
+        "zsh",
     )
     private val safeRelativePath = Regex("^[A-Za-z0-9._/-]+$")
+
+    fun isSupportedTextExtension(extension: String): Boolean =
+        extension.lowercase() in allowedTextExtensions
+
+    fun isScriptExtension(extension: String): Boolean =
+        extension.lowercase() in executableScriptExtensions
 
     fun createDirectory(workspace: File, relativePath: String): File {
         val directory = resolvePath(workspace, relativePath)
@@ -43,7 +92,7 @@ object TermuxWorkspace {
 
     fun writeTextFile(workspace: File, relativePath: String, content: String): File {
         val file = resolvePath(workspace, relativePath)
-        require(file.extension.lowercase() in allowedTextExtensions) {
+        require(isSupportedTextExtension(file.extension)) {
             "The file extension is not supported for workspace text files."
         }
         val bytes = content.toByteArray(Charsets.UTF_8)
@@ -57,6 +106,9 @@ object TermuxWorkspace {
             StandardOpenOption.CREATE_NEW,
             StandardOpenOption.WRITE,
         )
+        if (isScriptExtension(file.extension)) {
+            file.setExecutable(true, true)
+        }
         return file
     }
 

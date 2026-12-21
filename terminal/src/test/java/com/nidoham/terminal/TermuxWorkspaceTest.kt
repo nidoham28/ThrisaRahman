@@ -41,6 +41,27 @@ class TermuxWorkspaceTest {
     }
 
     @Test
+    fun `supports common script and data formats and marks scripts executable`() {
+        val workspace = temporaryFolder.newFolder("workspace")
+
+        val python = TermuxWorkspace.writeTextFile(workspace, "hello.py", "print('hi')")
+        val node = TermuxWorkspace.writeTextFile(workspace, "app.mjs", "console.log('hi')")
+        val lua = TermuxWorkspace.writeTextFile(workspace, "main.lua", "print('hi')")
+        val env = TermuxWorkspace.writeTextFile(workspace, "config.env", "MODE=dev")
+
+        assertTrue(python.isFile)
+        assertTrue(python.canRead())
+        assertTrue(node.isFile)
+        assertTrue(lua.isFile)
+        assertTrue(env.isFile)
+        assertTrue(TermuxWorkspace.isScriptExtension("py"))
+        assertTrue(TermuxWorkspace.isScriptExtension("php"))
+        assertFalse(TermuxWorkspace.isScriptExtension("txt"))
+        assertTrue(TermuxWorkspace.isSupportedTextExtension("env"))
+        assertRejected { TermuxWorkspace.writeTextFile(workspace, "binary.exe", "nope") }
+    }
+
+    @Test
     fun `limits text file size`() {
         val workspace = temporaryFolder.newFolder("workspace")
         val oversizedContent = "x".repeat(TermuxWorkspace.MAX_TEXT_FILE_BYTES + 1)

@@ -108,6 +108,10 @@ class KoogToolBridgeTest {
             put("action", "run_command")
             put("command", "bash setup.sh")
         }
+        val outsideScript = buildJsonObject {
+            put("action", "run_command")
+            put("command", "bash /sdcard/setup.sh")
+        }
         val phoneData = buildJsonObject {
             put("action", "run_command")
             put("command", "termux-sms-list")
@@ -123,7 +127,8 @@ class KoogToolBridgeTest {
 
         assertFalse(terminalTool.needsApproval(packageInstall))
         assertFalse(terminalTool.needsApproval(packageAction))
-        assertTrue(terminalTool.needsApproval(scriptExecution))
+        assertFalse(terminalTool.needsApproval(scriptExecution))
+        assertTrue(terminalTool.needsApproval(outsideScript))
         assertTrue(terminalTool.needsApproval(phoneData))
         assertFalse(terminalTool.needsApproval(systemRoot))
         assertFalse(ordinaryTool.needsApproval(buildJsonObject {}))

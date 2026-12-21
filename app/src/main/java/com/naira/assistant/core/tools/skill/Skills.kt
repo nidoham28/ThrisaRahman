@@ -88,13 +88,14 @@ internal object Skills {
             SkillStep(
                 tool = null,
                 instruction = "Use one command at a time. Normal Termux package install, remove, update, upgrade, and query operations need no extra approval. " +
-                    "Phone data or device information access, script execution, network access, and unclassified commands require user approval. " +
+                    "Workspace script files in supported formats (python, shell, node, ruby, perl, lua, php) run directly with their interpreter. " +
+                    "Phone data or device information access, network access, scripts outside the workspace, and unclassified commands require user approval. " +
                     "Root/system-level commands and security-scanning or exploitation tools are always blocked. " +
-                    "Workspace file writes must use relative paths and create new text files.",
+                    "Workspace file writes must use relative paths and create new files in supported text formats.",
             ),
             SkillStep(
                 tool = TERMUX_COMMAND_TOOL_NAME,
-                instruction = "Run a requested Termux command with run_command; use install_package, remove_package, or get_package for package operations. Low-risk package and workspace actions run directly. Sensitive commands pause for user approval; never work around a blocked command.",
+                instruction = "Run a requested Termux command with run_command; use install_package, remove_package, or get_package for package operations. Low-risk package and workspace script actions run directly. Sensitive commands pause for user approval; never work around a blocked command. Create a .py file in the workspace, then run it from the workspace with python3 <file>.",
                 arguments = """Run: `{"action":"run_command","command":"pkg update"}`. Create a workspace text file: `{"action":"write_text_file","path":"notes.txt","content":"<text>"}`. Create a directory: `{"action":"create_directory","path":"reports"}`. Install, remove, or query: `{"action":"install_package","package":"python"}`, `{"action":"remove_package","package":"python"}`, or `{"action":"get_package","package":"python"}`.""",
             ),
             SkillStep(
@@ -105,6 +106,8 @@ internal object Skills {
         knowledge = listOf(
             "Approval requirements are determined by command risk, not by a fixed command or package allowlist. An approval request is not permission to bypass the root/system command block.",
             "Workspace writes are confined to the app's Termux workspace, create new text files, and never overwrite existing files.",
+            "Workspace scripts run with the workspace as the working directory; create a .py script and run `python3 script.py` without changing directories.",
+            "Supported script formats include .py, .sh, .js, .mjs, .cjs, .rb, .pl, .lua, .php, .bash, .zsh, and .fish.",
             "Package names are validated as individual package identifiers. Do not combine package commands with shell operators.",
         ),
         pitfalls = listOf(
