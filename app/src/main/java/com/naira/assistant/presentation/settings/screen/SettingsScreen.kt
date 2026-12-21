@@ -57,6 +57,7 @@ import com.naira.assistant.presentation.settings.component.ApiKeyDialog
 import com.naira.assistant.presentation.settings.component.EditFieldDialog
 import com.naira.assistant.presentation.settings.component.EmailContactDialog
 import com.naira.assistant.presentation.settings.component.NodeCard
+import com.naira.assistant.presentation.settings.component.ProviderCardsPage
 import com.naira.assistant.presentation.settings.component.RootList
 import com.naira.assistant.presentation.settings.component.SettingsCloudSyncErrorCard
 import com.naira.assistant.presentation.settings.component.TopBar
@@ -617,6 +618,8 @@ fun SettingsScreen(
             }
             if (isRoot) {
                 RootList(current.children) { id -> pathIds = pathIds + id }
+            } else if (current.id == "providers") {
+                ProviderCardsPage(pageContext, ::saveProviderCredential)
             } else {
                 NodeCard(current.children) { id -> pathIds = pathIds + id }
             }

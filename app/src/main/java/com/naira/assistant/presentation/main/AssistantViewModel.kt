@@ -30,6 +30,7 @@ import com.naira.assistant.core.tools.skill.StoredSkill
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.AssistantProviderBaseUrlPolicy
+import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.domain.settings.SensitiveContentSettingsStorage
 import com.naira.assistant.domain.settings.AccountSettingsStorage
 import com.naira.assistant.domain.settings.AssistantLanguage
@@ -530,49 +531,18 @@ class AssistantViewModel(
 
     private fun loadLocalProviderSettings(userId: String?) {
         activeProvider = apiKeyStorage.getSelectedProvider(userId)
-        val configuredGeminiModelId =
-            if (activeProvider == AssistantProvider.GEMINI) {
-                apiKeyStorage.getGeminiModelId(userId)
-            } else {
-                null
-            }
-        val configuredOpenRouterModelId =
-            if (activeProvider == AssistantProvider.OPENROUTER) {
-                apiKeyStorage.getOpenRouterModelId(userId)
-            } else {
-                null
-            }
-        val configuredCustomModelId =
-            if (activeProvider == AssistantProvider.CUSTOM) {
-                apiKeyStorage.getCustomProviderModelId()
-            } else {
-                null
-            }
-        val configuredTokensBdModelId =
-            if (activeProvider == AssistantProvider.TOKENS_BD) {
-                apiKeyStorage.getTokensBdModelId(userId)
-            } else {
-                null
-            }
+            .takeIf { it != AssistantProvider.CUSTOM }
+            ?: AssistantProvider.GEMINI
         activeProviderBaseUrl = when (activeProvider.info.baseUrlPolicy) {
             AssistantProviderBaseUrlPolicy.NONE,
             AssistantProviderBaseUrlPolicy.FIXED -> activeProvider.info.defaultBaseUrl
             AssistantProviderBaseUrlPolicy.OPTIONAL_OVERRIDE -> when (activeProvider) {
                 AssistantProvider.OPENROUTER -> apiKeyStorage.getOpenRouterBaseUrl(userId)
-                else -> error("Base URL storage is not configured for ${activeProvider.displayName}.")
+                else -> activeProvider.info.defaultBaseUrl
             }
-            AssistantProviderBaseUrlPolicy.REQUIRED -> when (activeProvider) {
-                AssistantProvider.CUSTOM -> apiKeyStorage.getCustomProviderBaseUrl()
-                else -> error("Base URL storage is not configured for ${activeProvider.displayName}.")
-            }
+            AssistantProviderBaseUrlPolicy.REQUIRED -> activeProvider.info.defaultBaseUrl
         }
-        activeModelId = resolveAssistantModelId(
-            activeProvider,
-            configuredOpenRouterModelId,
-            configuredCustomModelId,
-            configuredGeminiModelId,
-            configuredTokensBdModelId,
-        )
+        activeModelId = resolveAssistantModelId(activeProvider, null)
         val savedKey = userId
             ?.let { apiKeyStorage.getApiKey(activeProvider.name, it) }
             .orEmpty()
@@ -672,7 +642,7 @@ class AssistantViewModel(
                 provider = activeProvider
                 val modelId = activeModelId
                 val apiKey = activeApiKey
-                val reasoningLevel = assistantSettingsStorage.getThinkingMode().toReasoningLevel()
+                val reasoningLevel = AssistantThinkingMode.OFF.toReasoningLevel()
                 if (apiKey.isNullOrBlank()) {
                     val message = when {
                         accountUserId == null ->

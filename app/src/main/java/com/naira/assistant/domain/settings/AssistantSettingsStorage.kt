@@ -91,7 +91,7 @@ class AssistantSettingsStorage(context: Context) {
     fun setRelationship(value: RelationType) = writeEnum(KEY_RELATIONSHIP, value)
 
     fun getThinkingMode(): AssistantThinkingMode =
-        readEnum(KEY_THINKING_MODE, AssistantThinkingMode.AUTO)
+        readEnum(KEY_THINKING_MODE, AssistantThinkingMode.OFF)
     fun setThinkingMode(value: AssistantThinkingMode) = writeEnum(KEY_THINKING_MODE, value)
 
     private inline fun <reified T : Enum<T>> readEnum(key: String, default: T): T {
