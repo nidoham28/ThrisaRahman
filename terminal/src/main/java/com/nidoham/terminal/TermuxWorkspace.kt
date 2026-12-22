@@ -7,6 +7,7 @@ import java.nio.file.StandardOpenOption
 object TermuxWorkspace {
     const val DIRECTORY_NAME = "termux_workspace"
     const val MAX_TEXT_FILE_BYTES = 16 * 1024
+    const val MAX_EDITABLE_TEXT_BYTES = 512 * 1024
 
     private val allowedTextExtensions = setOf(
         "bash",
@@ -112,6 +113,25 @@ object TermuxWorkspace {
         return file
     }
 
+    fun overwriteTextFile(workspace: File, relativePath: String, content: String): File {
+        val file = resolveExistingPath(workspace, relativePath)
+        require(file.isFile) { "The requested file does not exist." }
+        val bytes = content.toByteArray(Charsets.UTF_8)
+        require(bytes.size <= MAX_EDITABLE_TEXT_BYTES) {
+            "Text files are limited to $MAX_EDITABLE_TEXT_BYTES UTF-8 bytes."
+        }
+        Files.write(
+            file.toPath(),
+            bytes,
+            StandardOpenOption.TRUNCATE_EXISTING,
+            StandardOpenOption.WRITE,
+        )
+        if (isScriptExtension(file.extension)) {
+            file.setExecutable(true, true)
+        }
+        return file
+    }
+
     private fun resolvePath(workspace: File, relativePath: String): File {
         require(relativePath.isNotBlank() && safeRelativePath.matches(relativePath)) {
             "Use a non-empty relative path with letters, numbers, dots, underscores, hyphens, or forward slashes."
@@ -122,6 +142,21 @@ object TermuxWorkspace {
 
         val root = workspace.canonicalFile
         val target = File(root, relativePath).canonicalFile
+        require(target.path.startsWith(root.path + File.separator)) {
+            "The path must stay inside the Termux workspace."
+        }
+        return target
+    }
+
+    private fun resolveExistingPath(workspace: File, relativePath: String): File {
+        require(relativePath.isNotBlank()) { "Use a non-empty relative path." }
+        val normalized = relativePath.replace('\\', '/')
+        val segments = normalized.split('/')
+        require(segments.none { it.isEmpty() || it == "." || it == ".." }) {
+            "Path traversal and empty path segments are not allowed."
+        }
+        val root = workspace.canonicalFile
+        val target = File(root, normalized).canonicalFile
         require(target.path.startsWith(root.path + File.separator)) {
             "The path must stay inside the Termux workspace."
         }

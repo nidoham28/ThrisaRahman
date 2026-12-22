@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-docs: replace bottom-nav Recent tab with Workspace page for browsing Termux workspace files
+feat: browse Termux workspace folders and edit workspace files in full-screen editor
 
 # AGENTS.md — Naira Assistant
 
@@ -730,7 +730,8 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `presentation/main/pages/HomePage.kt` | `HomePage`, `WeatherSummary` | Home dashboard: hero, greeting/date, weather summary and inspiration cards | At-a-glance assistant state and quick suggestions |
 | `presentation/main/pages/NotificationsPage.kt` | `NotificationsPage` | Full-screen upcoming reminders/notifications opened from the header bell, links to Schedule | Direct access to scheduled alerts |
 | `presentation/main/pages/TermuxPage.kt` | `TermuxPage` | Hosts the full-screen `TerminalScreen` as the Termux destination | Terminal-first UI with no profile or AI-control panels |
-| `presentation/main/pages/WorkspacePage.kt` | `WorkspacePage` | Lists files in the Termux workspace with preview, refresh and delete actions | Lets users inspect and manage AI-created workspace files |
+| `presentation/main/pages/EditorScreen.kt` | `EditorScreen` | Full-screen monospace text editor for a Termux workspace file with save, unsaved-change guard and capacity/read errors | Lets users open, edit and save workspace files safely |
+| `presentation/main/pages/WorkspacePage.kt` | `WorkspacePage`, `WorkspaceToolbar` | Browses Termux workspace folders and files level by level, with parent navigation, refresh, recursive delete and file opening into `EditorScreen` | Lets users inspect and manage all AI- and terminal-created workspace content |
 | `presentation/memories/MemoriesScreen.kt` | `MemoriesScreen` | Full-screen memory browser with delete confirmation and empty state | Users can inspect and remove stored memories |
 | `presentation/plugins/DescriptionScreen.kt` | `DescriptionScreen` | Detailed description page for a plugin | Explains plugin capabilities before setup |
 | `presentation/plugins/PluginsScreen.kt` | `PluginsScreen`, `MarketPlugin`, `ConfigurablePlugins` | Plugin marketplace/configuration UI; stores and syncs plugin API keys | Enables optional Weather/Cricket plugins safely |
@@ -846,7 +847,7 @@ All paths are relative to `terminal/src/main/java/` unless noted.
 | `com/nidoham/terminal/TerminalCommandInterface.kt` | `TerminalCommandResult`, `TerminalCommandInterface`, `TerminalOutputSanitizer` | Stable plain-text command contract: runs accepted commands and formats output by stripping ANSI/progress noise, keeping the output tail and adding exit codes only on failure | One human-readable command/output interface for terminal UI and AI tools without JSON wrappers |
 | `com/nidoham/terminal/TerminalBootstrapInstaller.kt` | `TerminalBootstrapInstaller`, `bootstrapAssetForAbis`, `updateAlternativesWrapper` | Extracts the bundled ARM bootstrap, relocates apt shell paths and prepares symlinks/hooks/markers | Reproducible on-device Termux rootfs installation |
 | `com/nidoham/terminal/TermuxCommandPolicy.kt` | `TermuxCommandPolicy` | Command length, forbidden shell characters, blocked commands/security tools and protected system roots | Restricts AI-driven terminal operations to safe commands |
-| `com/nidoham/terminal/TermuxWorkspace.kt` | `TermuxWorkspace` | Safe workspace directory, allowed text-file extensions and path validation/write helpers | Isolated writable workspace for generated scripts/files |
+| `com/nidoham/terminal/TermuxWorkspace.kt` | `TermuxWorkspace` | Safe workspace directory, allowed text-file extensions, path validation/write helpers and `overwriteTextFile` for in-app editing | Isolated writable workspace for generated and user-edited scripts/files |
 | `com/nidoham/terminal/ui/TerminalScreen.kt` | `TerminalScreen`, `BootstrapLoadingDialog`, `TerminalExtraKeys` | Compose full-screen terminal bound to `TerminalService`, with Termux `TerminalView`, extra-key row and bootstrap dialog | Native terminal UI exposed by the app's Termux page |
 
 ### 14.10 `:onnx` — On-device inference

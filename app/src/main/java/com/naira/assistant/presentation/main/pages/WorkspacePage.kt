@@ -1,5 +1,6 @@
 package com.naira.assistant.presentation.main.pages
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,13 +19,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
@@ -39,6 +40,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +48,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,11 +65,13 @@ import java.io.File
 
 private val WorkspaceCardSurface = Color(0xFF0D1622)
 private val WorkspaceIconSurface = Color(0xFF10332F)
-private const val WORKSPACE_MAX_PREVIEW_BYTES = 64 * 1024
+private val WorkspaceFolderIconSurface = Color(0xFF1B2740)
 
-private data class WorkspaceFile(
+private data class WorkspaceEntry(
     val file: File,
     val relativePath: String,
+    val name: String,
+    val isDirectory: Boolean,
     val sizeBytes: Long,
     val lastModifiedMs: Long,
 )
@@ -83,114 +86,101 @@ fun WorkspacePage(
     }
     val scope = rememberCoroutineScope()
     var refreshKey by remember { mutableIntStateOf(0) }
-    var files by remember { mutableStateOf<List<WorkspaceFile>>(emptyList()) }
+    var currentDirectory by rememberSaveable { mutableStateOf("") }
+    var entries by remember { mutableStateOf<List<WorkspaceEntry>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
-    var openedFile by remember { mutableStateOf<WorkspaceFile?>(null) }
-    var previewText by remember { mutableStateOf<String?>(null) }
-    var fileToDelete by remember { mutableStateOf<WorkspaceFile?>(null) }
+    var openedFile by remember { mutableStateOf<WorkspaceEntry?>(null) }
+    var entryToDelete by remember { mutableStateOf<WorkspaceEntry?>(null) }
 
-    LaunchedEffect(root, refreshKey) {
+    LaunchedEffect(root, currentDirectory, refreshKey) {
         loading = true
-        files = withContext(Dispatchers.IO) { loadWorkspaceFiles(root) }
+        entries = withContext(Dispatchers.IO) { loadWorkspaceEntries(root, currentDirectory) }
         loading = false
     }
 
-    LaunchedEffect(openedFile) {
-        val target = openedFile ?: return@LaunchedEffect
-        previewText = withContext(Dispatchers.IO) {
-            readWorkspacePreview(target.file)
-        }
+    BackHandler(enabled = openedFile == null && currentDirectory.isNotEmpty()) {
+        currentDirectory = parentDirectory(currentDirectory)
     }
 
-    Column(
-        modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
-    ) {
-        if (!loading && files.isEmpty()) {
-            EmptyWorkspaceState(Modifier.fillMaxWidth().weight(1f))
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 16.dp),
-            ) {
-                items(files, key = { it.relativePath }) { entry ->
-                    WorkspaceFileRow(
-                        entry = entry,
-                        onClick = { openedFile = entry },
-                        onDelete = { fileToDelete = entry },
-                    )
+    val editing = openedFile
+    if (editing != null) {
+        EditorScreen(
+            file = editing.file,
+            relativePath = editing.relativePath,
+            root = root,
+            modifier = modifier,
+            onClose = { openedFile = null },
+            onSaved = { refreshKey++ },
+        )
+    } else {
+        Column(
+            modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+        ) {
+            WorkspaceToolbar(
+                currentDirectory = currentDirectory,
+                onNavigateUp = { currentDirectory = parentDirectory(currentDirectory) },
+                onRefresh = { refreshKey++ },
+            )
+            Spacer(Modifier.height(10.dp))
+            if (!loading && entries.isEmpty()) {
+                EmptyWorkspaceState(Modifier.fillMaxWidth().weight(1f), currentDirectory)
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                ) {
+                    items(entries, key = { it.relativePath }) { entry ->
+                        WorkspaceEntryRow(
+                            entry = entry,
+                            onClick = {
+                                if (entry.isDirectory) {
+                                    currentDirectory = entry.relativePath
+                                } else {
+                                    openedFile = entry
+                                }
+                            },
+                            onDelete = { entryToDelete = entry },
+                        )
+                    }
                 }
             }
         }
     }
 
-    openedFile?.let { entry ->
+    entryToDelete?.let { entry ->
         AlertDialog(
-            onDismissRequest = {
-                openedFile = null
-                previewText = null
-            },
+            onDismissRequest = { entryToDelete = null },
             containerColor = WorkspaceCardSurface,
             title = {
                 Text(
-                    text = entry.relativePath,
+                    text = if (entry.isDirectory) "Delete this folder?" else "Delete this file?",
                     color = TextHigh,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
             },
             text = {
                 Text(
-                    text = previewText ?: "Loading…",
-                    color = TextSoft,
-                    fontSize = 13.sp,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        openedFile = null
-                        previewText = null
+                    text = if (entry.isDirectory) {
+                        "${entry.relativePath}\nEverything inside this folder will be removed."
+                    } else {
+                        entry.relativePath
                     },
-                ) {
-                    Text("Close", color = Aqua, fontWeight = FontWeight.SemiBold)
-                }
-            },
-        )
-    }
-
-    fileToDelete?.let { entry ->
-        AlertDialog(
-            onDismissRequest = { fileToDelete = null },
-            containerColor = WorkspaceCardSurface,
-            title = {
-                Text(
-                    text = "Delete this file?",
-                    color = TextHigh,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Text(
-                    text = entry.relativePath,
                     color = TextSoft,
                     fontSize = 14.sp,
-                    maxLines = 3,
+                    maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
                 )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        fileToDelete = null
+                        entryToDelete = null
                         scope.launch {
                             withContext(Dispatchers.IO) {
-                                entry.file.delete()
+                                deleteEntry(entry.file, root)
                                 pruneEmptyParents(entry.file.parentFile, root)
                             }
                             refreshKey++
@@ -201,7 +191,7 @@ fun WorkspacePage(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { fileToDelete = null }) {
+                TextButton(onClick = { entryToDelete = null }) {
                     Text("Cancel", color = TextSoft)
                 }
             },
@@ -210,8 +200,58 @@ fun WorkspacePage(
 }
 
 @Composable
-private fun WorkspaceFileRow(
-    entry: WorkspaceFile,
+private fun WorkspaceToolbar(
+    currentDirectory: String,
+    onNavigateUp: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (currentDirectory.isNotEmpty()) {
+            IconButton(onClick = onNavigateUp) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Back to parent folder",
+                    tint = TextHigh,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = currentDirectory.ifEmpty { TermuxWorkspace.DIRECTORY_NAME },
+                color = TextHigh,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (currentDirectory.isNotEmpty()) {
+                Text(
+                    text = "termux_workspace/$currentDirectory",
+                    color = TextSoft,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        IconButton(onClick = onRefresh) {
+            Icon(
+                imageVector = Icons.Outlined.Refresh,
+                contentDescription = "Refresh workspace",
+                tint = TextSoft,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceEntryRow(
+    entry: WorkspaceEntry,
     onClick: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -231,11 +271,17 @@ private fun WorkspaceFileRow(
             Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .background(WorkspaceIconSurface),
+                .background(
+                    if (entry.isDirectory) WorkspaceFolderIconSurface else WorkspaceIconSurface
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Outlined.Description,
+                imageVector = if (entry.isDirectory) {
+                    Icons.Outlined.Folder
+                } else {
+                    Icons.Outlined.Description
+                },
                 contentDescription = null,
                 tint = Aqua,
                 modifier = Modifier.size(20.dp),
@@ -244,7 +290,7 @@ private fun WorkspaceFileRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = entry.file.name,
+                text = entry.name,
                 color = TextHigh,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -253,7 +299,11 @@ private fun WorkspaceFileRow(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "${entry.relativePath} · ${formatBytes(entry.sizeBytes)}",
+                text = if (entry.isDirectory) {
+                    "Folder"
+                } else {
+                    "${entry.relativePath} - ${formatBytes(entry.sizeBytes)}"
+                },
                 color = TextSoft,
                 fontSize = 13.sp,
                 maxLines = 1,
@@ -263,7 +313,11 @@ private fun WorkspaceFileRow(
         IconButton(onClick = onDelete) {
             Icon(
                 imageVector = Icons.Outlined.DeleteOutline,
-                contentDescription = "Delete file: ${entry.relativePath}",
+                contentDescription = if (entry.isDirectory) {
+                    "Delete folder: ${entry.relativePath}"
+                } else {
+                    "Delete file: ${entry.relativePath}"
+                },
                 tint = TextSoft,
                 modifier = Modifier.size(18.dp),
             )
@@ -272,7 +326,10 @@ private fun WorkspaceFileRow(
 }
 
 @Composable
-private fun EmptyWorkspaceState(modifier: Modifier = Modifier) {
+private fun EmptyWorkspaceState(
+    modifier: Modifier = Modifier,
+    currentDirectory: String,
+) {
     Box(modifier, contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
@@ -283,14 +340,18 @@ private fun EmptyWorkspaceState(modifier: Modifier = Modifier) {
             )
             Spacer(Modifier.height(16.dp))
             Text(
-                text = "Workspace is empty",
+                text = "This folder is empty",
                 color = TextHigh,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Files created by the assistant in Termux will appear here",
+                text = if (currentDirectory.isEmpty()) {
+                    "Files created by the assistant in Termux will appear here"
+                } else {
+                    "No files or folders inside $currentDirectory"
+                },
                 color = TextSoft,
                 fontSize = 14.sp,
             )
@@ -298,35 +359,49 @@ private fun EmptyWorkspaceState(modifier: Modifier = Modifier) {
     }
 }
 
-private fun loadWorkspaceFiles(root: File): List<WorkspaceFile> {
-    if (!root.isDirectory) return emptyList()
+private fun parentDirectory(relativePath: String): String =
+    relativePath.substringBeforeLast('/', "")
+
+private fun loadWorkspaceEntries(root: File, currentDirectory: String): List<WorkspaceEntry> {
+    val directory = resolveDirectory(root, currentDirectory) ?: return emptyList()
     val rootPath = root.toPath()
-    return root.walkTopDown()
-        .onEnter { it == root || it.canonicalFile.path.startsWith(root.canonicalFile.path + File.separator) }
-        .filter { it.isFile }
-        .map { file ->
-            WorkspaceFile(
-                file = file,
-                relativePath = rootPath.relativize(file.toPath()).toString().replace('\\', '/'),
-                sizeBytes = file.length(),
-                lastModifiedMs = file.lastModified(),
+    return directory.listFiles()
+        ?.filter { it.exists() }
+        ?.map { child ->
+            WorkspaceEntry(
+                file = child,
+                relativePath = rootPath.relativize(child.toPath()).toString().replace('\\', '/'),
+                name = child.name,
+                isDirectory = child.isDirectory,
+                sizeBytes = if (child.isFile) child.length() else 0L,
+                lastModifiedMs = child.lastModified(),
             )
         }
-        .sortedByDescending { it.lastModifiedMs }
-        .toList()
+        ?.sortedWith(
+            compareBy<WorkspaceEntry> { !it.isDirectory }
+                .thenBy { it.name.lowercase() }
+        )
+        .orEmpty()
 }
 
-private fun readWorkspacePreview(file: File): String {
-    if (!file.isFile) return "This file no longer exists."
-    val length = file.length()
-    if (length > WORKSPACE_MAX_PREVIEW_BYTES) {
-        return "This file is too large to preview (${formatBytes(length)})."
+private fun resolveDirectory(root: File, relativePath: String): File? {
+    if (!root.isDirectory) return null
+    if (relativePath.isBlank()) return root
+    val rootCanonical = root.canonicalFile
+    val directory = File(rootCanonical, relativePath).canonicalFile
+    if (!directory.path.startsWith(rootCanonical.path + File.separator)) return null
+    return directory.takeIf { it.isDirectory }
+}
+
+private fun deleteEntry(file: File, root: File): Boolean {
+    val rootCanonical = root.canonicalFile
+    val canonical = file.canonicalFile
+    if (canonical == rootCanonical) return false
+    if (!canonical.path.startsWith(rootCanonical.path + File.separator)) return false
+    if (canonical.isDirectory) {
+        canonical.listFiles()?.forEach { child -> deleteEntry(child, root) }
     }
-    return try {
-        file.readText(Charsets.UTF_8).ifEmpty { "(empty file)" }
-    } catch (error: Exception) {
-        "Unable to read this file (${error.javaClass.simpleName})."
-    }
+    return canonical.delete()
 }
 
 private fun pruneEmptyParents(directory: File?, root: File) {

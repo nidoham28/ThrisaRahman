@@ -72,6 +72,24 @@ class TermuxWorkspaceTest {
         assertFalse(File(workspace, "large.txt").exists())
     }
 
+    @Test
+    fun `overwrites existing workspace text files and rejects traversal`() {
+        val workspace = temporaryFolder.newFolder("workspace")
+        val file = TermuxWorkspace.writeTextFile(workspace, "notes/todo.txt", "first")
+
+        TermuxWorkspace.overwriteTextFile(workspace, "notes/todo.txt", "second")
+        assertEquals("second", file.readText())
+
+        val spaced = File(workspace, "my notes.txt")
+        spaced.writeText("old")
+        TermuxWorkspace.overwriteTextFile(workspace, "my notes.txt", "new")
+        assertEquals("new", spaced.readText())
+
+        assertRejected { TermuxWorkspace.overwriteTextFile(workspace, "notes/todo.txt", "x".repeat(TermuxWorkspace.MAX_EDITABLE_TEXT_BYTES + 1)) }
+        assertRejected { TermuxWorkspace.overwriteTextFile(workspace, "missing.txt", "x") }
+        assertRejected { TermuxWorkspace.overwriteTextFile(workspace, "../outside.txt", "x") }
+    }
+
     private fun assertRejected(block: () -> Unit) {
         try {
             block()
