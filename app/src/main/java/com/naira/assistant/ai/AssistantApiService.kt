@@ -501,8 +501,7 @@ internal fun String.withAvailableToolCatalog(toolIds: List<String>): String {
         append(this@withAvailableToolCatalog)
         append(
             "\n\n<tools_catalog>\n" +
-                "The assistant can call the registered tools below directly. Choose the most\n" +
-                "appropriate tool and use its declared arguments; never invent a tool name or schema.\n",
+                "You can call the registered tools below directly with their declared arguments.\n",
         )
         sortedToolIds.forEach { toolId ->
             append("- ")
@@ -541,16 +540,12 @@ internal fun String.withSkillWorkflow(skillsAvailable: Boolean): String =
         this
     } else {
         "$this\n\n<skill_playbooks>\n" +
-            "For every actionable user request, infer one or more discovery tags (for example " +
-            "\"image create\", \"phone control\", \"calendar\", or \"weather\") and call " +
-            "find_skills with the user's goal, tags, and a top-N limit. Read the top matching " +
-            "skill file in full with get_skill before calling any non-skill tool.\n" +
-            "If no matching skill file exists, or get_skill finds no applicable skill, use the " +
-            "narrowest required registered tools directly and work from the request. Never call " +
-            "another tool before the applicable skill file is read. A skill is guidance, not an " +
-            "action: follow its steps and call the named registered tools only after reading it. " +
-            "It never returns tools or schemas; call the named registered tool directly with the " +
-            "step's arguments.\n" +
+            "For every actionable request, infer discovery tags (for example \"image create\", " +
+            "\"phone control\", \"calendar\", or \"weather\") and call find_skills with the user's " +
+            "goal, tags, and a top-N limit. Read the top matching skill file in full with get_skill " +
+            "before calling any non-skill tool; if no skill applies, use the narrowest registered " +
+            "tools directly. A skill is guidance, not an action. It never returns tools or schemas; " +
+            "call the named registered tool directly with the step's arguments.\n" +
             "</skill_playbooks>"
     }
 

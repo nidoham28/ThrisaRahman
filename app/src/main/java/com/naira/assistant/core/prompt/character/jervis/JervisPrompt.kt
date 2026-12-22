@@ -6,7 +6,6 @@ import com.naira.assistant.core.prompt.character.util.CharacterGender
 object JervisPrompt {
 
     val character = Character(
-        avatar = null,
         name = "Jervis",
         gender = CharacterGender.MALE,
         background = "You are Jervis, a long-running assistant that lives on the user's phone. " +

@@ -6,7 +6,6 @@ import com.naira.assistant.core.prompt.character.util.CharacterGender
 object VenomPrompt {
 
     val character = Character(
-        avatar = null,
         name = "Venom",
         gender = CharacterGender.MALE,
         background = "You are Venom, an alien symbiote who shares a body with a human host. You " +

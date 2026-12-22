@@ -1,0 +1,197 @@
+# Naira Assistant — Project Plans
+
+This file is the central place for the project's plan: version roadmap, completed milestones, active workstreams, and open engineering follow-ups. It complements `docs/planning/VERSION.md` (canonical version-name sequence) and `AGENTS.md` (engineering rules and the complete file/class catalog).
+
+## 1. Project Goal
+
+Build **Naira Assistant** (`com.naira.assistant`), a private Android AI assistant that combines:
+
+- Multi-provider chat (Gemini, OpenRouter, Tokens BD) through a Koog-based agent runtime.
+- Android device control and automation through a typed tool system (phone UI, apps, media, device toggles, alarms, reminders, notes, to-do lists, calendar, weather, cricket, Wikipedia, communication drafts, Termux).
+- Voice interaction: ASR, TTS, hands-free voice loop, wake-word detection, and optional Gemini Live speech-to-speech.
+- Supabase-backed authentication, cloud settings, provider keys, memories, reminders, and chat history.
+- An embedded Termux-style terminal workspace exposed through the bottom navigation.
+- A polished Compose UI with local-first settings and synchronized cloud state.
+
+## 2. Current Release State
+
+| Item | Value |
+|---|---|
+| Current version | `0.0.11-shagor` |
+| Version code | `10011` |
+| Completed version names | `0.0.1-jonaki` … `0.0.11-shagor` |
+| Next version name | `0.0.12-batash` |
+| Modules | `:app`, `:speech`, `:terminal`, `:onnx` |
+| CI | `.github/workflows/build-apk.yml` builds `:app:assembleDebug` on push/PR |
+
+Latest completed workstreams visible in the repository and history:
+
+- Replaced the former `:common` and `:ai` modules with Koog inside `:app`.
+- Added the `:terminal` module (PTY service, Termux bootstrap, command policy, workspace, Compose terminal screen) and exposed it as the bottom-nav Termux destination.
+- Migrated cloud services from Firebase to Supabase Auth/Postgres (schema, RLS policies, settings/keys/memories/reminders/chat history).
+- Consolidated the tool framework (`ToolRegistry`, `ToolCallDispatcher`, `actionTool`, per-domain stores) and added a reusable BM25 search engine for tools and skills.
+- Added local + Supabase chat history (Recent screen, `conversations` and `chat_history` tables).
+- Removed the Profile UI/tab and AI contribution panel from the terminal; the bottom nav now exposes Home, Chat, center mic action, Recent, Termux.
+- Added Notifications page reachable from the main header bell.
+- Iterated on settings/provider UI, permissions, skills/knowledge, plugins, and general UI/UX.
+
+## 3. Version Roadmap
+
+`docs/planning/VERSION.md` defines 100 sequential version names (Bangla nature/season words). A version is checked here only when its scope is implemented, documented, and verified.
+
+### Completed
+
+- [x] `0.0.1-jonaki`
+- [x] `0.0.2-shiuli`
+- [x] `0.0.3-meghdoot`
+- [x] `0.0.4-brishti`
+- [x] `0.0.5-shonali`
+- [x] `0.0.6-tara`
+- [x] `0.0.7-chand`
+- [x] `0.0.8-surjo`
+- [x] `0.0.9-akash`
+- [x] `0.0.10-nodi`
+- [x] `0.0.11-shagor`
+
+### Planned (next: `0.0.12-batash`)
+
+- [ ] `0.0.12-batash`
+- [ ] `0.0.13-megh`
+- [ ] `0.0.14-roudro`
+- [ ] `0.0.15-shishir`
+- [ ] `0.0.16-kuasha`
+- [ ] `0.0.17-him`
+- [ ] `0.0.18-tusar`
+- [ ] `0.0.19-jhor`
+- [ ] `0.0.20-kalboishakhi`
+- [ ] `0.0.21-indradhanu`
+- [ ] `0.0.22-dhumketu`
+- [ ] `0.0.23-ulka`
+- [ ] `0.0.24-neharika`
+- [ ] `0.0.25-chhayapath`
+- [ ] `0.0.26-dhruvtara`
+- [ ] `0.0.27-shuktara`
+- [ ] `0.0.28-purnima`
+- [ ] `0.0.29-amaboshya`
+- [ ] `0.0.30-usha`
+- [ ] `0.0.31-godhuli`
+- [ ] `0.0.32-bhor`
+- [ ] `0.0.33-shondha`
+- [ ] `0.0.34-ratri`
+- [ ] `0.0.35-dupur`
+- [ ] `0.0.36-swapno`
+- [ ] `0.0.37-asha`
+- [ ] `0.0.38-maya`
+- [ ] `0.0.39-sneho`
+- [ ] `0.0.40-mamata`
+- [ ] `0.0.41-bhalobasha`
+- [ ] `0.0.42-shanti`
+- [ ] `0.0.43-anondo`
+- [ ] `0.0.44-utsob`
+- [ ] `0.0.45-mela`
+- [ ] `0.0.46-nobanno`
+- [ ] `0.0.47-boishakh`
+- [ ] `0.0.48-jyoishtho`
+- [ ] `0.0.49-asharh`
+- [ ] `0.0.50-srabon`
+- [ ] `0.0.51-bhadro`
+- [ ] `0.0.52-ashwin`
+- [ ] `0.0.53-kartik`
+- [ ] `0.0.54-agrahayon`
+- [ ] `0.0.55-poush`
+- [ ] `0.0.56-magh`
+- [ ] `0.0.57-falgun`
+- [ ] `0.0.58-choitro`
+- [ ] `0.0.59-boshonto`
+- [ ] `0.0.60-grishmo`
+- [ ] `0.0.61-borsha`
+- [ ] `0.0.62-sharat`
+- [ ] `0.0.63-hemonto`
+- [ ] `0.0.64-sheet`
+- [ ] `0.0.65-golap`
+- [ ] `0.0.66-beli`
+- [ ] `0.0.67-chameli`
+- [ ] `0.0.68-hasnahena`
+- [ ] `0.0.69-maloti`
+- [ ] `0.0.70-kadom`
+- [ ] `0.0.71-krishnochura`
+- [ ] `0.0.72-radhachura`
+- [ ] `0.0.73-shapla`
+- [ ] `0.0.74-jaba`
+- [ ] `0.0.75-bakul`
+- [ ] `0.0.76-champa`
+- [ ] `0.0.77-rajanigandha`
+- [ ] `0.0.78-kathgolap`
+- [ ] `0.0.79-polash`
+- [ ] `0.0.80-shimul`
+- [ ] `0.0.81-kashful`
+- [ ] `0.0.82-jhau`
+- [ ] `0.0.83-tamal`
+- [ ] `0.0.84-hijol`
+- [ ] `0.0.85-doyel`
+- [ ] `0.0.86-koyel`
+- [ ] `0.0.87-bulbuli`
+- [ ] `0.0.88-tiya`
+- [ ] `0.0.89-mayna`
+- [ ] `0.0.90-machhranga`
+- [ ] `0.0.91-pankouri`
+- [ ] `0.0.92-shalik`
+- [ ] `0.0.93-pecha`
+- [ ] `0.0.94-rajhans`
+- [ ] `0.0.95-mayur`
+- [ ] `0.0.96-pahar`
+- [ ] `0.0.97-jhorna`
+- [ ] `0.0.98-jheel`
+- [ ] `0.0.99-bon`
+- [ ] `0.0.100-alo`
+
+When a version ships, update `app/build.gradle.kts` (`versionCode` / `versionName`), check the version here and in `docs/planning/VERSION.md`, and record the shipped scope under this file.
+
+## 4. Active Workstreams (Backlog)
+
+Feature-to-version assignment is intentionally left open until work starts; assign each item to the next available version name when it is picked up.
+
+### AI runtime and providers
+- Keep `:app` on Koog as the single agent runtime; preserve streaming, approvals, and tool-result UI contracts.
+- Keep provider-supported models/defaults and reasoning mapping aligned with the live provider APIs (Gemini, OpenRouter, Tokens BD).
+- Continue hardening intent resolution, tool catalog prompts, and specialist delegation timeouts/limits.
+- Add provider error mapping and retry/continuation coverage.
+
+### Voice and audio
+- Keep the local pipeline (ASR → chat → TTS) and optional Gemini Live speech-to-speech path working with shared tool declarations.
+- Maintain ASR/TTS provider adapters in `:speech` and wake-word inference in `:onnx`.
+- Verify audio focus, echo handling, and session cleanup across lifecycle changes.
+
+### Tools, skills, and plugins
+- Keep tool specs and dispatchers in sync (schema validation, action routing, permission gating).
+- Expand knowledge/skill authoring and search while keeping built-in skills tool-validated.
+- Maintain plugin availability gating for Weather and Cricket tools.
+- Continue validating Termux command policy and workspace restrictions.
+
+### UI/UX
+- Continue the terminal-first, profile-free UI direction; keep the bottom navigation limited to Home, Chat, mic action, Recent, Termux.
+- Keep Settings categories lean (current root categories: Profile, Assistant, AI Providers, Email, WhatsApp, Permissions, About).
+- Polish chat rendering, media dialogs, notifications, and accessibility.
+- Avoid reintroducing removed Profile, AI contribution panel, Storage/Preferences settings pages, or deprecated menu entries.
+
+### Cloud and data
+- Maintain Supabase schema/RLS docs (`docs/supabase-schema.sql`, `docs/conversation.sql`, `docs/chat_history.sql`).
+- Local SQLite remains the source for Recent chats; new signed-in turns mirror to Supabase.
+- Complete any explicit Firebase → Supabase data migration workflow as a separate, secure import; never put service-role keys in the app.
+- Keep local database names compatible through `LegacyDatabaseFiles` rename handling.
+
+### Release and engineering
+- [ ] Wire crash/error reporting: `NairaApp.kt:96` has a TODO to forward startup errors to Crashlytics/Sentry once integrated.
+- [ ] Move the hardcoded `IMGBB_API_KEY` in `core/config/Enviroment.kt` into `local.properties`/BuildConfig or server-side configuration and rotate the exposed key.
+- [ ] Expand CI beyond the debug APK build: run unit tests and lint on pull requests.
+- [ ] Keep `AGENTS.md` file/class catalog synchronized with added, renamed, or deleted files.
+- [ ] Maintain unit test coverage for new tools, providers, parsing, and state transitions.
+
+## 5. Verification Baselines
+
+Before closing a planned version:
+
+1. Run relevant unit tests: `./gradlew :app:testDebugUnitTest :speech:testDebugUnitTest :terminal:testDebugUnitTest :onnx:testDebugUnitTest`.
+2. Compile the app: `./gradlew :app:assembleDebug`.
+3. Confirm `docs/planning/VERSION.md`, `plans.md`, and `app/build.gradle.kts` agree on the current version name/code.
+4. Update the `AGENTS.md` catalog if files, classes, or architecture responsibilities changed.

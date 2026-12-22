@@ -1,3 +1,7 @@
+<!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
+**GitHub push message:**
+docs: add plans.md roadmap and full AGENTS.md catalog; rewrite Instructions.kt prompt and drop unused email/avatar fields
+
 # AGENTS.md — Naira Assistant
 
 ## 1. Project Identity
@@ -128,8 +132,10 @@ functions for simple JVM tools whose generated schema matches the existing contr
 current provider/agent compatibility layer responsible for preserving streaming, approvals, and
 tool-result UI behavior until those contracts are migrated together.
 
-Keep provider request/response codecs under `app/src/main/java/com/naira/assistant/ai/provider/`.
-Provider-specific differences belong in provider packages; reuse the Chat Completions codec only
+Keep model message/stream types under `app/src/main/java/com/naira/assistant/ai/chat/` and
+`ai/core/`, Koog adapters under `ai/koog/`, model catalog/DSL rules under `ai/model/`, and shared
+AI helpers (JSON, image encoding, error parsing, request logging) under `ai/util/`.
+Provider-specific differences belong in the Koog/provider adapter layer; reuse shared codecs only
 when providers share its wire format.
 
 Main screens live under `presentation/main/pages/`. The Profile tab was replaced by `TermuxPage`
@@ -310,6 +316,10 @@ Important root files:
 - `build.gradle.kts` — Root build configuration.
 - `gradle/libs.versions.toml` — Dependency version catalog.
 - `gradle/wrapper/` — Gradle wrapper configuration.
+- `plans.md` — Version roadmap, completed milestones, active workstreams and open follow-ups.
+- `docs/planning/VERSION.md` — Canonical version-name sequence.
+- `docs/supabase-migration.md` and `docs/*.sql` — Supabase setup and schema/migration instructions.
+- `AGENTS.md` — These instructions plus the complete file/class catalog in Section 14.
 
 Module-specific configuration belongs to the corresponding module.
 
@@ -435,7 +445,608 @@ This represents the current intended architecture. Actual repository contents an
 
 ---
 
-## 14. Final Directives
+## 14. Complete File, Class & Module Catalog
+
+This catalog documents every project source file, the main classes/declarations it provides, why the file exists, and the benefit it gives the project. Keep it updated when files are added, renamed, removed, or change responsibility.
+
+Path convention: entries under "`:app`" are relative to `app/src/main/java/com/naira/assistant/`; entries under `:speech`, `:terminal` and `:onnx` are relative to their module's `src/main/java/` root unless shown with a module prefix.
+
+### 14.1 Root, build, configuration, docs, CI
+
+| File | Key declarations | Why used | Benefits |
+|---|---|---|---|
+| `settings.gradle.kts` | `rootProject.name`, module includes, repositories | Defines the four-module build and repository sources (Google, Maven Central, JetBrains Grazie for Koog Google client, JitPack) | One authoritative module graph and dependency resolution policy |
+| `build.gradle.kts` | Top-level plugin aliases with `apply false` | Declares shared Android/Kotlin/Compose/Serialization plugin versions | Consistent plugin versions across modules |
+| `gradle.properties` | Kotlin code style, configuration cache, caching, JVM memory limits | Tunes Gradle and Kotlin daemon memory/performance | Faster repeat builds on memory-constrained machines |
+| `gradle/libs.versions.toml` | Version catalog (`libs.*`) | Centralizes every dependency/plugin version and coordinate | No duplicate versions; easy upgrades and audits |
+| `gradle/wrapper/*`, `gradlew`, `gradlew.bat` | Gradle wrapper | Pins and launches the Gradle distribution on Unix/Windows | Reproducible builds without local Gradle installs |
+| `.github/workflows/build-apk.yml` | `Build APK` workflow | Checks out the repo, sets up Java 17, runs `:app:assembleDebug`, uploads the debug APK artifact | Continuous compile verification and downloadable APK per push/PR |
+| `.gitignore` | Ignore rules | Excludes IDE files, build output, local SDK paths and secrets | Keeps the repository clean and avoids committing local configuration |
+| `plans.md` | Project plan | Stores the version roadmap, completed milestones, active workstreams and open follow-ups | Single planning entry point that stays aligned with version names and current state |
+| `AGENTS.md` | Instructions and this catalog | Documents engineering workflow, architecture rules and every source file/class | Gives contributors/agents accurate context before editing |
+| `docs/planning/VERSION.md` | 100 sequential version names | Canonical version-name sequence for releases | Prevents name collisions and keeps release naming consistent |
+| `docs/supabase-migration.md` | Supabase setup/migration guide | Instructions for `local.properties` keys, SQL order, auth redirect URL and Firebase migration | Safe repeatable backend setup without committing secrets |
+| `docs/supabase-schema.sql` | `profiles`, `assistants`, `user_settings`, `memories`, `reminders`, etc. + RLS | Core Supabase schema and row-level security | Cloud persistence protected per authenticated user |
+| `docs/conversation.sql` | `conversations` table + index/RLS | One row per user chat session | Stable conversation ownership and listing order |
+| `docs/chat_history.sql` | `chat_history` table + FK/index/RLS | One row per chat message referencing its conversation | Cloud chat history with uniqueness and ownership guarantees |
+| `app/build.gradle.kts` | Android app config, BuildConfig fields, ABI splits, release optimization, dependencies, test asset wiring | Configures `:app`: compileSdk 37, minSdk 26, targetSdk 28, `versionCode = 10011`, `versionName = "0.0.11-shagor"`, Supabase BuildConfig fields, dependencies | Builds the shippable app with correct SDKs, ABI splits, and injectable secrets |
+| `app/src/main/AndroidManifest.xml` | Permissions, `MainActivity`, `NairaApp`, `WakeWordForegroundService`, `NairaAccessibilityService`, `naira://auth-callback` | Declares runtime permissions, components, accessibility binding, deep-link handling | Enables device tools, voice, media, notifications, auth callbacks and accessibility safely |
+| `app/src/main/keepRules/rules.keep` | R8/ProGuard keep rules | Preserves reflection/serialization-critical classes in release builds | Prevents release-only crashes after shrinking |
+
+### 14.2 `:app` — Entry and AI layer
+
+| File | Key declarations | Why used | Benefits |
+|---|---|---|---|
+| `MainActivity.kt` | `MainActivity` | Compose host, edge-to-edge window and navigation root; handles launch intent | Single activity hosting all screens and deep links |
+| `NairaApp.kt` | `NairaApp` (`Application`, `ViewModelStoreOwner`) | Process-level initialization: connectivity observer, database migration, notification channels, accessibility lifecycle; has TODO for crash reporting hook | Shared app state and reliable startup sequencing |
+| `ai/AgentContracts.kt` | `AgentEvent`, `AgentFinishReason`, `RetryPolicy`, `RetryAttempt` | Shared contracts for agent run events, completion reasons and retries | Typed lifecycle between runner and ViewModel; predictable retry behavior |
+| `ai/AgentOrchestrator.kt` | `SpecialistRole`, `DelegationMode`, `SpecialistTask`, `DelegationRequest`, `SpecialistOutcome`, `DelegationProgress`, `AgentOrchestrator` | Implements `delegate_to_specialists` (planner/analyst/reviewer, parallel or sequential) with count/length/timeout limits | Bounded, inspectable sub-agent reasoning without unbounded cost |
+| `ai/AssistantApiService.kt` | `AssistantToolResult`, `AssistantApiService` | App-facing chat/voice façade: `streamChat`, `runSpecialists`, `generateSpeech`, custom TTS, prompt augmentation helpers, model/tool adapters, HTTPS base URL validation | One orchestration surface over Koog + speech with validation and approvals |
+| `ai/AssistantGeneration.kt` | `AssistantGenerationParams`, `AssistantGenerationResult` | Provider-neutral request/result models for generation | Decouples callers from provider wire formats |
+| `ai/AssistantSampling.kt` | `AssistantSampling` (fixed temperature/top-p profile) | Internal tuned sampling profile applied to every request | Consistent reply behavior without confusing user-facing knobs |
+| `ai/ConversationHistory.kt` | `compactConversationHistory`, `takeWithinHistoryBudget` | Trims conversation history to a character budget while preserving recent context | Avoids context-window overflows and reduces token cost |
+| `ai/IntentResolution.kt` | `ResolvedRequest`, `IntentResolver`, `IntentRule` | Rule-based reading of the latest user message (including Bangla/indirect phrasing) to infer tool signals | Short messages still reach the right tool without an extra model round trip |
+| `ai/Notices.kt` | `List<UIMessage>.expandNotices()` | Splits runtime notices into standalone synthetic user messages | Keeps provider payloads valid and notices visible in history |
+| `ai/SkillTools.kt` | `SkillTools` (`find_skills`, `get_skill`) | Agent tools for searching/reading procedural skill guidance | Model retrieves playbooks on demand instead of inflating every prompt |
+| `ai/chat/Image.kt` | `ImageGenerationItem`, `ImageGenSize` | Image generation request item and allowed size enum | Typed image-generation options for tools/providers |
+| `ai/chat/Message.kt` | `UIMessage`, `ModelSnapshot` | Canonical conversation message with parts, annotations, metadata, timestamps, model snapshot, visibility/synthetic flags | Serializable provider-neutral chat model used across UI, persistence and Koog mapping |
+| `ai/chat/MessageMetadata.kt` | `PartMetadata`, `ClaudeReasoningMetadata`, `OpenAIReasoningMetadata`, `ServerToolProtocol`, `ServerToolMetadata`, `OpenRouterReasoningMetadata`, `GoogleThoughtMetadata`, `GoogleInteractionsMetadata` | Typed schema for provider-specific part metadata | Provider reasoning/tool metadata survives round trips without core-model coupling |
+| `ai/chat/StreamChunk.kt` | `StreamChunk` (text/reasoning/tool-call/image/usage events) | Endpoint-independent streaming events produced by Koog transport | UI and handler code process any provider uniformly |
+| `ai/chat/StreamChunkHandler.kt` | `StreamChunkHandler` | Merges interleaved stream chunks into a single `UIMessage` by part id | Correct in-place reasoning/text/tool/image streaming |
+| `ai/chat/UIMessageAnnotation.kt` | `UIMessageAnnotation.UrlCitation` | Serializable annotation for URL citations | Keeps citation metadata attached to messages |
+| `ai/chat/UIMessagePart.kt` | `ToolApprovalState` (`Auto`, `Pending`, `Approved`, `Denied`, `Answered`), `ServerToolStatus`, `ReasoningType`, `UIMessagePart` (`Text`, `Image`, `Video`, `Audio`, `Document`, `Reasoning`, `Search`, `ToolCall`, `ToolResult`, `ServerTool`, `Tool`, `Notice`) | Complete multimodal message-part and tool-approval model | Supports rich content and safe user approval of tool actions |
+| `ai/core/MessageRole.kt` | `MessageRole` | Provider-neutral `user`/`assistant`/`system`/`tool` role enum | Reliable role mapping into Koog/provider payloads |
+| `ai/core/Reasoning.kt` | `ReasoningLevel` | Normalized reasoning/thinking levels with budget/effort mapping | One thinking-mode model across providers |
+| `ai/core/Tool.kt` | `Tool`, `InputSchema` | Internal tool definition and JSON input schema model | Shared representation consumed by the Koog tool bridge |
+| `ai/core/Usage.kt` | `TokenUsage` (`merge`, `sum`) | Token accounting across streamed steps | Accurate usage totals for multi-step tool runs |
+| `ai/koog/KoogAgentRunner.kt` | `KoogAgentRequest`, `KoogClientPromptExecutor`, `KoogAgentExecution`, `runKoogAgent` | Runs the Koog agent loop: streaming, approval gating, parallel tool batches, tool execution, continuation and finish/retry handling | Core Koog integration that preserves streaming, approvals and tool-result UI behavior |
+| `ai/koog/KoogPromptMapper.kt` | `encodeKoogPrompt`, `UIMessage.toKoogMessages`, params/result/token-usage mappers | Converts app messages, attachments, reasoning signatures and generation params to/from Koog types | Single, tested conversion boundary between app model and Koog |
+| `ai/koog/KoogProviderFactory.kt` | `KoogChatSettings`, `createAssistantProviderSetting`, `createKoogClient`, `Model.toKoogModel`, `validateHttpsBaseUrl`, `GoogleThoughtSignatureStore` (+ capture client/factory) | Creates provider clients/models, validates HTTPS base URLs and captures Gemini thought signatures | Central provider configuration with URL-safety checks and provider-specific signature preservation |
+| `ai/koog/KoogSpecialistRunner.kt` | `runKoogSpecialist`, `Prompt.withOptionalOutputBudget`, `Prompt.withOutputBudget` | Runs delegated specialist prompts with bounded output budget and fixed sampling | Safe, cheap sub-agent invocations with timeout handling |
+| `ai/koog/KoogStreamMapper.kt` | `KoogStreamToolCall`, `KoogStreamToolCallAssembler` | Assembles streamed tool-call fragments (name/input deltas) into complete calls | Robust tool-call streaming for all providers |
+| `ai/koog/KoogToolBridge.kt` | `KoogToolResult`, `KoogAssistantTool` | Bridges app `ToolSpec`/execution into Koog tool objects | Tool registry stays provider-agnostic while Koog runs calls |
+| `ai/koog/OpenRouterAuthorization.kt` | `sanitizeOpenRouterApiKey`, `normalizeOpenRouterAuthorization` | Cleans OpenRouter keys and normalizes the Authorization header | Prevents malformed-key auth failures |
+| `ai/model/Model.kt` | `Model`, `ModelType`, `Modality`, `ModelAbility`, `BuiltInTools`, model filter helpers | Provider-agnostic model metadata and capability filters | Correct model selection, modality gating and capability-aware UI |
+| `ai/model/ModelDsl.kt` | `ModelSelector`, `ModelDefinition`, `ModelGroup`, builders, `TokenSpec` | Declarative DSL for model groups and token-matching rules | Concise catalog definitions with predictable matching |
+| `ai/model/ModelRegistry.kt` | `ModelData`, `ModelRegistry` | Installs model definitions and overlays models.dev data over rule-based defaults | Rule definitions plus live catalog overrides without code churn |
+| `ai/model/ModelsDevCatalog.kt` | `ModelInfo`, `ModelsDevCatalog`, provider/model/modality/limit/votes DTOs | Parses models.dev catalog and indexes models under multiple provider id spellings | Rich model data with alias-aware lookup |
+| `ai/util/ErrorParser.kt` | `HttpException` and error parsing helpers | Extracts status/message from provider HTTP error bodies | Consistent, user-readable error mapping |
+| `ai/util/FileEncoder.kt` | `EncodedImage`, `ExifTransformType` | Decodes, EXIF-rotates, downscales and JPEG-encodes images for model input | Correct orientation and smaller uploads |
+| `ai/util/ImageEncodeCache.kt` | `ImageEncodeCache` | Disk cache of compressed history images | Avoids repeated decode/encode on every request round |
+| `ai/util/Json.kt` | `CustomBody` and JSON helpers | Shared provider request JSON construction/parsing helpers | Less duplicated JSON code across adapters |
+| `ai/util/RequestLog.kt` | Debug-only request logger | Logs request body only in debug builds and lazily | Debuggability with no release overhead or large-payload serialization |
+| `ai/util/Serializer.kt` | `InstantSerializer` | kotlinx-serialization serializer for `Instant` | Consistent timestamp wire format |
+
+### 14.3 `:app` — Core layer
+
+| File | Key declarations | Why used | Benefits |
+|---|---|---|---|
+| `core/config/Enviroment.kt` | `IMGBB_API_KEY`, `API_KEYS(context)` | Helper access to service keys (ImgBB upload key and the signed-in user's Gemini key) | Central key lookup; the hardcoded ImgBB key is tracked for secure migration in `plans.md` |
+| `core/database/LegacyDatabaseFiles.kt` | `LegacyDatabaseFiles` | Renames SQLite database files persisted under the former "Thrisa" name so existing user data keeps loading after the Naira rebrand | Must run before a database helper opens its current name; prevents data loss after rebrand |
+| `core/database/alarm/AlarmItem.kt` | `AlarmItem` | Persisted alarm model (fire time, recurrence, enabled state, label) | Typed alarm data shared by SQLite store and alarm tool |
+| `core/database/alarm/AlarmRepository.kt` | `AlarmRepository` | Storage-agnostic alarm CRUD/query interface | Keeps alarm tools decoupled from SQLite |
+| `core/database/alarm/SqliteAlarmDatabase.kt` | `SqliteAlarmDatabase` | WAL-enabled SQLite helper with mutex, cached items and query methods | Reliable local alarm persistence |
+| `core/database/chat/ChatMessage.kt` | `ChatAuthor`, `ChatMessage`, `ChatSession` | Persisted chat message and session models; author stored by name | Stable Recent chat history and future-proof enum persistence |
+| `core/database/chat/ChatRepository.kt` | `ChatRepository` | Interface to append/read/delete/clear sessions and observe session list | Decouples Recent UI and ViewModel from SQLite |
+| `core/database/chat/SqliteChatDatabase.kt` | `SqliteChatDatabase`, `String.toSingleLineLabel` | WAL-enabled SQLite chat store with mutex, per-session history limit and label helper | Local source of truth for Recent chats; labels for list items |
+| `core/database/memory/MemoryCategory.kt` | `MemoryCategory` | Standard memory categories with ids/titles | Consistent memory classification across prompts and tools |
+| `core/database/memory/MemoryItem.kt` | `MemoryItem` | Persistent memory model (numeric id, uuid, content, category, importance, tags, timestamps, source) | Compatible with tool APIs and Supabase sync keys |
+| `core/database/memory/MemoryRepository.kt` | `MemoryRepository` | Storage-agnostic memory insert/update/remove/merge/search interface | Production implementation is cloud-only (`SupabaseMemoryRepository`) |
+| `core/database/memory/MemoryTagging.kt` | `MemoryTagging` | Normalizes tags, enriches content metadata and scores relevance | Improves retrieval without relying on exact-phrase matching |
+| `core/database/note/NoteItem.kt` | `NoteItem` | Persisted note model (title, body, tags, timestamps) | Typed notes shared by tools and SQLite store |
+| `core/database/note/NoteRepository.kt` | `NoteRepository` | Note CRUD/search interface | Decouples notes tools from SQLite |
+| `core/database/note/SqliteNoteDatabase.kt` | `SqliteNoteDatabase` | WAL-enabled SQLite notes store with mutex and observable cache | Reliable local note persistence |
+| `core/database/reminder/ReminderItem.kt` | `RecurrenceType`, `ReminderStatus`, `ReminderPriority`, `ReminderItem` | Reminder model plus recurrence/status/priority enums | Shared scheduling payload for tools, UI and notifications |
+| `core/database/reminder/ReminderRepository.kt` | `ReminderRepository` | Reminder insert/update/delete/markDone/snooze/query interface with StateFlow | Storage-agnostic reminders backed by Supabase in production |
+| `core/database/todo/SqliteTodoDatabase.kt` | `SqliteTodoDatabase` | WAL-enabled SQLite to-do store with priority/list/due indexes and observable cache | Fast local to-do persistence |
+| `core/database/todo/TodoItem.kt` | `TodoPriority`, `TodoItem` | To-do task model (title, done, priority, due date, list name, tags) | Typed tasks for UI, tools and DB |
+| `core/database/todo/TodoRepository.kt` | `TodoRepository` | To-do CRUD/markDone/markUndone/query/flow interface | Decouples to-do tools from SQLite |
+| `core/navigation/NairaNavScaffold.kt` | `NairaNavScaffold` | Navigation3 `NavDisplay` host with back-stack handling and root navigation | One place owning app-level navigation transitions |
+| `core/navigation/Routes.kt` | `Screen` (`Splash`, `Login`, `Register`, `ForgotPassword`, `Main`, `Settings`, `SettingsIntegration`, `Schedule`, `Plugins`, `Extensions`, `DiscoverExtensions`, `Memories`) | Serializable type-safe navigation keys | Compile-safe routes with argument support |
+| `core/notify/AppVisibilityTracker.kt` | `AppVisibilityTracker` | Lifecycle callbacks tracking whether an app activity is visible | Enables correct toast-vs-notification choice |
+| `core/notify/AssistantNotifier.kt` | `AssistantNotifier`, `Delivery` | Single message-delivery surface: toast while foreground, notification otherwise, channel creation and fallback | Consistent user feedback from tools, background work and UI |
+| `core/notify/MediaNotificationController.kt` | `MediaNotificationController` | Attaches/synchronizes a Media3 media notification for the active player | Lock-screen and system media controls stay in sync with playback |
+| `core/prompt/Instructions.kt` | `Instructions` | Builds the shared XML-tagged system prompt (identity, character, memories, skills, mood, date, rules) for chat and live turns | One source of truth for assistant behavior and prompt ordering |
+| `core/prompt/character/AssistantRegistry.kt` | `Assistant`, `AssistantRegistry` | Catalog of selectable assistant characters | Central character selection and prompt wiring |
+| `core/prompt/character/jervis/JervisPrompt.kt` | `JervisPrompt` | Character definition/prompt for Jervis | Built-in persona support |
+| `core/prompt/character/naira/NairaPrompt.kt` | `NairaPrompt` | Character definition/prompt for Naira | Default built-in persona |
+| `core/prompt/character/venom/VenomPrompt.kt` | `VenomPrompt` | Character definition/prompt for Venom | Built-in persona support |
+| `core/prompt/character/util/Character.kt` | `Character` | Character data (name, gender, background, knowledge) consumed by `Instructions` | Shared typed prompt input |
+| `core/prompt/character/util/CharacterGender.kt` | `CharacterGender` | Character gender enum | Typed identity for prompt and voice mapping |
+| `core/prompt/user/User.kt` | `User` | User profile/settings data passed into prompts | Personalizes replies using stored user info |
+| `core/theme/Color.kt` | `NairaColors` and color tokens | Brand and semantic colors (Aqua, Night, surfaces, text, danger) | Consistent visual identity across screens |
+| `core/theme/Dim.kt` | `Dim` | Central spacing/size scale (screen padding, nav bar, mic, card sizes) | Consistent layout metrics |
+| `core/theme/Theme.kt` | `NairaTheme`, `LightColors`, `DarkColors`, `NairaShapes` | Material3 theme wrapper with app color schemes and shapes | App-wide consistent Material3 theming |
+| `core/theme/Type.kt` | `NairaFontFamily`, `NairaTypography` | Typography tokens using the bundled Inter variable font and weight axes | Consistent type scale and font weights on API 26+ |
+| `core/util/DateUtils.kt` | `CurrentDateInfo`, current-date helpers | Bengali-aware current date/time formatting helpers | Accurate date context for prompts and time tools |
+| `core/util/GreetingProvider.kt` | `Greeting`, `GreetingSchedule`, `GreetingProvider` | Time-of-day greeting logic in Bangladesh Standard Time | Personalized home hero copy |
+| `core/util/NewPipeDownloaderImpl.kt` | `NewPipeDownloaderImpl` | NewPipeExtractor `Downloader` implementation backed by the app HTTP client | Lets NewPipe extract YouTube streams without extra networking |
+| `core/util/NewPipeExtractorInstance.kt` | `NewPipeExtractorInstance` | Singleton initialization of the NewPipe extractor | Thread-safe reuse of extractor setup |
+| `core/util/YouTubeLinkFormat.kt` | `extractYouTubeVideoId`, `canonicalWatchUrl`, `looksLikeYouTubeUrl`, duration formatters | Pure YouTube URL/video-id/duration helpers | Robust media-tool inputs without Android/network dependencies |
+
+### 14.3b `:app` — Core services, audio, sync and tool executors
+
+| File | Key declarations | Why used | Benefits |
+|---|---|---|---|
+| `core/service/CloudSettingsRepository.kt` | `CloudSettings`, `CloudSettingsPatch`, `CloudSettingsSyncResult`, `CloudSettingsLocalStore`, `CloudSettingsRemoteStore`, `CloudSettingsRepository` | Synchronizes settings between local stores and Supabase with queued pending patches | Offline-first settings sync that does not lose changes while signed out or offline |
+| `core/service/NetworkConnectivity.kt` | `hasValidatedInternet`, `hasAnyValidatedNetwork` | Checks Android validated-network capability | Avoids doomed requests on captive portals and offline devices |
+| `core/service/SupabaseAuthService.kt` | `UpdateResult`, `RegisterResult`, `SupabaseSessionStatus`, `SupabaseUser`, `SupabaseAuthService`, `AuthErrorMessages` | Authentication façade: sign in/up, session status, password update/reset, friendly errors | Single auth surface shared by UI and storage layers |
+| `core/service/SupabaseClientProvider.kt` | `SupabaseClientProvider` | Lazily creates the Supabase client and observes session changes | One client lifecycle and auth-state source |
+| `core/service/SupabaseConfig.kt` | `SupabaseConfig` | Validates configured Supabase URL/key from BuildConfig | Clear failure when project configuration is missing |
+| `core/service/SupabaseRestClient.kt` | `SupabaseRestClient` | Low-level PostgREST get/upsert/patch/delete using the user's access token | Small typed REST layer for sync stores |
+| `core/service/SupabaseSession.kt` | `SupabaseSession`, `SupabaseSessionStore` | Persists and restores Supabase session tokens | Login survives process restarts |
+| `core/service/cricket/CricApiService.kt` | `CricApiService` | Fetches live matches, match lists and scorecards from CricAPI | Data source for the cricket tool |
+| `core/service/image/GeminiImageGenerationService.kt` | `GeneratedImage`, `GeminiImageGenerationService` | Generates/edits images with Gemini and saves them to Pictures/Naira | Image generation capability with local gallery output |
+| `core/service/image/ImgbbStorage.kt` | `ImgbbImage`, `ImgbbSize`, upload/error DTOs, `ImgbbException`, `ImgbbStorage` | Uploads images to ImgBB and returns resized URLs | Shareable image links for tools and messages |
+| `core/service/image/InlineImage.kt` | `InlineImage`, `InlineImage.Loaded` | Loads attached images with EXIF rotation, downscale and JPEG compression | Efficient, correctly oriented model vision input |
+| `core/service/screen/NairaAccessibilityService.kt` | `NairaAccessibilityService` | Accessibility service powering screen reading, gestures, screenshots and global actions | Enables `phone_control` device automation |
+| `core/service/screen/ScreenAccessEnablement.kt` | `isServiceEnabledInList`, `flattenedServiceMatches` | Pure parsing of the Accessibility enabled-services setting | Reliable, unit-testable accessibility status detection |
+| `core/service/weather/WeatherService.kt` | `WeatherReport`, `WeatherDay`, `WeatherService` | Fetches current weather and forecast for Dhaka or another place | Powers the weather tool and home Weather card |
+| `core/service/wikipedia/WikipediaApiService.kt` | `WikipediaApiService` | Searches Wikipedia and reads article summaries | Data source for the Wikipedia tool |
+| `core/sound/AppMediaPlayer.kt` | `AppMediaPlayer` | Singleton Media3 ExoPlayer session for YouTube tools, media session and notification sync | One active audio stream; playing a new track replaces the old one |
+| `core/sound/GeminiLiveConversation.kt` | `GeminiLiveConversation` | Hands-free Gemini Live speech-to-speech session including tool calls and transcripts | Low-latency live voice pipeline |
+| `core/sound/GeminiSchemaSanitizer.kt` | `GeminiSchemaSanitizer` | Reduces tool schemas to the JSON Schema subset Gemini accepts | Prevents Live setup schema rejection |
+| `core/sound/MediaSessionController.kt` | `MediaSessionController` | Owns the Android `MediaSession` for lock-screen/system media controls | App behaves like a proper media app |
+| `core/sound/ModuleSpeechToText.kt` | `ModuleSpeechToText` | Connects `:speech` ASR controllers to the app voice loop | Bridges module ASR providers into app voice sessions |
+| `core/sound/SpeechToText.kt` | `SpeechToText`, `SpeechToTextFactory`, `SystemSpeechToText` | Cold-flow speech recognition wrapper and engine selection | Provider-agnostic ASR interface for voice and chat input |
+| `core/sound/SpokenSpeechTracker.kt` | `SpokenSpeechTracker` | Determines which complete sentence of a streaming reply to speak next | Smooth, low-latency TTS while text streams in |
+| `core/sound/TextToSpeech.kt` | `SpeechEngine`, `TextToSpeech` | Speaks with the selected local or Gemini TTS engine and reuses the engine instance | Lower utterance latency and consistent voice selection |
+| `core/sound/VideoPlaybackController.kt` | `VideoPlaybackController` | Hand-off seam between the video tool and the in-app video popup | Lets background tool code request UI playback safely |
+| `core/sound/VoiceChatController.kt` | `AssistantReply`, `VoiceChatController` | Contract between the voice loop and chat state | Keeps voice orchestration decoupled from chat UI |
+| `core/sound/VoiceConversation.kt` | `VoiceState`, `VoiceConversation` | Listen → model → speak loop with streaming sentence chunks | Core local voice assistant pipeline |
+| `core/sound/VoiceSessionController.kt` | `VoicePipeline`, `VoiceSessionController` | Shared interface and pipeline enum for voice sessions | Interchangeable voice implementations |
+| `core/sound/VoiceSessionFactory.kt` | `VoiceSessionFactory` | Selects local vs Gemini Live pipeline and converts `ToolSpec` into Live declarations | Single pipeline selection point with schema sanitization |
+| `core/sound/WakeWordDetector.kt` | `WakeWordDetector` | Captures microphone audio and runs on-device wake-word detection | Hands-free activation without cloud cost |
+| `core/sound/live/GeminiLiveAudioInput.kt` | `GeminiLiveAudioInput` | Streams microphone PCM (mono 16-bit, 16 kHz) to a Live session | Immediate audio upload without buffering a whole utterance |
+| `core/sound/live/GeminiLiveAudioOutput.kt` | `GeminiLiveAudioOutput` | Streams model audio chunks into a single `AudioTrack` | Playback starts as soon as the first chunk arrives |
+| `core/sound/live/GeminiLiveProtocol.kt` | `GeminiLiveSpec`, `GeminiLiveVoiceModel`, `GeminiLiveFunctionDeclaration`, `GeminiLiveFunctionCall`, `GeminiLiveFunctionResponse`, `GeminiLiveEvent`, `GeminiLiveSessionConfig`, `GeminiLiveProtocol` | Wire constants and DTOs for the Gemini Live API | Typed, centralized Live protocol definitions |
+| `core/sound/live/GeminiLiveSession.kt` | `GeminiLiveSession` | One WebSocket session: setup, server events flow, audio/activity/tool-result pushes | Isolated Live transport with narrow responsibilities |
+| `core/sync/SupabaseApiKeyStore.kt` | `SupabaseApiKeyStore` | Persists provider API keys in Supabase per user | Provider keys follow the user across devices |
+| `core/sync/SupabaseChatHistoryStore.kt` | `SupabaseChatHistoryStore` | Mirrors chat sessions/messages to Supabase `conversations` and `chat_history` | Cloud-backed Recent chats |
+| `core/sync/SupabaseMemoryRepository.kt` | `SupabaseMemoryRepository` | Supabase implementation of `MemoryRepository` with StateFlow | Cloud-only memories with reactive UI |
+| `core/sync/SupabaseReminderRepository.kt` | `SupabaseReminderRepository` | Supabase implementation of `ReminderRepository` | Cloud reminders with scheduling state |
+| `core/sync/model/SupabaseMemoryRecord.kt` | `SupabaseMemoryRecord` | Record DTO mapping memory fields to Postgres | Explicit, testable memory wire schema |
+| `core/sync/model/SupabaseProviderKeyRecord.kt` | `SupabaseProviderKeyRecord` | Record DTO for stored provider keys | Explicit provider-key wire schema |
+| `core/sync/model/SupabaseReminderRecord.kt` | `SupabaseReminderRecord` | Record DTO for reminders | Explicit reminder wire schema |
+| `core/tools/executor/AlarmToolExecutor.kt` | `AlarmToolExecutor` | Executes alarm tool actions against the alarm repository/Clock handoff | Backend for the alarm management tool |
+| `core/tools/executor/AppToolExecutor.kt` | `InstalledAppInfo`, `AppToolExecutor`, `AppMatchResult` | Lists installed apps, opens apps and checks installation with fuzzy matching | Reliable app automation and app discovery |
+| `core/tools/executor/CalendarToolExecutor.kt` | `CalendarToolExecutor` | Reads and writes Android Calendar events | Calendar management tool backend |
+| `core/tools/executor/CommunicationToolExecutor.kt` | `CommunicationToolExecutor`, `EmailRecipientResolution` | Finds email contacts, drafts email/SMS and shares text through Android intents | User-controlled communication that never silently sends |
+| `core/tools/executor/CricketToolExecutor.kt` | `CricketToolExecutor` | Executes live cricket score/fixture/scorecard queries | Cricket report tool backend |
+| `core/tools/executor/DeviceToggleToolExecutor.kt` | `DeviceToggleToolExecutor` | Flashlight, Bluetooth and Wi-Fi controls (off-main-thread torch callback) | Safe device toggle actions |
+| `core/tools/executor/DeviceToolExecutor.kt` | `DeviceToolExecutor` | Returns device information and battery status | Device context tool backend |
+| `core/tools/executor/MediaToolExecutor.kt` | `MediaToolExecutor` | Phone alert, media playback control, volume and media status | Media control backend |
+| `core/tools/executor/NairaDeveloperInfoToolExecutor.kt` | `executeNairaDeveloperInfo` | Returns public identity and developer information about Naira | Assistant self-knowledge tool |
+| `core/tools/executor/NotificationToolExecutor.kt` | `NotificationToolExecutor` | Shows toast/notification through `AssistantNotifier` | One user-feedback path for tools and app features |
+| `core/tools/executor/RandomToolExecutor.kt` | `RandomPictureResult`, `RandomToolExecutor` | Random numbers, booleans/coins and local photos | Random management tool backend |
+| `core/tools/executor/ReminderToolExecutor.kt` | `ReminderToolExecutor` | Executes reminder tool actions | Reminder management backend |
+| `core/tools/executor/ScreenToolExecutor.kt` | `ScreenToolExecutor` | Screen read, tap, long-press, swipe, scroll and screenshot via accessibility | Phone screen control backend |
+| `core/tools/executor/StreamToolExecutor.kt` | `StreamToolExecutor` | NewPipe YouTube search/stream info/audio/video playback on IO threads | Media streaming tool backend |
+| `core/tools/executor/TermuxCommandToolExecutor.kt` | `TermuxCommandToolExecutor` | Runs policy-checked Termux commands, package operations and workspace writes | Safe AI-driven terminal backend |
+| `core/tools/executor/TimeToolExecutor.kt` | `TimeToolExecutor` | Returns current date, time, timezone, offsets and timestamps | Reliable time calculations for the model |
+| `core/tools/executor/TodoToolExecutor.kt` | `TodoToolExecutor` | Executes to-do tool actions | To-do management backend |
+| `core/tools/executor/ToolArgumentParsing.kt` | `parseToolTags` | Parses and validates tag array arguments | Shared safe argument parsing for tag-aware tools |
+| `core/tools/executor/WeatherToolExecutor.kt` | `executeWeatherReport` | Handles weather tool calls and returns structured error JSON | Weather tool backend with consistent errors |
+| `core/tools/executor/WikipediaToolExecutor.kt` | `WikipediaToolExecutor` | Handles Wikipedia search/article tool calls | Wikipedia tool backend |
+| `core/tools/skill/SkillCatalog.kt` | `SkillCatalog`, `SkillStepState`, `SkillSearchIndex` | Searchable index over built-in and authored skills with tool validation | Reliable skill discovery and safe built-in playbooks |
+| `core/tools/skill/SkillDefinition.kt` | `SkillOrigin`, `SkillStep`, `SkillDefinition` | Skill model describing origin, triggers, steps and guidance | Typed skill data across prompts, search and UI |
+| `core/tools/skill/Skills.kt` | `Skills` | Built-in procedural playbooks over the app's own tools | Gives the model reusable multi-step workflows |
+| `core/tools/skill/SkillStore.kt` | `StoredSkill`, `SkillStore` | Persists user/developer-authored text-only skills on disk | Custom knowledge skills without granting new tools |
+
+### 14.4 `:app` — Domain and presentation-independent models
+
+| File | Key declarations | Why used | Benefits |
+|---|---|---|---|
+| `domain/FunctionCall.kt` | `FunctionCall` | Provider/tool-agnostic tool invocation (id, name, raw JSON arguments) | Shared call contract between Koog, dispatcher, executors and live voice |
+| `domain/HeroCopy.kt` | `HeroCopy` | Home hero copy model (eyebrow, title, subtitle) | Typed localized hero content |
+| `domain/Inspiration.kt` | `Inspiration` | Home inspiration/suggestion card model (title, subtitle, icon, tint) | Reusable suggestion cards |
+| `domain/LoginStateStorage.kt` | `LoginStateStorage` | Stores last server-confirmed sign-in state for offline fallback | Keeps signed-in users usable when the server is unreachable |
+| `domain/NavDestination.kt` | `NavDestination`, `MicIndex` | Framework-free bottom-navigation order: Home, Chat, Speak action, Recent, Termux | Single source of truth for tabs; icons resolved in presentation |
+| `domain/settings/AccountSettingsStorage.kt` | `Gender`, `LanguageManager`, `AssistantLanguage`, `sttLanguageTag`, `AccountSettingsStorage` | Account/profile preferences (username, gender, language) and language parsing helpers | Local account config with cloud-sync awareness |
+| `domain/settings/AdditionalSettingsStorage.kt` | `BackgroundWakeWordSettingsStorage`, `InterfaceSettingsStorage`, `NetworkSettingsStorage` | Background wake-word toggle, avatar visibility and network preferences | Device-local UX and service preferences |
+| `domain/settings/ApiKeyStorage.kt` | `AssistantProvider`, `resolveSelectedProvider`, `resolveGeminiModelId`, `ApiKeyStorage` | Provider metadata (defaults/base URLs/API type), selected provider/model resolution, provider and custom-TTS key storage | Central provider configuration and credential persistence |
+| `domain/settings/AsrProviderSettingsStorage.kt` | `AsrProvider`, `AsrProviderSettings`, `AsrProviderSettingsStorage` | ASR provider settings with Keystore-encrypted local credentials | Secure, device-local ASR configuration |
+| `domain/settings/AssistantProviderInfo.kt` | `AssistantProviderApiType`, `AssistantProviderBaseUrlPolicy`, `AssistantProviderInfo` | Typed provider metadata (display name, key placeholder, default model, wire API, base-URL policy) | Keeps provider UI and request code driven by one description |
+| `domain/settings/AssistantSettingsStorage.kt` | `CharacterVoice`, `AssistantThinkingMode`, `AssistantCharacter`, `AssistantSettingsStorage` | Assistant identity, character, voice, relationship and thinking-mode preferences | Personality and behavior settings persistence |
+| `domain/settings/EmailContactStorage.kt` | `EmailContact`, `EmailContactStorage` | Saved email contacts with validation, search and per-user storage | Personal address book for the email compose tool |
+| `domain/settings/LegacySettingsCleanup.kt` | `LegacySettingsCleanup`, `isSupportedApiPreferenceKey` | Removes obsolete preference keys at startup | Clean migration from removed settings |
+| `domain/settings/RelationType.kt` | `RelationType` | Relationship style enum from platonic to intimacy, with prompt metadata | Controls assistant tone and boundaries |
+| `domain/settings/SensitiveContentSettings.kt` | `SensitiveContentSettingsStorage` | Per-user reduce-sensitive-content toggle | Safety preference persisted locally |
+| `domain/settings/SpeechSettingsStorage.kt` | `AssistantVoice`, `SpeechSettingsStorage` | Speech engine, character voice, Gemini TTS voice, custom TTS and live voice model preferences | Single speech configuration store |
+| `domain/settings/UserSettingsStorage.kt` | `UserSettingsStorage` | In-memory cache for cloud-synchronized non-secret settings (theme, font size, history/memory toggles, voice output) | Fast reads and reactive settings after cloud sync |
+| `images/character/CharacterNaira.kt` | `CharacterNaira`, `NairaMood`, `VoiceState.toNairaMood`, `NairaFrames`, `NairaTiming` | Loads Naira avatar layer drawables and maps voice states to moods/timings | Animated personality-aware assistant avatar |
+| `orb/Assistant.kt` | `OrbState`, `OrbPalette`, `OrbColors`, `AiOrb` composable | State-aware assistant orb rendering with aqua/indigo/rose palettes | Visual voice-state feedback on the home/chat UI |
+
+### 14.5 `:app` — Tool system (`tool/`)
+
+| File | Key declarations | Why used | Benefits |
+|---|---|---|---|
+| `tool/README.md` | Tool framework guide | Documents `Tool`, `actionTool`, `ToolSchema`, `ToolRegistry`, built-in action names and dispatch rules | Single onboarding reference for adding tools safely |
+| `tool/ToolCallDispatcher.kt` | `ToolCallDispatcher`, `CommandExecution` | Applies plugin availability, registry lookup, schema validation, IO dispatch, timeouts and action routing to handlers | One policy/dispatch boundary for model tool calls |
+| `tool/ToolExecutor.kt` | `ToolExecutor` | JSON Schema subset validation for tool arguments before handler execution | Rejects malformed arguments early with model-readable errors |
+| `tool/ToolRegistry.kt` | `ToolRegistry` | Holds executable tools, built-in `ToolSpec` definitions, plugin/permission tool sets, `of`/`default`/`find`, `specs()` and defensive `invoke()` | Deduplicated, failure-tolerant tool catalog offered to providers |
+| `tool/builtin/AlarmManagement.kt` | `createAlarmManagementTool`, `alarmManagementToolSpec` | Declares and binds `alarm_management` actions | Typed alarm tool with store injection |
+| `tool/builtin/CalendarManagement.kt` | `createCalendarTool`, `calendarManagementToolSpec` | Declares and binds `calendar_management` actions (create/list/get/update/delete) | Calendar tools with callback store |
+| `tool/builtin/CommunicateManagement.kt` | `communicateManagementToolSpec` | Declares `communicate_management` actions (find contact, compose email/message, share text) | User-confirmed communication tool schema |
+| `tool/builtin/DeviceManagement.kt` | `deviceManagementToolSpec` | Declares `device_management` actions (time, device info, flashlight/Bluetooth/Wi-Fi toggles, app installed check) | Consolidated device capability schema |
+| `tool/builtin/LiveCricketReport.kt` | `liveCricketReportToolSpec` | Declares the gated `live_cricket_report` tool | Cricket report tool definition |
+| `tool/builtin/LiveWeatherReport.kt` | `liveWeatherReportToolSpec` | Declares the gated `live_weather_report` tool | Weather tool definition |
+| `tool/builtin/MemoryManagement.kt` | `createMemoryTool`, `memoryManagementToolSpec` | Declares `memory_management` actions (read/insert/list/search/update/remove/merge) | Memory tool backed by `MemoryStore` |
+| `tool/builtin/MultimediaManagement.kt` | `multimediaManagementToolSpec` | Declares `multimedia_management` actions (playback, volume, media status, stream tools) | Media control tool schema |
+| `tool/builtin/NairaInformation.kt` | `nairaInformationToolSpec` | Declares a tool for Naira's public identity/developer info | Assistant self-knowledge capability |
+| `tool/builtin/NotesManagement.kt` | `createNotesTool`, `notesManagementToolSpec` | Declares and binds `notes_management` actions | Notes tool with store injection |
+| `tool/builtin/PhoneControl.kt` | `phoneControlToolSpec` | Declares `phone_control` actions (screen read/tap/swipe/scroll, back/home/recents, notifications, quick settings, list/open app, screenshot, alert) | Consolidated phone automation schema |
+| `tool/builtin/RandomManagement.kt` | `randomManagementToolSpec` | Declares `random_management` actions (number, boolean/coin, picture) | Random utility tool schema |
+| `tool/builtin/ReminderManagement.kt` | `createReminderManagementTool`, `reminderManagementToolSpec` | Declares and binds `reminder_management` actions | Reminder tool with store injection |
+| `tool/builtin/TermuxCommand.kt` | `termuxCommandToolSpec`, `TERMUX_COMMAND_TOOL_NAME` | Declares safe `termux_command` actions (run command, write text file, mkdir, install/remove/query package) | Policy-aware terminal tool definition |
+| `tool/builtin/TodoManagement.kt` | `createTodoTool`, `todoManagementToolSpec` | Declares and binds `todo_management` actions | To-do tool with store injection |
+| `tool/builtin/WikipediaManagement.kt` | `wikipediaManagementToolSpec` | Declares `wikipedia_management` tool | Wikipedia search/read tool definition |
+| `tool/database/AndroidAlarmStore.kt` | `AndroidAlarmStore : AlarmStore` | Adapts alarm callback to SQLite alarm repository/Android Clock handoff | Keeps built-in alarm tool free of Android persistence details |
+| `tool/database/AndroidCalendarStore.kt` | `AndroidCalendarStore : CalendarStore` | Adapts calendar callback to `CalendarToolExecutor` | Android Calendar persistence for the calendar tool |
+| `tool/database/RepositoryReminderStore.kt` | `RepositoryReminderStore : ReminderStore` | Adapts reminder callback to reminder repository/executor | Supabase reminder persistence for the reminder tool |
+| `tool/database/SqliteNotesStore.kt` | `SqliteNotesStore : NotesStore` | Adapts notes callback to `NoteRepository` | Local notes persistence for the notes tool |
+| `tool/database/SqliteTodoStore.kt` | `SqliteTodoStore : TodoStore` | Adapts to-do callback to `TodoRepository` | Local to-do persistence for the todo tool |
+| `tool/database/SupabaseMemoryStore.kt` | `SupabaseMemoryStore : MemoryStore` | Adapts memory callback to `MemoryRepository` | Cloud memory persistence for the memory tool |
+| `tool/domain/Tool.kt` | `Tool`, `tool()`, `ToolAction`, `ActionToolBuilder`, `actionTool()`, `ToolSchema`, `ToolSpec`, `ToolCall` | Core tool interfaces, flat multi-action DSL and ordered JSON Schema builders | Provider-agnostic tool declarations without `oneOf` incompatibilities |
+| `tool/domain/ToolSpecCompat.kt` | `toolSpec`, `JsonValue`/kotlinx-JSON conversion helpers | Builds canonical `ToolSpec` from kotlinx JSON schemas and bridges JSON models | Lets definitions share one schema style |
+| `tool/domain/UniversalToolDescription.kt` | `universalToolDescription` | Formats purpose, trigger, notFor and prerequisite blocks into tool descriptions | Consistent, unambiguous guidance for the model |
+| `tool/domain/callback/AlarmStore.kt` | `AlarmStore` | Callback contract for alarm tool actions | Decouples tool spec from alarm implementation |
+| `tool/domain/callback/CalendarStore.kt` | `CalendarStore` | Callback contract for calendar CRUD | Decouples tool spec from Android Calendar |
+| `tool/domain/callback/MemoryStore.kt` | `MemoryStore` | Callback contract for memory read/insert/list/search/update/remove/merge | Decouples tool spec from storage |
+| `tool/domain/callback/NotesStore.kt` | `NotesStore` | Callback contract for notes CRUD | Decouples tool spec from notes DB |
+| `tool/domain/callback/ReminderStore.kt` | `ReminderStore` | Callback contract for reminder actions | Decouples tool spec from reminder backend |
+| `tool/domain/callback/TodoStore.kt` | `TodoStore` | Callback contract for to-do CRUD | Decouples tool spec from to-do DB |
+| `tool/util/ToolSearchEngine.kt` | `ToolSearchEngine` | BM25 search over tool names, descriptions and argument names | Lets prompts select relevant tools without sending every schema |
+
+### 14.6 `:app` — Presentation layer (`presentation/`)
+
+| File | Key declarations | Why used | Benefits |
+|---|---|---|---|
+| `presentation/auth/components/AuthComponents.kt` | Shared auth composables and `FeedbackVisuals` | Reusable text fields, buttons, validation and snackbar feedback for auth screens | Consistent auth UI and behavior with less duplication |
+| `presentation/auth/pages/LoginScreen.kt` | `LoginScreen` | Email/password sign-in UI with loading and feedback states | Entry point into authenticated app |
+| `presentation/auth/pages/RegisterScreen.kt` | `RegisterScreen` | Account creation UI including email-confirmation flow | Complete sign-up path |
+| `presentation/auth/pages/ResetPasswordScreen.kt` | `ResetPasswordScreen`, `ResetStep` | Password reset request and update flow | Account recovery without leaving the app |
+| `presentation/extensions/ExtensionsScreen.kt` | `ExtensionsScreen`, `SkillCard` | Searches and lists skills from `SkillCatalog` with a discover action | Lets users browse/use knowledge skills |
+| `presentation/extensions/DiscoverExtensionsScreen.kt` | `DiscoverExtensionsScreen` | Informational discovery destination for extensions | Placeholder path for future extension catalog |
+| `presentation/main/AssistantMood.kt` | `AssistantResponse`, `assistantMoods`, mood lookup/decoding helpers | Parses mood from model output and maps it to captions/avatar state | Structured emotional presentation of replies |
+| `presentation/main/AssistantViewModel.kt` | `UiMessage`, `UiToolCall`, `AssistantViewModel`, model/error/tool mapping helpers | Owns chat UI state, agent runs, streaming, tool approvals, provider loading, chat persistence/cloud mirroring, voice/Live bridging | Central state holder connecting UI, Koog runtime, tools and storage |
+| `presentation/main/MainScreen.kt` | `MainScreen`, `Tab` | Main scaffold: drawer, header, bottom navigation, Home/Chat/Recent/Termux pages, notifications/music/customize overlays, cloud settings sync | Single main experience orchestrating navigation and shared state |
+| `presentation/main/VoiceSession.kt` | `VoiceSession` | Holds current `VoiceState` and mic click handler for UI | Decouples voice UI from voice pipeline implementation |
+| `presentation/main/WakeWordForegroundService.kt` | `WakeWordForegroundService` | Foreground service keeping wake-word detection alive with notification | Persistent hands-free listening with clear foreground status |
+| `presentation/main/component/AppDrawer.kt` | `AppBrand`, `DrawerAction`, `AppDrawer` | Modal navigation drawer with Customize, Plugins, Knowledge, Memories, Usage limit, Settings and Log out | Consistent navigation to secondary destinations |
+| `presentation/main/component/AssistantHero.kt` | `HeroCard`, `AssistantAvatar`, `StatusLabel`, `StatusChip` | Home hero card, assistant avatar and voice-state status labels | Engaging status display driven by voice state |
+| `presentation/main/component/AssistantNavigation.kt` | `AssistantNavigation` | Bottom navigation with destination icons and animated mic action | Persistent primary navigation with clear mic affordance |
+| `presentation/main/component/Header.kt` | `Header`, `AvatarButton` | Top header with menu/avatar/notifications actions | Consistent top-level controls across main pages |
+| `presentation/main/component/HomeCards.kt` | `InfoCard` and gradient/clickable card surfaces | Shared home card container styling and click behavior | Visual consistency and accessible touch targets |
+| `presentation/main/component/ImageViewerDialog.kt` | `ImageViewerDialog` | Fullscreen viewer for screenshots, generated images, tool images and remote URLs | Users can inspect any chat image in-app |
+| `presentation/main/component/MediaScrubber.kt` | `MediaScrubber` | Seek/progress slider with generous gesture area | Accurate media scrubbing with usable touch target |
+| `presentation/main/component/MusicPlayerDialog.kt` | `MusicPlayerDialog` | Fullscreen now-playing surface opened from the Home Music card | Rich playback controls while background playback continues |
+| `presentation/main/component/NavIcons.kt` | `icon` mapping helpers | Maps framework-free `NavDestination` values to Compose icons | Keeps domain enum platform-independent |
+| `presentation/main/component/VideoPlayerDialog.kt` | `VideoPlayerDialog` | In-app video playback popup requested by the media tool | Keeps video playback inside the app flow |
+| `presentation/main/pages/ChatPage.kt` | `ChatPage`, markdown parser/render helpers | Chat transcript UI: streaming bubbles, markdown/code blocks, tool-call cards, image attachments and composer | Core conversational interface with transparent tool activity |
+| `presentation/main/pages/CustomizePage.kt` | `CustomizePage`, avatar cards | Customization screen for assistant avatar/appearance | User personalization of the assistant |
+| `presentation/main/pages/HomePage.kt` | `HomePage`, `WeatherSummary` | Home dashboard: hero, greeting/date, weather summary and inspiration cards | At-a-glance assistant state and quick suggestions |
+| `presentation/main/pages/NotificationsPage.kt` | `NotificationsPage` | Full-screen upcoming reminders/notifications opened from the header bell, links to Schedule | Direct access to scheduled alerts |
+| `presentation/main/pages/RecentPage.kt` | `RecentPage` | Lists saved conversations newest-first from local chat storage | Reopen and manage past chats |
+| `presentation/main/pages/TermuxPage.kt` | `TermuxPage` | Hosts the full-screen `TerminalScreen` as the Termux destination | Terminal-first UI with no profile or AI-control panels |
+| `presentation/memories/MemoriesScreen.kt` | `MemoriesScreen` | Full-screen memory browser with delete confirmation and empty state | Users can inspect and remove stored memories |
+| `presentation/plugins/DescriptionScreen.kt` | `DescriptionScreen` | Detailed description page for a plugin | Explains plugin capabilities before setup |
+| `presentation/plugins/PluginsScreen.kt` | `PluginsScreen`, `MarketPlugin`, `ConfigurablePlugins` | Plugin marketplace/configuration UI; stores and syncs plugin API keys | Enables optional Weather/Cricket plugins safely |
+| `presentation/schedule/ScheduleScreen.kt` | `ScheduleScreen`, `ReminderCard` | Reminder schedule list with status pills and localized trigger formatting | Manage upcoming and completed reminders |
+| `presentation/settings/component/AssistantCards.kt` | `AssistantCardsPage`, option cards | Assistant selection cards (character/voice/persona options) and dialogs | Reusable assistant configuration UI |
+| `presentation/settings/component/ProviderKeyCards.kt` | `ProviderKeyCards` (`ProviderCardsPage`, `KeyStatus`) | Provider API key cards with READY/ERROR/MISSING status and save action | Clear provider credential management |
+| `presentation/settings/component/ProviderKeyValidator.kt` | `ProviderKeyCheck`, `ProviderKeyValidator` | Validates provider keys against provider endpoints | Prevents saving unusable keys and gives actionable errors |
+| `presentation/settings/component/SettingsComponents.kt` | `TopBar`, `RootList`, `NodeCard`, `CategoryRow`, `ItemRow`, `TrailingSwitch`, `ThemeDropdownTrailing`, etc. | Shared settings list/row/switch/top-bar building blocks | Consistent settings rendering from node trees |
+| `presentation/settings/component/SettingsDialogs.kt` | `ApiKeyDialog`, `EditFieldDialog`, `EmailContactDialog` | Shared dialogs for API keys, text edits and email contacts | Reusable modal editing with validation |
+| `presentation/settings/component/SettingsStyle.kt` | Color tokens, `RelationType.accent()`, `RelationType.icon()` | Settings palette and relationship icon/accent mapping | Consistent settings visuals |
+| `presentation/settings/model/SettingsModels.kt` | `RowStyle`, `EditField`, `SettingsNode`, `rootCategoryOrder` | Node-tree schema, editable field definitions and category order | Typed, data-driven settings screen construction |
+| `presentation/settings/page/CategoryNameUi.kt` | `CategoryNameUi` | Base contract for top-level settings category pages | Uniform category page API and composition |
+| `presentation/settings/page/SettingsPageContext.kt` | `SettingsPageContext` | State, callbacks, dialogs and sync actions passed to category builders | Decouples page definitions from screen internals |
+| `presentation/settings/page/category/AboutSettingsPage.kt` | `AboutSettingsPage` | About/version/legal category | App metadata in settings |
+| `presentation/settings/page/category/AiProvidersSettingsPage.kt` | `AiProvidersSettingsPage` | Provider cards and per-provider model ID editing | Central AI provider configuration |
+| `presentation/settings/page/category/AssistantSettingsPage.kt` | `AssistantSettingsPage` | Assistant name, character, voice, language and live model settings | Assistant behavior/persona configuration |
+| `presentation/settings/page/category/EmailSettingsPage.kt` | `EmailSettingsPage` | Saved email contacts management | Contact book used by compose tools |
+| `presentation/settings/page/category/PermissionsSettingsPage.kt` | `PermissionsSettingsPage` | Runtime permission overview and request actions | Transparent permission management |
+| `presentation/settings/page/category/ProfileSettingsPage.kt` | `ProfileSettingsPage` | Username, email, phone and gender profile fields | Settings profile data editing |
+| `presentation/settings/page/category/WhatsAppSettingsPage.kt` | `WhatsAppSettingsPage` | Phone number association for messaging | Messaging setup entry in settings |
+| `presentation/settings/permission/SettingsPermissions.kt` | `PermissionStatus`, `PermissionActions`, `MediaAccessLevel`, `PermissionRequestOutcome` | Permission snapshot/request helpers and accessibility enablement checks | Reliable permission state and request outcomes |
+| `presentation/settings/screen/SettingsScreen.kt` | `SettingsScreen`, `synchronizeCloudSettings`, save/sync helpers | Full settings flow: tree navigation, dialogs, key validation/sync, permission launchers, cloud settings sync | One settings surface with verified state |
+| `presentation/settings/screen/SettingsState.kt` | `SettingsState` | Mutable settings state with save/refresh functions for profile, providers, models, speech, permissions, theme | Central settings persistence layer for the UI |
+| `presentation/settings/screen/SettingsTree.kt` | `buildTree`, `resolveCategory`, `settingsCategoryPages` | Registers category pages and builds/resolves the settings tree | Declarative settings navigation and deep paths |
+| `presentation/splash/SplashScreen.kt` | `SplashScreen`, `OfflineCard` | Startup routing while checking auth/session, including offline fallback UI | Smooth launch and resilient offline entry |
+
+### 14.7 `:app` — UI system and shared utilities
+
+| File | Key declarations | Why used | Benefits |
+|---|---|---|---|
+| `ui/color/AppColors.kt` | `AppColors` | Declares the "Midnight Indigo" color system: tonal palettes and Material3 light/dark roles | Single source of truth for every UI color |
+| `ui/theme/AppTheme.kt` | `ExtendedColors`, `AppTheme` | Wraps Material3 theming with app fonts/colors and adds success/warning/info extended roles | Consistent theming including semantic colors Material3 does not ship |
+| `ui/theme/ThemeConfig.kt` | `ThemeConfig` | User-facing theme settings passed to `AppTheme` | Central place to add theme options |
+| `ui/theme/ThemeMode.kt` | `ThemeMode` | Enum deciding between light, dark and system schemes | Predictable theme mode keys |
+| `ui/typography/AppFont.kt` | `AppFont` | Defines the app font families and weights | Consistent font loading |
+| `ui/typography/AppTextStyles.kt` | `AppTextStyles` | Central text styles (size, weight, line height, tracking) | Consistent type scale |
+| `ui/typography/AppTypography.kt` | `rememberAppTypography` and Material3 typography mapping | Applies the app font to Material3 typography | Uniform typography from one place |
+| `util/Base64.kt` | `Base64` | Minimal RFC 4648 Base64 encoder for image bytes | Avoids pulling an extra codec dependency |
+| `util/Bm25Index.kt` | `Bm25Index` | BM25 keyword index shared by tool and skill search | Consistent keyword ranking across searchable catalogs |
+| `util/JsonParser.kt` | `JsonParseException`, `JsonParser`, `JsonReader` | Dependency-free JSON parser producing `JsonValue` | Keeps the tool/shared model free of serializer coupling |
+| `util/JsonValue.kt` | `JsonValue`, `JsonNull`, `JsonBool`, `JsonNumber`, `JsonString`, `JsonArray`, `JsonObject`, `JsonPrimitiveView` | Tiny dependency-free JSON tree model used by providers, tools and registry | Easy JSON handling and unit-testability |
+
+### 14.8 `:speech` — Speech engine and shared runtime utilities
+
+All paths are relative to `speech/src/main/java/` (packages `me.rerere.*`).
+
+| File | Key declarations | Why used | Benefits |
+|---|---|---|---|
+| `me/rerere/asr/ASRController.kt` | `ASRController` | Contract for ASR engines: state flow, start/stop/pauseCapture/dispose and transcript callback | Uniform lifecycle for every ASR provider |
+| `me/rerere/asr/ASRProviderSetting.kt` | `ASRProviderSetting` (`OpenAIRealtime`, `DashScope`, `Volcengine`, `DeepSeek`, `MiMo`, `Step`, `System` etc.) | Serializable per-provider ASR configuration models and server-VAD capability flag | Typed, persistable provider settings |
+| `me/rerere/asr/ASRState.kt` | `ASRStatus`, `ASRState` | Reactive ASR state (status, availability, transcript, error, amplitudes, voice turn) | UI and voice loop observe one state model |
+| `me/rerere/asr/ASRVoiceTurn.kt` | `ASRVoiceTurn` | Tracks one server-VAD utterance and final transcript sequencing | Correct handling of stopped events without transcripts |
+| `me/rerere/asr/AudioAmplitude.kt` | `calculateRmsAmplitude` and amplitude helpers | Computes RMS audio amplitude from PCM16 buffers | Visualizer/level feedback during recording |
+| `me/rerere/asr/Wav.kt` | WAV wrapping helpers | Wraps raw PCM16 little-endian audio in a minimal RIFF/WAVE header | Enables HTTP ASR endpoints that require WAV uploads |
+| `me/rerere/asr/providers/DashScopeASRController.kt` | `DashScopeASRController` | Streaming ASR over DashScope realtime WebSocket | Adds DashScope provider support |
+| `me/rerere/asr/providers/DeepSeekASRController.kt` | `DeepSeekASRController` | Non-streaming DeepSeek HTTP multipart recognition of complete audio | Adds DeepSeek ASR support |
+| `me/rerere/asr/providers/MiMoASRController.kt` | `MiMoASRController` | Segments PCM while recording and submits MiMo chat/completions one-shot HTTP recognition | Adds Xiaomi MiMo ASR support |
+| `me/rerere/asr/providers/OpenAIRealtimeASRController.kt` | `OpenAIRealtimeASRController` | OpenAI Realtime transcription WebSocket controller | Streaming OpenAI ASR with VAD |
+| `me/rerere/asr/providers/StepASRController.kt` | `StepASRController` | StepFun segmented SSE recognition controller | Adds Step ASR support |
+| `me/rerere/asr/providers/VolcengineASRController.kt` | `VolcengineASRController` | Volcengine streaming ASR WebSocket controller | Adds Volcengine ASR support |
+| `me/rerere/asr/providers/VolcengineASRProtocol.kt` | `VolcengineASRProtocol` | V3 binary framing and full-result decoding | Shared protocol logic for dictation and voice mode |
+| `me/rerere/common/android/ContextUtil.kt` | `Context.appTempFolder`, `Context.getCacheDirectory` | Creates and returns cache/temp directories | Consistent, ready-to-use cache paths |
+| `me/rerere/common/android/Logging.kt` | `LogEntry`, `Logging` | In-memory recent log/request-log store with toggled request logging | Debug visibility across speech providers |
+| `me/rerere/common/cache/CacheEntry.kt` | `CacheEntry<V>` | Cache value with optional expiry timestamp | Enables TTL-aware cache entries |
+| `me/rerere/common/cache/CacheStore.kt` | `CacheStore<K, V>` | Generic cache load/save/remove/clear/keys interface | Decouples cache consumers from storage backend |
+| `me/rerere/common/cache/FileIO.kt` | `ensureParentDir`, `atomicWrite` | Creates parent directories and writes files atomically via temp file | Crash-safe cache persistence |
+| `me/rerere/common/cache/KeyCodec.kt` | `KeyCodec`, `Base64JsonKeyCodec` | Converts typed cache keys to safe filenames and back | Arbitrary keys in file-based caches |
+| `me/rerere/common/cache/LruCache.kt` | `LruCache<K, V>` | In-memory least-recently-used cache | Bounded memory usage for hot data |
+| `me/rerere/common/cache/PerKeyFileCacheStore.kt` | `PerKeyFileCacheStore<K, V>` | File cache storing one file per key using a `KeyCodec` | Persistent per-entry caching with easy invalidation |
+| `me/rerere/common/cache/SingleFileCacheStore.kt` | `SingleFileCacheStore<K, V>` | File cache storing all entries in a single file | Compact persistent cache with fewer files |
+| `me/rerere/common/http/AcceptLang.kt` | `AcceptLanguageBuilder` | Builds RFC 7231 Accept-Language headers from preferred locales | Correct language negotiation with providers |
+| `me/rerere/common/http/Json.kt` | `jsonObjectOrNull`, `stringOrNull`, `getByKey` and JSON helpers | Convenient safe JSON field access and expression evaluation | Less boilerplate across provider code |
+| `me/rerere/common/http/JsonExpression.kt` | `ParseResult`, `Expr` and lexer/parser/evaluator | Evaluates path expressions (fields, indexes, etc.) against JSON | Flexible extraction from provider responses/config |
+| `me/rerere/common/http/Request.kt` | `Call.await()` | Suspend extension awaiting an OkHttp `Call` response | Coroutine-friendly HTTP calls |
+| `me/rerere/common/http/SSE.kt` | `SseEvent`, `OkHttpClient.sseFlow` | Wraps OkHttp SSE EventSource events into a cold Flow | Reactive streaming events for speech providers |
+| `me/rerere/common/http/sse/RealEventSource.kt` | `RealEventSource`, `newEventSource` | Starts an SSE request and forwards server events to listeners | Reliable SSE client without extra dependencies |
+| `me/rerere/common/http/sse/ServerSentEventReader.kt` | `ServerSentEventReader` | Parses SSE protocol fields, events and retry intervals | Spec-compliant SSE stream parsing |
+| `me/rerere/common/js/QuickJSFetch.kt` | QuickJS `fetch` binding and `HttpResponseDto` | Runs JavaScript with an OkHttp-backed fetch implementation | Executes provider JS payloads with controlled networking |
+| `me/rerere/tts/controller/AudioPlayer.kt` | `AudioPlayer` | ExoPlayer-based playback of synthesized audio with observable playback state | Streaming playback with progress/position reporting |
+| `me/rerere/tts/controller/TextChunker.kt` | `TextChunker`, `TtsChunk` | Splits long text into speakable chunks with punctuation-aware grouping | Enables low-latency chunked synthesis |
+| `me/rerere/tts/controller/TtsController.kt` | `TtsController` | Coordinates chunking, prefetch synthesis, queued playback and status reporting | Smooth queued TTS pipeline |
+| `me/rerere/tts/controller/TtsSynthesizer.kt` | `TtsSynthesizer` | Bridges provider audio flow into a single audio buffer | Simplifies synthesis result handling |
+| `me/rerere/tts/model/PlaybackState.kt` | `PlaybackStatus`, `PlaybackState` | Unified playback state exposed to the app layer | UI can display/seek/stop speech reliably |
+| `me/rerere/tts/model/TTSRequest.kt` | `TTSRequest`, `AudioFormat` | Provider-neutral TTS request and supported audio formats | Shared request shape for all providers |
+| `me/rerere/tts/model/TTSResponse.kt` | `TTSResponse`, `AudioChunk` | TTS response and streamed audio chunk models | Streaming audio abstraction |
+| `me/rerere/tts/provider/TTSManager.kt` | `TTSManager` | Selects the provider for a setting, delegates synthesis and exposes prompt guidance | One dispatch point for 13 TTS providers |
+| `me/rerere/tts/provider/TTSProvider.kt` | `TTSProvider<T>` | Provider contract for speech synthesis and optional prompt guidance | Pluggable TTS provider architecture |
+| `me/rerere/tts/provider/TTSProviderException.kt` | `TTSProviderException` | HTTP error with status code from a TTS provider | Callers can decide whether retrying is worthwhile |
+| `me/rerere/tts/provider/TTSProviderSetting.kt` | `TTSProviderSetting` sealed class | Serializable per-provider TTS configuration models | Typed provider selection and persistence |
+| `me/rerere/tts/provider/providers/DeepSeekTTSProvider.kt` | `DeepSeekTTSProvider` | DeepSeek REST whole-segment synthesis (`/v1/tools/tts`) | DeepSeek TTS support with error propagation |
+| `me/rerere/tts/provider/providers/ElevenLabsTTSProvider.kt` | `ElevenLabsTTSProvider` | ElevenLabs speech synthesis adapter | ElevenLabs voice support |
+| `me/rerere/tts/provider/providers/FishAudioTTSProvider.kt` | `FishAudioTTSProvider` | Fish Audio speech synthesis adapter | Fish Audio voice support |
+| `me/rerere/tts/provider/providers/GeminiTTSProvider.kt` | `GeminiTTSProvider` | Gemini TTS synthesis adapter | High-quality cloud Gemini voices |
+| `me/rerere/tts/provider/providers/GroqTTSProvider.kt` | `GroqTTSProvider` | Groq TTS adapter | Fast cloud speech synthesis |
+| `me/rerere/tts/provider/providers/MiMoTTSProvider.kt` | `MiMoTTSProvider`, `MiMoTTSseProcessor` | MiMo streaming SSE TTS adapter with chunk processor | Streaming Xiaomi MiMo speech |
+| `me/rerere/tts/provider/providers/MiniMaxTTSProvider.kt` | `MiniMaxTTSProvider` | MiniMax TTS adapter with response DTOs | MiniMax voice support |
+| `me/rerere/tts/provider/providers/OpenAITTSProvider.kt` | `OpenAITTSProvider` | OpenAI `/v1/audio/speech` TTS adapter | OpenAI voice support |
+| `me/rerere/tts/provider/providers/QwenTTSProvider.kt` | `QwenTTSProvider` | Qwen TTS adapter | Qwen voice support |
+| `me/rerere/tts/provider/providers/StepTTSProvider.kt` | `StepTTSProvider` | StepFun non-streaming `/v1/audio/speech` TTS adapter returning complete audio | Step voice support |
+| `me/rerere/tts/provider/providers/SystemTTSProvider.kt` | `SystemTTSProvider` | Android system TTS engine adapter | Offline/on-device speech |
+| `me/rerere/tts/provider/providers/VolcengineTTSProvider.kt` | `VolcengineTTSProvider`, `VolcengineTTSStreamProcessor` | Volcengine streaming TTS adapter with stream processor | Volcengine voice support |
+| `me/rerere/tts/provider/providers/XAITTSProvider.kt` | `XAITTSProvider` | xAI TTS adapter | xAI voice support |
+
+### 14.9 `:terminal` — Terminal engine
+
+All paths are relative to `terminal/src/main/java/` unless noted.
+
+| File | Key declarations | Why used | Benefits |
+|---|---|---|---|
+| `terminal/build.gradle.kts` | Android library config, Termux terminal-emulator/view dependencies | Configures the terminal module (namespace `com.nidoham.terminal`, minSdk 26) | Self-contained terminal engine with Compose support |
+| `terminal/src/main/AndroidManifest.xml` | `TerminalService` declaration | Registers the terminal service in the library manifest | Service available to the host app |
+| `com/nidoham/terminal/TerminalService.kt` | `TerminalService`, `TerminalBinder`, `Listener` | Bound service that bootstraps the rootfs, owns the `TerminalSession`, streams listener updates and runs policy-checked commands/package operations | Central terminal session lifecycle and AI/terminal execution bridge |
+| `com/nidoham/terminal/TerminalBootstrapInstaller.kt` | `TerminalBootstrapInstaller`, `bootstrapAssetForAbis`, `updateAlternativesWrapper` | Extracts the bundled ARM bootstrap, relocates apt shell paths and prepares symlinks/hooks/markers | Reproducible on-device Termux rootfs installation |
+| `com/nidoham/terminal/TermuxCommandPolicy.kt` | `TermuxCommandPolicy` | Command length, forbidden shell characters, blocked commands/security tools and protected system roots | Restricts AI-driven terminal operations to safe commands |
+| `com/nidoham/terminal/TermuxWorkspace.kt` | `TermuxWorkspace` | Safe workspace directory, allowed text-file extensions and path validation/write helpers | Isolated writable workspace for generated scripts/files |
+| `com/nidoham/terminal/ui/TerminalScreen.kt` | `TerminalScreen`, `BootstrapLoadingDialog`, `TerminalExtraKeys` | Compose full-screen terminal bound to `TerminalService`, with Termux `TerminalView`, extra-key row and bootstrap dialog | Native terminal UI exposed by the app's Termux page |
+
+### 14.10 `:onnx` — On-device inference
+
+All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package mirrors the upstream sherpa-onnx bindings and wraps the native `.so` libraries.
+
+| File | Key declarations | Why used | Benefits |
+|---|---|---|---|
+| `onnx/build.gradle.kts` | Android library config, ABI splits, test defaults | Configures the ONNX module (namespace `com.k2fsa.sherpa.onnx`) | Packages native inference libraries per ABI |
+| `onnx/src/main/AndroidManifest.xml` | Manifest header | Minifests module metadata | Keeps library buildable independently |
+| `onnx/src/main/keepRules/rules.keep` | Keep rules | Preserves JNI/native wrapper classes in release builds | Prevents R8 stripping native bridge classes |
+| `onnx/src/main/assets/wake-word/` | `keywords.txt`, `tokens.txt`, `encoder-...onnx`, `decoder-...onnx`, `joiner-...onnx`, `README.txt` | Bundled offline wake-word KeywordSpotter model and token vocabulary | On-device "Hey Assistant" wake-word detection with no network/key requirement |
+| `onnx/src/main/assets/third_party_licenses/sherpa-onnx-Apache-2.0.txt` | License text | Required attribution for sherpa-onnx | License compliance |
+| `onnx/src/main/jniLibs/{armeabi-v7a,arm64-v8a,x86,x86_64}/*.so` | `libonnxruntime.so`, `libsherpa-onnx-*.so` | Prebuilt native inference runtime for each ABI | Fast on-device inference across supported architectures |
+| `com/k2fsa/sherpa/onnx/AlignmentInterval.kt` | `AlignmentInterval` | One time interval of an alignment tier | Structured word/phone timing |
+| `com/k2fsa/sherpa/onnx/AlignmentTier.kt` | `AlignmentTier` | Named sequence of alignment intervals | Tiered forced-alignment output |
+| `com/k2fsa/sherpa/onnx/AudioTagging.kt` | `AudioTaggingModelConfig`, `AudioTaggingConfig`, `AudioEvent`, `AudioTagging` | Offline audio-tagging model wrapper | On-device sound event classification |
+| `com/k2fsa/sherpa/onnx/DenoisedAudio.kt` | `DenoisedAudio` | Holds denoised samples and sample rate | Speech-enhancement result model |
+| `com/k2fsa/sherpa/onnx/FeatureConfig.kt` | `FeatureConfig` | Shared fbank feature-extraction config | Consistent ASR feature settings |
+| `com/k2fsa/sherpa/onnx/ForcedAligner.kt` | `ForcedAligner` | Computes phone/word start and end times from wave + transcript | Accurate alignment results |
+| `com/k2fsa/sherpa/onnx/ForcedAlignerConfig.kt` | `ForcedAlignerConfig` | Acoustic model, dictionary and default alignment options | Typed aligner setup |
+| `com/k2fsa/sherpa/onnx/ForcedAlignmentOptions.kt` | `ForcedAlignmentOptions` | Per-utterance beam/alignment tuning | Flexible alignment quality/speed control |
+| `com/k2fsa/sherpa/onnx/ForcedAlignmentResult.kt` | `ForcedAlignmentResult` | Phone/word boundaries and TextGrid-compatible content | Downstream subtitle/timing use |
+| `com/k2fsa/sherpa/onnx/HomophoneReplacerConfig.kt` | `HomophoneReplacerConfig` | Dictionary/rules for homophone replacement | Recognition text normalization |
+| `com/k2fsa/sherpa/onnx/KeywordSpotter.kt` | `KeywordSpotterConfig`, `KeywordSpotterResult`, `KeywordSpotter` | On-device keyword/wake-word spotter with asset/file loading | Powers wake-word detection without cloud calls |
+| `com/k2fsa/sherpa/onnx/OfflineDiacritization.kt` | `OfflineDiacritizationModelConfig`, `OfflineDiacritizationConfig`, `OfflineDiacritization` | Adds diacritics to offline recognized text | Improved text fidelity for supported languages |
+| `com/k2fsa/sherpa/onnx/OfflinePunctuation.kt` | `OfflinePunctuationModelConfig`, `OfflinePunctuationConfig`, `OfflinePunctuation` | Restores punctuation in batch transcripts | Cleaner offline ASR output |
+| `com/k2fsa/sherpa/onnx/OfflineRecognizer.kt` | `OfflineRecognizerResult`, model configs (transducer/paraformer/ctc/whisper/etc.), `OfflineRecognizer` | Offline (non-streaming) ASR with multiple model families | Accurate batch speech recognition |
+| `com/k2fsa/sherpa/onnx/OfflineSpeakerDiarization.kt` | model/clustering configs, `OfflineSpeakerDiarizationSegment`, `OfflineSpeakerDiarization` | Speaker segmentation and clustering | Multi-speaker transcript labeling |
+| `com/k2fsa/sherpa/onnx/OfflineSpeechDenoiser.kt` | model configs, `OfflineSpeechDenoiser` | Batch speech enhancement | Cleaner recordings before recognition |
+| `com/k2fsa/sherpa/onnx/OfflineStream.kt` | `OfflineStream` | Native stream handle for offline inference | JNI resource wrapper for batch models |
+| `com/k2fsa/sherpa/onnx/OnlinePunctuation.kt` | `OnlinePunctuationModelConfig`, `OnlinePunctuationConfig`, `OnlinePunctuation` | Streaming punctuation restoration | Readable live transcripts |
+| `com/k2fsa/sherpa/onnx/OnlineRecognizer.kt` | endpoint/model configs, `OnlineRecognizerResult`, `OnlineRecognizer` | Streaming ASR with endpoint detection and multiple model families | Real-time transcription foundation |
+| `com/k2fsa/sherpa/onnx/OnlineSpeechDenoiser.kt` | `OnlineSpeechDenoiserConfig`, `OnlineSpeechDenoiser` | Streaming noise suppression | Cleaner live audio |
+| `com/k2fsa/sherpa/onnx/OnlineStream.kt` | `OnlineStream` | Native streaming inference handle | JNI resource wrapper for streaming models |
+| `com/k2fsa/sherpa/onnx/QnnConfig.kt` | `QnnConfig` | Qualcomm QNN/NPU execution-provider configuration | Hardware-accelerated inference where available |
+| `com/k2fsa/sherpa/onnx/Speaker.kt` | `SpeakerEmbeddingExtractor`, `SpeakerEmbeddingManager`, `SpeakerRecognition` | Speaker embedding extraction and verification | On-device speaker identification |
+| `com/k2fsa/sherpa/onnx/SpeakerEmbeddingExtractorConfig.kt` | `SpeakerEmbeddingExtractorConfig` | Speaker extractor model/provider configuration | Typed speaker-model setup |
+| `com/k2fsa/sherpa/onnx/SpokenLanguageIdentification.kt` | Whisper/custom configs, `SpokenLanguageIdentification` | Spoken-language detection for audio | Multilingual routing and settings |
+| `com/k2fsa/sherpa/onnx/Tts.kt` | `OfflineTts*ModelConfig` (Vits/Matcha/Kokoro/ZipVoice/Kitten/Pocket/Supertonic), `OfflineTtsModelConfig`, `OfflineTtsConfig`, `GeneratedAudio`, `GenerationConfig`, `OfflineTts` | On-device TTS model configuration and synthesis wrapper | Offline speech synthesis capability |
+| `com/k2fsa/sherpa/onnx/Vad.kt` | `SileroVadModelConfig`, `TenVadModelConfig`, `VadModelConfig`, `SpeechSegment`, `Vad` | Voice-activity detection and speech segmentation | Endpointing and efficient audio processing |
+| `com/k2fsa/sherpa/onnx/VersionInfo.kt` | `VersionInfo` | Exposes native sherpa-onnx runtime version | Diagnostics and compatibility checks |
+| `com/k2fsa/sherpa/onnx/WaveReader.kt` | `WaveData`, `WaveReader` | Reads WAV files/assets into sample buffers | Consistent input for offline inference APIs |
+
+### 14.11 Module build files for speech
+
+| File | Key declarations | Why used | Benefits |
+|---|---|---|---|
+| `speech/build.gradle.kts` | Android library config; exported OkHttp/Ktor-adjacent HTTP, coroutines, serialization, DateTime, Commons Text and QuickJS APIs | Configures `:speech` (namespace `me.rerere.speech`, minSdk 26) and exposes shared runtime dependencies to `:app` | Keeps speech providers isolated while sharing HTTP/cache utilities |
+| `speech/src/main/AndroidManifest.xml` | Empty manifest | Module manifest placeholder | Allows the library to build without extra component declarations |
+
+### 14.12 Tests and test fixtures
+
+`:app` unit tests live under `app/src/test/java/com/naira/assistant/` (paths below relative to that root).
+
+| Test file | Focus / what it protects |
+|---|---|
+| `ExampleUnitTest.kt` | Basic sanity test |
+| `ai/AgentContinuationPolicyTest.kt` | Agent continuation policy decisions |
+| `ai/AgentOrchestratorTest.kt` | Specialist delegation parsing, limits and progress |
+| `ai/AssistantApiServiceTest.kt` | Prompt augmentation, URL validation, tool/model adapters |
+| `ai/AssistantSamplingTest.kt` | Fixed sampling profile invariants |
+| `ai/ConversationHistoryTest.kt` | History compaction and character budget behavior |
+| `ai/IntentResolverTest.kt` | Rule-based intent detection including Bangla phrasing |
+| `ai/SkillToolsTest.kt` | `find_skills` / `get_skill` behavior |
+| `ai/chat/MessageContextLimitTest.kt` | Context-limit handling |
+| `ai/chat/MessageMetadataTest.kt` | Provider metadata schema round trips |
+| `ai/chat/MessageNoticeTest.kt` | Notice message behavior and extraction |
+| `ai/chat/MessageToolMigrationTest.kt` | Migration of legacy tool message parts |
+| `ai/chat/MessageUploadValidationTest.kt` | Attachment upload validation |
+| `ai/chat/MessageVisibilityTest.kt` | Visibility and synthetic message flags |
+| `ai/chat/StreamChunkHandlerTest.kt` | Interleaved stream chunk merging |
+| `ai/chat/ToolApprovalStateTest.kt` | Tool approval state transitions |
+| `ai/chat/UIMessagePartTest.kt` | Message part behavior |
+| `ai/chat/UIMessageSerializationTest.kt` | Message JSON serialization compatibility |
+| `ai/koog/KoogAgentRunnerTest.kt` | Agent loop, tool execution and continuation |
+| `ai/koog/KoogPromptMapperTest.kt` | App ↔ Koog prompt/result mapping |
+| `ai/koog/KoogSpecialistRunnerTest.kt` | Specialist runner budget and timeout handling |
+| `ai/koog/KoogToolBridgeTest.kt` | Tool bridge conversion/execution |
+| `ai/model/ModelFilterTest.kt` | Keyword/capability model filtering |
+| `ai/model/ModelRegistryTest.kt` | Model resolution and overrides |
+| `ai/model/ModelsDevCatalogTest.kt` | models.dev catalog parsing and alias index |
+| `ai/util/FileEncoderExifTransformTest.kt` | EXIF orientation transforms |
+| `ai/util/JsonTest.kt` | Shared JSON helper behavior |
+| `core/database/chat/ChatLabelTest.kt` | Single-line chat label formatting |
+| `core/notify/AssistantNotifierTest.kt` | Toast/notification delivery surface resolution |
+| `core/prompt/InstructionsTest.kt` | System prompt structure and content |
+| `core/service/AuthErrorMessagesTest.kt` | Friendly auth error mapping |
+| `core/service/screen/ScreenAccessEnablementTest.kt` | Accessibility enabled-services parsing |
+| `core/service/wikipedia/WikipediaApiServiceTest.kt` | Wikipedia request/parse behavior |
+| `core/sound/AppMediaPlayerStateTest.kt` | Media player state snapshots |
+| `core/sound/AsrProviderSettingsTest.kt` | ASR provider settings storage |
+| `core/sound/GeminiSchemaSanitizerTest.kt` | Gemini tool schema subset stripping |
+| `core/sound/SpeechRecognizerErrorTest.kt` | Speech recognizer error mapping |
+| `core/sound/SpokenSpeechTrackerTest.kt` | Sentence boundaries for streamed TTS |
+| `core/sound/VoiceSessionFactoryTest.kt` | Voice pipeline selection and Live declarations |
+| `core/sound/WakeWordKeywordsTest.kt` | Bundled wake-word keyword/token contract against `onnx` assets |
+| `core/sound/live/GeminiLiveProtocolTest.kt` | Gemini Live protocol DTOs/constants |
+| `core/sound/live/GeminiLiveServerMessageTest.kt` | Gemini Live server event parsing |
+| `core/sync/SupabaseChatHistoryStoreTest.kt` | Cloud chat mirroring logic |
+| `core/sync/model/SupabaseRecordMappingTest.kt` | Supabase record mapping |
+| `core/tools/CricketToolsTest.kt` | Cricket tool response formatting |
+| `core/tools/RandomToolExecutorTest.kt` | Random tool behavior |
+| `core/tools/ToolExecutorTest.kt` | Tool schema validation |
+| `core/tools/ToolRegistrySchemaTest.kt` | Registry built-in schema consistency |
+| `core/tools/ToolSearchEngineTest.kt` | BM25 tool ranking |
+| `core/tools/definition/DeviceManagementToolSchemaTest.kt` | Device management schema shape |
+| `core/tools/executor/AppToolExecutorTest.kt` | Installed-app matching/open behavior |
+| `core/tools/executor/CalendarToolExecutorTest.kt` | Calendar action handling |
+| `core/tools/executor/CommunicationToolExecutorTest.kt` | Communication drafts and contact resolution |
+| `core/tools/executor/MediaToolExecutorTest.kt` | Media key/volume action handling |
+| `core/tools/executor/NotificationToolExecutorTest.kt` | Notification action delegation |
+| `core/tools/executor/ReminderToolExecutorTest.kt` | Reminder action behavior |
+| `core/tools/executor/TodoToolExecutorTest.kt` | To-do action behavior |
+| `core/tools/executor/ToolArgumentParsingTest.kt` | Tag argument parsing |
+| `core/tools/executor/WikipediaToolExecutorTest.kt` | Wikipedia tool handling |
+| `core/tools/skill/SkillCatalogTest.kt` | Skill catalog validation/search |
+| `core/tools/skill/SkillStoreRulesTest.kt` | Authored skill validation rules |
+| `core/util/YouTubeLinkFormatTest.kt` | YouTube URL and duration helpers |
+| `domain/ApiKeyStorageTest.kt` | Provider/model resolution and key storage |
+| `domain/AssistantVoiceTest.kt` | Voice enum mapping |
+| `domain/LanguageManagerTest.kt` | Language parsing and STT language tags |
+| `domain/LegacySettingsCleanupTest.kt` | Legacy preference cleanup |
+| `domain/settings/EmailContactTest.kt` | Email validation and contacts |
+| `presentation/main/AssistantErrorMappingTest.kt` | User-facing assistant error mapping |
+| `presentation/main/AssistantModelSelectionTest.kt` | Model ID resolution for providers |
+| `presentation/main/AssistantMoodTest.kt` | Mood decoding and canonical lookup |
+| `presentation/main/AssistantToolMappingTest.kt` | Tool calls mapped to UI models |
+| `presentation/main/AssistantTurnDecodingTest.kt` | Streaming assistant turn decoding |
+| `presentation/settings/permission/PermissionRequestOutcomeTest.kt` | Permission request outcome mapping |
+| `tool/PhoneControlToolSchemaTest.kt` | `phone_control` schema contract |
+| `tool/builtin/MemoryManagementTest.kt` | `memory_management` tool behavior |
+
+`:speech`, `:terminal` and `:onnx` tests:
+
+| Test file | Focus |
+|---|---|
+| `speech/src/test/java/me/rerere/asr/ASRProviderSettingDeepSeekTest.kt` | DeepSeek ASR settings |
+| `speech/src/test/java/me/rerere/asr/ASRProviderSettingMiMoTest.kt` | MiMo ASR settings |
+| `speech/src/test/java/me/rerere/asr/ASRProviderSettingStepTest.kt` | Step ASR settings |
+| `speech/src/test/java/me/rerere/asr/ASRProviderSettingVolcengineTest.kt` | Volcengine ASR settings |
+| `speech/src/test/java/me/rerere/asr/ASRVoiceTurnTest.kt` | Server-VAD utterance sequencing |
+| `speech/src/test/java/me/rerere/asr/providers/VolcengineASRProtocolTest.kt` | Volcengine V3 framing/result decoding |
+| `speech/src/test/java/me/rerere/common/ExampleUnitTest.kt` | Common module sanity test |
+| `speech/src/test/java/me/rerere/common/http/sse/RealEventSourceTest.kt` | SSE client behavior |
+| `speech/src/test/java/me/rerere/tts/ExampleUnitTest.kt` | TTS module sanity test |
+| `speech/src/test/java/me/rerere/tts/provider/TTSProviderSettingDeepSeekTest.kt` | DeepSeek TTS settings |
+| `speech/src/test/java/me/rerere/tts/provider/TTSProviderSettingElevenLabsTest.kt` | ElevenLabs TTS settings |
+| `speech/src/test/java/me/rerere/tts/provider/TTSProviderSettingFishAudioTest.kt` | Fish Audio TTS settings |
+| `speech/src/test/java/me/rerere/tts/provider/TTSProviderSettingMiMoTest.kt` | MiMo TTS settings |
+| `speech/src/test/java/me/rerere/tts/provider/TTSProviderSettingStepTest.kt` | Step TTS settings |
+| `speech/src/test/java/me/rerere/tts/provider/providers/MiMoTTSProviderTest.kt` | MiMo SSE TTS streaming/parsing |
+| `speech/src/test/java/me/rerere/tts/provider/providers/VolcengineTTSProviderTest.kt` | Volcengine TTS streaming/parsing |
+| `terminal/src/test/java/com/nidoham/terminal/ExampleUnitTest.kt` | Terminal module sanity test |
+| `terminal/src/test/java/com/nidoham/terminal/TerminalBootstrapInstallerTest.kt` | Bootstrap ABI selection/wrapper/relocation helpers |
+| `terminal/src/test/java/com/nidoham/terminal/TermuxCommandPolicyTest.kt` | Command blocking/sanitization rules |
+| `terminal/src/test/java/com/nidoham/terminal/TermuxWorkspaceTest.kt` | Workspace path/file validation |
+| `onnx/src/test/java/com/k2fsa/sherpa/onnx/ExampleUnitTest.kt` | ONNX module sanity test |
+
+Instrumented tests (Compose/Android stubs): `app/src/androidTest/java/com/naira/assistant/ExampleInstrumentedTest.kt`, `speech/src/androidTest/java/me/rerere/tts/ExampleInstrumentedTest.kt`, `speech/src/androidTest/java/me/rerere/common/ExampleInstrumentedTest.kt`, `terminal/src/androidTest/java/com/nidoham/terminal/ExampleInstrumentedTest.kt`, `onnx/src/androidTest/java/com/k2fsa/sherpa/onnx/ExampleInstrumentedTest.kt`.
+
+Stream-trace fixtures (`app/src/test/resources/stream-traces/`):
+
+| Fixture | Purpose |
+|---|---|
+| `README.md` | Explains the recorded SSE trace format (`events.jsonl` + `expected.json`) |
+| `generated/claude/deepseek-anthropic-tool/` | Claude-compatible streaming trace for DeepSeek tool call |
+| `generated/claude/openrouter-claude-tool/` | Claude-compatible streaming trace via OpenRouter |
+| `generated/google-generateContent/gemini-image/` | Gemini generateContent image event trace |
+| `generated/google-generateContent/gemini-search-continue/` | Gemini search continuation trace |
+| `generated/google-generateContent/gemini-search-tool/` | Gemini search tool trace |
+| `generated/google-generateContent/gemini-tool/` | Gemini tool-call trace |
+| `generated/openai-chat/deepseek-chat-tool/` | OpenAI chat-completions trace for DeepSeek tool call |
+| `generated/openai-chat/openrouter-completions-tool/` | OpenAI chat-completions trace via OpenRouter |
+| `generated/openai-responses/deepseek-responses-server-tool/` | Responses API trace for DeepSeek server tool |
+| `generated/openai-responses/deepseek-responses-tool/` | Responses API trace for DeepSeek tool call |
+| `generated/openai-responses/openai-responses-tool/` | Responses API trace for OpenAI tool call |
+| `generated/openai-responses/openrouter-gpt-responses-tool/` | Responses API trace for OpenRouter GPT tool call |
+
+### 14.13 `:app` Android resources
+
+| Resource | Why used | Benefits |
+|---|---|---|
+| `app/src/main/res/drawable/app_icon.png`, `app_icon_round.png` | Launcher icon artwork | Consistent branded app icon |
+| `app/src/main/res/drawable/ic_google.png` | Google sign-in/provider mark | Branded auth/provider UI |
+| `app/src/main/res/drawable/ic_launcher_background.xml`, `ic_launcher_foreground.xml` | Adaptive icon layers | Correct launcher icon on API 26+ |
+| `app/src/main/res/drawable/ic_stat_assistant.xml` | Notification small icon | Status-bar notification icon |
+| `app/src/main/res/drawable/login_illustration.png` | Auth screen illustration | Friendlier sign-in UI |
+| `app/src/main/res/drawable/naira_base.png`, `naira_eyes_{closed,half,open}.png`, `naira_mouth_{closed,mid,small,wide}.png` | Layered Naira avatar face/mouth/eyes frames | Animated mood-aware assistant avatar |
+| `app/src/main/res/font/inter_variable.ttf` | Inter variable font | Weight-flexible typography |
+| `app/src/main/res/font/plus_jakarta_sans_{light,regular,medium,semi_bold,bold,extra_bold}.ttf` | Plus Jakarta Sans weights | Brand/display typography |
+| `app/src/main/res/raw/inter_ofl.txt` | Inter font OFL license | Font license compliance |
+| `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml`, `ic_launcher_round.xml` | Adaptive icon descriptors | API 26+ icon rendering |
+| `app/src/main/res/mipmap-{m,h,xh,xxh,xxxh}dpi/ic_launcher.webp`, `ic_launcher_round.webp` | Density-specific launcher bitmaps | Crisp launcher icons on all densities |
+| `app/src/main/res/values/colors.xml`, `strings.xml`, `themes.xml` | Base colors, app name/accessibility strings, light theme | Shared resource values |
+| `app/src/main/res/values-night/themes.xml` | Night theme variant | Dark launch theme |
+| `app/src/main/res/xml/accessibility_service_config.xml` | Accessibility service capabilities/feedback config | Safe phone-control binding |
+| `app/src/main/res/xml/backup_rules.xml`, `data_extraction_rules.xml` | Backup/transfer exclusion rules | Keeps local credentials/device data out of cloud backup |
+| `app/.gitignore` | App build-ignore rules | Prevents committing build output |
+
+---
+
+## 15. Final Directives
 
 1. Full project development access is authorized.
 2. No existing module is automatically read-only.

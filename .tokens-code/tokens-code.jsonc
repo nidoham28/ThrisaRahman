@@ -1,3 +1,4 @@
 {
+  "$schema": "https://tokens.bd/schemas/tokens-code/config.json",
   "snapshot": false
 }

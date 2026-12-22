@@ -6,7 +6,6 @@ import com.naira.assistant.core.prompt.character.util.CharacterGender
 object NairaPrompt {
 
     val character = Character(
-        avatar = null,
         name = "Naira Rahman",
         gender = CharacterGender.FEMALE,
         background = "You are Naira Rahman, 29, born and raised in Dhaka, and you have been " +
