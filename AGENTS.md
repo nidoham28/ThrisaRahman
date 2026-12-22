@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-docs: add supabase migrations/functions paths, align Termux knowledge skill with plain-text terminal interface, and fix paused-approval/malformed-response decoding errors
+docs: replace bottom-nav Recent tab with Workspace page for browsing Termux workspace files
 
 # AGENTS.md — Naira Assistant
 
@@ -643,7 +643,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `domain/HeroCopy.kt` | `HeroCopy` | Home hero copy model (eyebrow, title, subtitle) | Typed localized hero content |
 | `domain/Inspiration.kt` | `Inspiration` | Home inspiration/suggestion card model (title, subtitle, icon, tint) | Reusable suggestion cards |
 | `domain/LoginStateStorage.kt` | `LoginStateStorage` | Stores last server-confirmed sign-in state for offline fallback | Keeps signed-in users usable when the server is unreachable |
-| `domain/NavDestination.kt` | `NavDestination`, `MicIndex` | Framework-free bottom-navigation order: Home, Chat, Speak action, Recent, Termux | Single source of truth for tabs; icons resolved in presentation |
+| `domain/NavDestination.kt` | `NavDestination`, `MicIndex` | Framework-free bottom-navigation order: Home, Chat, Speak action, Workspace, Termux | Single source of truth for tabs; icons resolved in presentation |
 | `domain/settings/AccountSettingsStorage.kt` | `Gender`, `LanguageManager`, `AssistantLanguage`, `sttLanguageTag`, `AccountSettingsStorage` | Account/profile preferences (username, gender, language) and language parsing helpers | Local account config with cloud-sync awareness |
 | `domain/settings/AdditionalSettingsStorage.kt` | `BackgroundWakeWordSettingsStorage`, `InterfaceSettingsStorage`, `NetworkSettingsStorage` | Background wake-word toggle, avatar visibility and network preferences | Device-local UX and service preferences |
 | `domain/settings/ApiKeyStorage.kt` | `AssistantProvider`, `resolveSelectedProvider`, `resolveGeminiModelId`, `ApiKeyStorage` | Provider metadata (defaults/base URLs/API type), selected provider/model resolution, provider and custom-TTS key storage | Central provider configuration and credential persistence |
@@ -712,7 +712,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `presentation/extensions/DiscoverExtensionsScreen.kt` | `DiscoverExtensionsScreen` | Informational discovery destination for extensions | Placeholder path for future extension catalog |
 | `presentation/main/AssistantMood.kt` | `AssistantResponse`, `assistantMoods`, mood lookup/decoding helpers | Parses mood from model output and maps it to captions/avatar state | Structured emotional presentation of replies |
 | `presentation/main/AssistantViewModel.kt` | `UiMessage`, `UiToolCall`, `AssistantViewModel`, model/error/tool mapping helpers | Owns chat UI state, agent runs, streaming, tool approvals, provider loading, chat persistence/cloud mirroring, voice/Live bridging | Central state holder connecting UI, Koog runtime, tools and storage |
-| `presentation/main/MainScreen.kt` | `MainScreen`, `Tab` | Main scaffold: drawer, header, bottom navigation, Home/Chat/Recent/Termux pages, notifications/music/customize overlays, cloud settings sync | Single main experience orchestrating navigation and shared state |
+| `presentation/main/MainScreen.kt` | `MainScreen`, `Tab` | Main scaffold: drawer, header, bottom navigation, Home/Chat/Workspace/Termux pages, notifications/music/customize overlays, cloud settings sync | Single main experience orchestrating navigation and shared state |
 | `presentation/main/VoiceSession.kt` | `VoiceSession` | Holds current `VoiceState` and mic click handler for UI | Decouples voice UI from voice pipeline implementation |
 | `presentation/main/WakeWordForegroundService.kt` | `WakeWordForegroundService` | Foreground service keeping wake-word detection alive with notification | Persistent hands-free listening with clear foreground status |
 | `presentation/main/component/AppDrawer.kt` | `AppBrand`, `DrawerAction`, `AppDrawer` | Modal navigation drawer with Customize, Plugins, Knowledge, Memories, Usage limit, Settings and Log out | Consistent navigation to secondary destinations |
@@ -729,8 +729,8 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `presentation/main/pages/CustomizePage.kt` | `CustomizePage`, avatar cards | Customization screen for assistant avatar/appearance | User personalization of the assistant |
 | `presentation/main/pages/HomePage.kt` | `HomePage`, `WeatherSummary` | Home dashboard: hero, greeting/date, weather summary and inspiration cards | At-a-glance assistant state and quick suggestions |
 | `presentation/main/pages/NotificationsPage.kt` | `NotificationsPage` | Full-screen upcoming reminders/notifications opened from the header bell, links to Schedule | Direct access to scheduled alerts |
-| `presentation/main/pages/RecentPage.kt` | `RecentPage` | Lists saved conversations newest-first from local chat storage | Reopen and manage past chats |
 | `presentation/main/pages/TermuxPage.kt` | `TermuxPage` | Hosts the full-screen `TerminalScreen` as the Termux destination | Terminal-first UI with no profile or AI-control panels |
+| `presentation/main/pages/WorkspacePage.kt` | `WorkspacePage` | Lists files in the Termux workspace with preview, refresh and delete actions | Lets users inspect and manage AI-created workspace files |
 | `presentation/memories/MemoriesScreen.kt` | `MemoriesScreen` | Full-screen memory browser with delete confirmation and empty state | Users can inspect and remove stored memories |
 | `presentation/plugins/DescriptionScreen.kt` | `DescriptionScreen` | Detailed description page for a plugin | Explains plugin capabilities before setup |
 | `presentation/plugins/PluginsScreen.kt` | `PluginsScreen`, `MarketPlugin`, `ConfigurablePlugins` | Plugin marketplace/configuration UI; stores and syncs plugin API keys | Enables optional Weather/Cricket plugins safely |

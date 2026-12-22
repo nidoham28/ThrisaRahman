@@ -58,8 +58,8 @@ import com.naira.assistant.presentation.main.pages.ChatPage
 import com.naira.assistant.presentation.main.pages.CustomizePage
 import com.naira.assistant.presentation.main.pages.HomePage
 import com.naira.assistant.presentation.main.pages.NotificationsPage
-import com.naira.assistant.presentation.main.pages.RecentPage
 import com.naira.assistant.presentation.main.pages.TermuxPage
+import com.naira.assistant.presentation.main.pages.WorkspacePage
 import com.naira.assistant.presentation.main.pages.WeatherSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -71,7 +71,7 @@ import kotlinx.coroutines.delay
 private object Tab {
     const val HOME = 0
     const val CHAT = 1
-    const val RECENT = 3
+    const val WORKSPACE = 3
     const val TERMUX = 4
 }
 
@@ -313,12 +313,7 @@ fun MainScreen(
                             onClearChat = viewModel::newChat,
                             onStop = viewModel::cancelCurrent,
                         )
-                        Tab.RECENT -> RecentPage(
-                            onOpenSession = { id ->
-                                viewModel.openSession(id)
-                                selectedTab = Tab.CHAT
-                            },
-                        )
+                        Tab.WORKSPACE -> WorkspacePage()
                         Tab.TERMUX -> TermuxPage()
                         // HOME, plus defensively any unexpected index (2 = mic slot).
                         else -> HomePage(

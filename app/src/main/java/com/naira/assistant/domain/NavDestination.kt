@@ -24,8 +24,8 @@ enum class NavDestination(
     CHAT("Chat"),
     /** Centre action (mic) — not a selectable page. */
     SPEAK("Speak", isAction = true),
-    /** Saved conversation history. Memories itself lives in the drawer. */
-    RECENT("Recent"),
+    /** Files created by the assistant in the Termux workspace. */
+    WORKSPACE("Workspace"),
     /** Full-screen Termux terminal with live AI activity. */
     TERMUX("Termux"),
     ;

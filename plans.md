@@ -31,7 +31,7 @@ Latest completed workstreams visible in the repository and history:
 - Migrated cloud services from Firebase to Supabase Auth/Postgres (schema, RLS policies, settings/keys/memories/reminders/chat history).
 - Consolidated the tool framework (`ToolRegistry`, `ToolCallDispatcher`, `actionTool`, per-domain stores) and added a reusable BM25 search engine for tools and skills.
 - Added local + Supabase chat history (Recent screen, `conversations` and `chat_history` tables).
-- Removed the Profile UI/tab and AI contribution panel from the terminal; the bottom nav now exposes Home, Chat, center mic action, Recent, Termux.
+- Removed the Profile UI/tab and AI contribution panel from the terminal; the bottom nav now exposes Home, Chat, center mic action, Workspace, Termux.
 - Added Notifications page reachable from the main header bell.
 - Iterated on settings/provider UI, permissions, skills/knowledge, plugins, and general UI/UX.
 
@@ -169,7 +169,7 @@ Feature-to-version assignment is intentionally left open until work starts; assi
 - Continue validating Termux command policy and workspace restrictions.
 
 ### UI/UX
-- Continue the terminal-first, profile-free UI direction; keep the bottom navigation limited to Home, Chat, mic action, Recent, Termux.
+- Continue the terminal-first, profile-free UI direction; keep the bottom navigation limited to Home, Chat, mic action, Workspace, Termux.
 - Keep Settings categories lean (current root categories: Profile, Assistant, AI Providers, Email, WhatsApp, Permissions, About).
 - Polish chat rendering, media dialogs, notifications, and accessibility.
 - Avoid reintroducing removed Profile, AI contribution panel, Storage/Preferences settings pages, or deprecated menu entries.
