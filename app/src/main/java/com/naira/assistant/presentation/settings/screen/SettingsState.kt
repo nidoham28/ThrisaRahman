@@ -21,6 +21,7 @@ import com.naira.assistant.domain.settings.Gender
 import com.naira.assistant.domain.settings.InterfaceSettingsStorage
 import com.naira.assistant.domain.settings.NetworkSettingsStorage
 import com.naira.assistant.domain.settings.RelationType
+import com.naira.assistant.domain.settings.SensitiveCommandSettingsStorage
 import com.naira.assistant.domain.settings.SpeechSettingsStorage
 import com.naira.assistant.domain.settings.UserSettingsStorage
 import com.naira.assistant.presentation.settings.model.EditField
@@ -40,6 +41,7 @@ internal class SettingsState(
     private val speechStorage = SpeechSettingsStorage(context)
     private val emailContactStorage = EmailContactStorage(context)
     private val backgroundWakeWordSettingsStorage = BackgroundWakeWordSettingsStorage(context)
+    private val sensitiveCommandSettingsStorage = SensitiveCommandSettingsStorage(context)
     var theme by mutableStateOf(userSettingsStorage.getTheme())
     var fontSize by mutableStateOf(userSettingsStorage.getFontSize())
     var selectedProvider by mutableStateOf(storage.getSelectedProvider(currentUserId()))
@@ -95,6 +97,7 @@ internal class SettingsState(
             .getOrDefault(SpeechEngine.SYSTEM)
     )
     var wakeWordServiceEnabled by mutableStateOf(backgroundWakeWordSettingsStorage.isServiceEnabled())
+    var sensitiveCommandAllowed by mutableStateOf(sensitiveCommandSettingsStorage.isAllowed())
     var liveModel by mutableStateOf(speechStorage.getLiveModel())
     var geminiTtsVoice by mutableStateOf(speechStorage.getGeminiTtsVoice(assistantStorage.getCharacter()))
     var customTtsVoice by mutableStateOf(speechStorage.getCustomTtsVoice())
@@ -121,6 +124,11 @@ internal class SettingsState(
     fun saveWakeWordServiceEnabled(enabled: Boolean) {
         backgroundWakeWordSettingsStorage.setServiceEnabled(enabled)
         wakeWordServiceEnabled = backgroundWakeWordSettingsStorage.isServiceEnabled()
+    }
+
+    fun saveSensitiveCommandAllowed(enabled: Boolean) {
+        sensitiveCommandSettingsStorage.setAllowed(enabled)
+        sensitiveCommandAllowed = sensitiveCommandSettingsStorage.isAllowed()
     }
 
     fun keyFor(provider: AssistantProvider): String = when (provider) {

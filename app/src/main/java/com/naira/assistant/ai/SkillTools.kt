@@ -1,17 +1,37 @@
 ﻿package com.naira.assistant.ai
 
+import ai.koog.agents.core.tools.annotations.LLMDescription
 import com.naira.assistant.core.tools.skill.SkillCatalog
 import com.naira.assistant.core.tools.skill.SkillDefinition
 import com.naira.assistant.core.tools.skill.SkillStep
-import com.naira.assistant.tool.domain.ToolSpec
-import com.naira.assistant.tool.domain.toCustomJsonObject
+import com.naira.assistant.tool.domain.AgentToolResult
+import com.naira.assistant.tool.domain.ToolBlueprint
+import com.naira.assistant.tool.domain.directToolBlueprint
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+
+@Serializable
+data class FindSkillsArgs(
+    @property:LLMDescription("The user's goal or topic in plain words, such as \"set an alarm for 6am\", \"how should I word a refund email\", or \"my invoice rules\". Describe the outcome, not a tool name.")
+    val query: String,
+    @property:LLMDescription("Top number of matching skill files to return. Omit for the default.")
+    val limit: Int? = null,
+    @property:LLMDescription("Optional discovery tags inferred from the request, such as \"image create\", \"phone control\", \"calendar\", or \"weather\".")
+    val tags: List<String>? = null,
+)
+
+@Serializable
+data class GetSkillArgs(
+    @property:LLMDescription("Exact `id` from a find_skills result. Never invent an id.")
+    val skill_id: String,
+)
 
 /**
  * The two tools for searching and reading written procedural guidance.
@@ -34,68 +54,51 @@ internal object SkillTools {
     const val GET_SKILL = "get_skill"
 
     /** Tool definitions advertised alongside the app's directly callable tools. */
-    fun definitions(): List<ToolSpec> {
-        val findSchema = buildJsonObject {
-            put("type", "object")
-            putJsonObject("properties") {
-                putJsonObject("query") {
-                    put("type", "string")
-                    put(
-                        "description",
-                        "The user's goal or topic in plain words, such as \"set an alarm for " +
-                            "6am\", \"how should I word a refund email\", or \"my invoice " +
-                            "rules\". Describe the outcome, not a tool name.",
-                    )
-                }
-                putJsonObject("limit") {
-                    put("type", "integer")
-                    put(
-                        "description",
-                        "Top number of matching skill files to return. Omit for the default.",
-                    )
-                    put("default", SkillCatalog.DEFAULT_SEARCH_LIMIT)
-                    put("minimum", 1)
-                }
-                putJsonObject("tags") {
-                    put("type", "array")
-                    put(
-                        "description",
-                        "Optional discovery tags inferred from the request, such as " +
-                            "\"image create\", \"phone control\", \"calendar\", or \"weather\".",
-                    )
-                    putJsonObject("items") { put("type", "string") }
-                }
-            }
-            putJsonArray("required") { add(JsonPrimitive("query")) }
-        }
-        val getSchema = buildJsonObject {
-            put("type", "object")
-            putJsonObject("properties") {
-                putJsonObject("skill_id") {
-                    put("type", "string")
-                    put("description", "Exact `id` from a find_skills result. Never invent an id.")
-                }
-            }
-            putJsonArray("required") { add(JsonPrimitive("skill_id")) }
-        }
+    fun blueprints(
+        availableToolNames: Set<String>,
+        resolvedRequest: ResolvedRequest? = null,
+    ): List<ToolBlueprint> {
+        val cache = ConcurrentHashMap<String, JsonObject>()
         return listOf(
-            ToolSpec(
+            directToolBlueprint<FindSkillsArgs>(
                 name = FIND_SKILLS,
                 description = "SKILL DISCOVERY (guidance, not capabilities). For every actionable " +
                     "user request, infer useful tags and return the top matching skill files. " +
                     "Then read the chosen skill fully with get_skill before calling any other tool. " +
                     "If no skill matches, continue directly with the required registered tools. " +
                     "Do not use for greetings or ordinary chat.",
-                parameters = findSchema.toCustomJsonObject(),
-            ),
-            ToolSpec(
+            ) { args ->
+                val rawQuery = args.query.trim()
+                val limit = (args.limit ?: SkillCatalog.DEFAULT_SEARCH_LIMIT).coerceAtLeast(1)
+                val tags = args.tags.orEmpty()
+                    .mapNotNull { it.trim().takeIf(String::isNotBlank) }
+                val query = if (rawQuery.isBlank() ||
+                    resolvedRequest?.message?.contains(rawQuery, ignoreCase = true) == true
+                ) {
+                    listOfNotNull(
+                        resolvedRequest?.searchQuery?.takeIf(String::isNotBlank),
+                        rawQuery,
+                    ).joinToString(" ").trim()
+                } else {
+                    rawQuery
+                }
+                val cacheKey = "skill|$limit|${tags.sorted().joinToString("|")}|" +
+                    query.lowercase(Locale.ROOT)
+                val result = cache[cacheKey] ?: findSkillsResult(query, limit, tags)
+                    .also { cache[cacheKey] = it }
+                AgentToolResult(result.toString())
+            },
+            directToolBlueprint<GetSkillArgs>(
                 name = GET_SKILL,
                 description = "Read one skill in full by its exact id from find_skills: the " +
                     "selection rules, ordered steps with their tool arguments, free-form " +
                     "knowledge, pitfalls, and success criteria. Returns guidance only; call " +
                     "each named registered tool directly with the step's arguments.",
-                parameters = getSchema.toCustomJsonObject(),
-            ),
+            ) { args ->
+                AgentToolResult(
+                    getSkillResult(args.skill_id.trim(), availableToolNames).toString(),
+                )
+            },
         )
     }
 

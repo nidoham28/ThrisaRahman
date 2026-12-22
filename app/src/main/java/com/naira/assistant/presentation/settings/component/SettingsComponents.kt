@@ -127,14 +127,14 @@ internal fun RootList(nodes: List<SettingsNode>, onOpen: (String) -> Unit) {
         val sectionCategories = categories.filter { it.id in section.categoryIds }
         section.takeIf { sectionCategories.isNotEmpty() }?.let { it to sectionCategories }
     }
-    val groupedCategoryIds = sections.flatMap { (_, sectionCategories) ->
+    val groupedCategoryIds = sections.flatMap { [_, sectionCategories] ->
         sectionCategories.map(SettingsNode.Category::id)
     }.toSet()
     val ungroupedCategories = categories.filterNot { it.id in groupedCategoryIds }
     val rootItems = nodes.filterIsInstance<SettingsNode.Item>()
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        sections.forEach { (section, sectionCategories) ->
+        sections.forEach { [section, sectionCategories] ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SettingsSectionTag(section.title)
                 NodeCard(sectionCategories, onOpen)

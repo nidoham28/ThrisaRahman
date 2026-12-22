@@ -91,9 +91,7 @@ internal fun decodeAssistantResponse(raw: String, isFinal: Boolean): AssistantRe
         extractPartialResponse(raw)?.takeIf(String::isNotBlank)?.let { response ->
             return AssistantResponse(response, mood = null)
         }
-        throw IllegalStateException(
-            "The assistant returned an invalid response format. Please try again."
-        )
+        return AssistantResponse(normalizedRaw, mood = null)
     }
     return extractPartialResponse(raw)?.let { AssistantResponse(it, mood = null) }
 }
@@ -112,19 +110,20 @@ internal fun decodeAssistantTurn(raw: String, isFinal: Boolean): AssistantRespon
 
     val tail = payloads.last()
     // The newest round wins. It may still be streaming, in which case its partial text is shown.
-    runCatching { decodeAssistantResponse(tail, isFinal = isFinal) }
+    val decodedTail = runCatching { decodeAssistantResponse(tail, isFinal = isFinal) }
         .getOrNull()
-        ?.let { return it }
+    val tailIsUnstructuredObject = decodedTail != null && normalize(tail).startsWith("{") &&
+        decodedTail.response == normalize(tail)
+    if (decodedTail != null && !tailIsUnstructuredObject) return decodedTail
 
-    // A malformed tail still leaves earlier rounds of this same turn readable.
+    // A malformed or response-less tail still leaves earlier rounds of this same turn readable.
     payloads.asReversed().drop(1).forEach { payload ->
         runCatching { decodeAssistantResponse(payload, isFinal = true) }
             .getOrNull()
             ?.let { return it }
     }
 
-    // Preserve the original contract: an unreadable final payload is an error, not silence.
-    return decodeAssistantResponse(raw, isFinal)
+    return decodedTail ?: decodeAssistantResponse(raw, isFinal)
 }
 
 /**

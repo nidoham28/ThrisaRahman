@@ -1,22 +1,92 @@
-package com.naira.assistant.tool.builtin
+﻿package com.naira.assistant.tool.builtin
 
-import com.naira.assistant.tool.domain.Tool
-import com.naira.assistant.tool.domain.ToolSchema
-import com.naira.assistant.tool.domain.ToolSpec
-import com.naira.assistant.tool.domain.actionTool
+import ai.koog.agents.core.tools.annotations.LLMDescription
+import com.naira.assistant.tool.domain.ToolBlueprint
 import com.naira.assistant.tool.domain.callback.ReminderStore
-import com.naira.assistant.tool.domain.toKotlinxJsonObject
-import com.naira.assistant.util.JsonObject
+import com.naira.assistant.tool.domain.toolBlueprint
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 
 const val REMINDER_MANAGEMENT_TOOL_NAME = "reminder_management"
 
-fun createReminderManagementTool(store: ReminderStore): Tool = buildReminderTool(store)
-
-fun reminderManagementToolSpec(): ToolSpec = buildReminderTool(null).let { tool ->
-    ToolSpec(tool.name, tool.description, tool.parametersSchema)
+@Suppress("EnumEntryName")
+@Serializable
+enum class ReminderManagementAction {
+    @SerialName("create_reminders") create_reminders,
+    @SerialName("read_reminders") read_reminders,
+    @SerialName("update_reminders") update_reminders,
+    @SerialName("delete_reminders") delete_reminders,
+    @SerialName("list_reminders") list_reminders,
+    @SerialName("search_reminders") search_reminders,
+    @SerialName("snooze_reminders") snooze_reminders,
+    @SerialName("mark_reminders_done") mark_reminders_done,
 }
 
-private fun buildReminderTool(store: ReminderStore?): Tool = actionTool(
+@Suppress("EnumEntryName")
+@Serializable
+enum class ReminderRecurrence {
+    @SerialName("none") none,
+    @SerialName("daily") daily,
+    @SerialName("weekly") weekly,
+    @SerialName("monthly") monthly,
+    @SerialName("yearly") yearly,
+    @SerialName("custom") custom,
+    @SerialName("weekdays") weekdays,
+    @SerialName("weekends") weekends,
+}
+
+@Suppress("EnumEntryName")
+@Serializable
+enum class ReminderPriority {
+    @SerialName("low") low,
+    @SerialName("normal") normal,
+    @SerialName("high") high,
+    @SerialName("urgent") urgent,
+}
+
+@Suppress("EnumEntryName")
+@Serializable
+enum class ReminderStatusFilter {
+    @SerialName("active") active,
+    @SerialName("done") done,
+    @SerialName("snoozed") snoozed,
+    @SerialName("cancelled") cancelled,
+    @SerialName("all") all,
+}
+
+@Serializable
+data class ReminderManagementArgs(
+    @property:LLMDescription("Reminder capability to run.")
+    val action: ReminderManagementAction,
+    @property:LLMDescription("Short reminder title.")
+    val title: String? = null,
+    @property:LLMDescription("Optional reminder details.")
+    val description: String? = null,
+    @property:LLMDescription("Future Unix timestamp in milliseconds.")
+    val trigger_at_ms: Long? = null,
+    @property:LLMDescription("Repeat pattern.")
+    val recurrence: ReminderRecurrence? = null,
+    @property:LLMDescription("Custom recurrence interval in minutes.")
+    val recurrence_interval: Int? = null,
+    @property:LLMDescription("Reminder priority.")
+    val priority: ReminderPriority? = null,
+    @property:LLMDescription("Optional comma-separated tags.")
+    val tags: String? = null,
+    @property:LLMDescription("Existing reminder ID.")
+    val id: Long? = null,
+    @property:LLMDescription("Status filter; defaults to active.")
+    val status: ReminderStatusFilter? = null,
+    @property:LLMDescription("Maximum results.")
+    val limit: Int? = null,
+    @property:LLMDescription("Search phrase.")
+    val query: String? = null,
+    @property:LLMDescription("Future Unix timestamp in milliseconds to snooze until.")
+    val snooze_until_ms: Long? = null,
+)
+
+fun reminderManagementToolBlueprint(): ToolBlueprint = toolBlueprint<ReminderManagementArgs>(
     name = REMINDER_MANAGEMENT_TOOL_NAME,
     description = """
         **Purpose:** Creates, reads, updates, searches, lists, snoozes, completes, and deletes reminders.
@@ -25,73 +95,64 @@ private fun buildReminderTool(store: ReminderStore?): Tool = actionTool(
         **Do not use (negative rule):** Do not create, complete, or delete a reminder unless the user's intent explicitly asks for it.
         **Prerequisites:** Use action `create_reminders`, `read_reminders`, `update_reminders`, `delete_reminders`, `list_reminders`, `search_reminders`, `snooze_reminders`, or `mark_reminders_done`.
     """.trimIndent(),
-) {
-    action("create_reminders", "Creates a reminder at a future time.",
-        "title" to ToolSchema.string("Short reminder title."),
-        "description" to ToolSchema.string("Optional reminder details."),
-        "trigger_at_ms" to ToolSchema.integer("Future Unix timestamp in milliseconds.", minimum = 1),
-        "recurrence" to ToolSchema.string("Repeat pattern.", values = listOf("none", "daily", "weekly", "monthly", "yearly", "custom", "weekdays", "weekends")),
-        "recurrence_interval" to ToolSchema.integer("Custom recurrence interval in minutes.", minimum = 1),
-        "priority" to ToolSchema.string("Reminder priority.", values = listOf("low", "normal", "high", "urgent")),
-        "tags" to ToolSchema.string("Optional comma-separated tags."),
-        required = listOf("title", "trigger_at_ms"),
-    ) { args -> execute(store, "create_reminders", args) }
+)
 
-    action("read_reminders", "Reads one reminder by numeric ID.",
-        "id" to ToolSchema.integer("Existing reminder ID.", minimum = 1),
-        required = listOf("id"),
-    ) { args -> execute(store, "read_reminders", args) }
-
-    action("update_reminders", "Updates specified fields of an existing reminder.",
-        "id" to ToolSchema.integer("Existing reminder ID.", minimum = 1),
-        "title" to ToolSchema.string("New reminder title."),
-        "description" to ToolSchema.string("New description; an empty string clears it."),
-        "trigger_at_ms" to ToolSchema.integer("New future Unix timestamp in milliseconds.", minimum = 1),
-        "recurrence" to ToolSchema.string("New repeat pattern.", values = listOf("none", "daily", "weekly", "monthly", "yearly", "custom", "weekdays", "weekends")),
-        "recurrence_interval" to ToolSchema.integer("New custom recurrence interval in minutes.", minimum = 1),
-        "priority" to ToolSchema.string("New priority.", values = listOf("low", "normal", "high", "urgent")),
-        "tags" to ToolSchema.string("New comma-separated tags; an empty string clears them."),
-        required = listOf("id"),
-    ) { args -> execute(store, "update_reminders", args) }
-
-    action("delete_reminders", "Permanently deletes one reminder.",
-        "id" to ToolSchema.integer("Existing reminder ID.", minimum = 1),
-        required = listOf("id"),
-    ) { args -> execute(store, "delete_reminders", args) }
-
-    action("list_reminders", "Lists reminders with optional status and priority filters.",
-        "status" to ToolSchema.string("Status filter; defaults to active.", values = listOf("active", "done", "snoozed", "cancelled", "all")),
-        "priority" to ToolSchema.string("Optional priority filter.", values = listOf("low", "normal", "high", "urgent", "all")),
-        "limit" to ToolSchema.integer("Maximum results.", minimum = 1, maximum = 100, default = 20),
-    ) { args -> execute(store, "list_reminders", args) }
-
-    action("search_reminders", "Searches reminder titles, descriptions, and tags.",
-        "query" to ToolSchema.string("Search phrase."),
-        "status" to ToolSchema.string("Optional status filter.", values = listOf("active", "done", "snoozed", "cancelled", "all")),
-        "limit" to ToolSchema.integer("Maximum results.", minimum = 1, maximum = 50, default = 10),
-        required = listOf("query"),
-    ) { args -> execute(store, "search_reminders", args) }
-
-    action("snooze_reminders", "Postpones a reminder until a future time.",
-        "id" to ToolSchema.integer("Existing reminder ID.", minimum = 1),
-        "snooze_until_ms" to ToolSchema.integer("Future Unix timestamp in milliseconds.", minimum = 1),
-        required = listOf("id", "snooze_until_ms"),
-    ) { args -> execute(store, "snooze_reminders", args) }
-
-    action("mark_reminders_done", "Marks a reminder complete.",
-        "id" to ToolSchema.integer("Existing reminder ID.", minimum = 1),
-        required = listOf("id"),
-    ) { args -> execute(store, "mark_reminders_done", args) }
-}
-
-private suspend fun execute(
+internal suspend fun executeReminderManagement(
+    args: ReminderManagementArgs,
     store: ReminderStore?,
-    action: String,
-    arguments: com.naira.assistant.util.JsonValue,
 ): String {
-    val json = (arguments as? JsonObject)
-        ?: return "Error: Arguments must be an object."
-    val result = store?.execute(action, json.toKotlinxJsonObject())
-        ?: return "Error: Reminder storage is unavailable."
-    return result.toString()
+    val storage = store ?: return "Error: Reminder storage is unavailable."
+    val validationError = when (args.action) {
+        ReminderManagementAction.create_reminders -> {
+            when {
+                args.title.isNullOrBlank() -> "Error: 'title' is required."
+                args.trigger_at_ms == null || args.trigger_at_ms <= 0 ->
+                    "Error: 'trigger_at_ms' must be a positive future timestamp."
+                args.recurrence_interval != null && args.recurrence_interval < 1 ->
+                    "Error: 'recurrence_interval' must be at least 1 minute."
+                else -> null
+            }
+        }
+
+        ReminderManagementAction.read_reminders,
+        ReminderManagementAction.delete_reminders,
+        ReminderManagementAction.mark_reminders_done,
+            -> args.id?.takeIf { it > 0 }?.let { null }
+                ?: "Error: 'id' must be a positive reminder ID."
+
+        ReminderManagementAction.update_reminders -> {
+            when {
+                args.id == null || args.id <= 0 -> "Error: 'id' must be a positive reminder ID."
+                args.trigger_at_ms != null && args.trigger_at_ms < 1 ->
+                    "Error: 'trigger_at_ms' must be a positive timestamp."
+                args.recurrence_interval != null && args.recurrence_interval < 1 ->
+                    "Error: 'recurrence_interval' must be at least 1 minute."
+                else -> null
+            }
+        }
+
+        ReminderManagementAction.list_reminders ->
+            args.limit?.takeIf { it !in 1..100 }?.let { "Error: 'limit' must be between 1 and 100." }
+
+        ReminderManagementAction.search_reminders -> {
+            when {
+                args.query.isNullOrBlank() -> "Error: 'query' is required."
+                args.limit != null && args.limit !in 1..50 ->
+                    "Error: 'limit' must be between 1 and 50."
+                else -> null
+            }
+        }
+
+        ReminderManagementAction.snooze_reminders -> {
+            when {
+                args.id == null || args.id <= 0 -> "Error: 'id' must be a positive reminder ID."
+                args.snooze_until_ms == null || args.snooze_until_ms <= 0 ->
+                    "Error: 'snooze_until_ms' must be a positive timestamp."
+                else -> null
+            }
+        }
+    }
+    if (validationError != null) return validationError
+    val json = Json.encodeToJsonElement(ReminderManagementArgs.serializer(), args).jsonObject
+    return storage.execute(args.action.name, json).toString()
 }

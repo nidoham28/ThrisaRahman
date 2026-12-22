@@ -3,10 +3,8 @@ package com.naira.assistant.ai
 import android.content.Context
 import com.naira.assistant.ai.chat.UIMessage
 import com.naira.assistant.ai.core.ReasoningLevel
-import com.naira.assistant.ai.core.Tool as AiTool
 import com.naira.assistant.ai.koog.GoogleThoughtSignatureStore
 import com.naira.assistant.ai.koog.KoogAgentRequest
-import com.naira.assistant.ai.koog.KoogAssistantTool
 import com.naira.assistant.ai.koog.KoogChatSettings
 import com.naira.assistant.ai.koog.createKoogToolRegistry
 import com.naira.assistant.ai.koog.normalizeOpenRouterAuthorization
@@ -22,8 +20,8 @@ import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.domain.settings.AssistantVoice
-import com.naira.assistant.tool.ToolRegistry
-import com.naira.assistant.tool.domain.ToolSpec
+import com.naira.assistant.domain.settings.SensitiveCommandSettingsStorage
+import com.naira.assistant.tool.domain.ToolBlueprint
 import ai.koog.agents.core.tools.ToolRegistry as KoogToolRegistry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -85,6 +83,7 @@ data class AssistantToolResult(
 
 class AssistantApiService(context: Context) : AutoCloseable {
     private val appContext = context.applicationContext
+    private val sensitiveCommandSettings = SensitiveCommandSettingsStorage(appContext)
 
     init {
         ImageEncodeCache.init(appContext.cacheDir)
@@ -107,7 +106,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
         apiKey: String,
         messages: List<UIMessage>,
         systemPrompt: String,
-        toolDefinitions: List<ToolSpec>,
+        toolDefinitions: List<ToolBlueprint>,
         executeTool: suspend (FunctionCall) -> AssistantToolResult,
         streaming: Boolean = true,
         provider: AssistantProvider = AssistantProvider.GEMINI,
@@ -124,68 +123,21 @@ class AssistantApiService(context: Context) : AutoCloseable {
 
         val setting = createAssistantProviderSetting(provider, apiKey, providerBaseUrl)
         val model = createAssistantModel(modelId)
-        val availableToolNames = toolDefinitions.map(ToolSpec::name).toSet()
-        val skillCache = java.util.concurrent.ConcurrentHashMap<String, JsonObject>()
-        val skillTools = SkillTools.definitions()
+        val availableToolNames = toolDefinitions.map(ToolBlueprint::name).toSet()
+        val skillTools = SkillTools.blueprints(availableToolNames, resolvedRequest)
         val allTools = toolDefinitions + skillTools
         val supportsTools = ModelAbility.TOOL in model.abilities
         val koogToolRegistry = if (supportsTools) {
-            createKoogToolRegistry(allTools) { call ->
-                when (call.name) {
-                    SkillTools.FIND_SKILLS -> {
-                        val rawQuery = call.args["query"]?.jsonPrimitive?.contentOrNull
-                            .orEmpty().trim()
-                        val limit = (call.args["limit"]?.jsonPrimitive?.intOrNull
-                            ?: SkillCatalog.DEFAULT_SEARCH_LIMIT)
-                            .coerceAtLeast(1)
-                        val tags = call.args["tags"]
-                            ?.let { value -> value as? JsonArray }
-                            ?.mapNotNull { element ->
-                                element.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotBlank)
-                            }
-                            .orEmpty()
-                        val query = if (rawQuery.isBlank() ||
-                            resolvedRequest?.message?.contains(rawQuery, ignoreCase = true) == true
-                        ) {
-                            listOfNotNull(
-                                resolvedRequest?.searchQuery?.takeIf(String::isNotBlank),
-                                rawQuery,
-                            ).joinToString(" ").trim()
-                        } else {
-                            rawQuery
-                        }
-                        val cacheKey = "skill|$limit|${tags.sorted().joinToString("|")}|" +
-                            query.lowercase(Locale.ROOT)
-                        val result = skillCache[cacheKey] ?: SkillTools.findSkillsResult(query, limit, tags)
-                            .also { skillCache[cacheKey] = it }
-                        AssistantToolResult(result)
-                    }
-                    SkillTools.GET_SKILL -> {
-                        val skillId = call.args["skill_id"]?.jsonPrimitive?.contentOrNull
-                            .orEmpty().trim()
-                        AssistantToolResult(
-                            SkillTools.getSkillResult(skillId, availableToolNames),
-                        )
-                    }
-                    else -> executeTool(call)
-                }
-            }
+            createKoogToolRegistry(
+                blueprints = allTools,
+                executeTool = executeTool,
+                allowSensitiveCommands = sensitiveCommandSettings.isAllowed(),
+            )
         } else {
             null
         }
-        val tools = if (supportsTools) {
-            allTools.map { definition ->
-                val koogTool = koogToolRegistry?.getTool(definition.name) as? KoogAssistantTool
-                    ?: error("Koog tool '${definition.name}' was not registered.")
-                koogTool.toAssistantTool(
-                    parallelizable = ToolRegistry.isParallelizable(definition.name),
-                )
-            }
-        } else {
-            emptyList()
-        }
         val toolRegistry = koogToolRegistry ?: KoogToolRegistry.EMPTY
-        val currentToolIds = if (supportsTools) allTools.map(ToolSpec::name) else emptyList()
+        val currentToolIds = if (supportsTools) allTools.map(ToolBlueprint::name) else emptyList()
         val baseMessages = listOf(
             UIMessage.system(
                 systemPrompt
@@ -215,7 +167,6 @@ class AssistantApiService(context: Context) : AutoCloseable {
                     params = AssistantSampling.params(model, reasoningLevel),
                     llmModel = model.toKoogModel(setting),
                     messages = baseMessages + listOfNotNull(resume),
-                    tools = tools,
                     toolRegistry = toolRegistry,
                     stream = streaming,
                     maxSteps = maxSteps,
@@ -586,7 +537,3 @@ internal fun createAssistantModel(modelId: String): Model {
     )
 }
 
-internal fun ToolSpec.toAgentTool(
-    parallelizable: Boolean = false,
-    executeTool: suspend (FunctionCall) -> AssistantToolResult,
-): AiTool = KoogAssistantTool(this, executeTool).toAssistantTool(parallelizable)

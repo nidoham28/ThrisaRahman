@@ -5,7 +5,7 @@ import com.naira.assistant.core.sound.live.GeminiLiveFunctionDeclaration
 import com.naira.assistant.core.sound.live.GeminiLiveSpec
 import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.SpeechSettingsStorage
-import com.naira.assistant.tool.domain.ToolSpec
+import com.naira.assistant.tool.domain.ToolBlueprint
 import com.naira.assistant.tool.domain.toKotlinxJsonObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.json.JsonObject
@@ -63,7 +63,7 @@ object VoiceSessionFactory {
      * dropped here is a device action the live model can never call, with no visible error.
      */
     fun liveFunctionDeclarations(
-        definitions: List<ToolSpec>,
+        definitions: List<ToolBlueprint>,
     ): List<GeminiLiveFunctionDeclaration> = definitions
         .asSequence()
         .filter { it.name.isNotBlank() && it.description.isNotBlank() }

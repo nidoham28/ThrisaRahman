@@ -28,6 +28,7 @@ internal object TermuxCommandToolExecutor {
             when (stringArgument(call, "action")) {
                 "run_command" -> runCommand(call, context.applicationContext)
                 "write_text_file" -> writeTextFile(call, workspace)
+                "overwrite_text_file" -> overwriteTextFile(call, workspace)
                 "create_directory" -> createDirectory(call, workspace)
                 "install_package" -> runPackageAction(call, context.applicationContext, install = true)
                 "remove_package" -> runPackageAction(call, context.applicationContext, install = false)
@@ -65,6 +66,17 @@ internal object TermuxCommandToolExecutor {
         TermuxWorkspace.writeTextFile(workspace, path, content)
         val bytes = content.toByteArray(Charsets.UTF_8).size
         return TermuxCommandOutput(true, "Created $path ($bytes bytes).")
+    }
+
+    private fun overwriteTextFile(call: FunctionCall, workspace: File): TermuxCommandOutput {
+        val path = stringArgument(call, "path")
+            ?.takeIf(String::isNotBlank)
+            ?: return fail("'path' is required for overwrite_text_file.")
+        val content = stringArgument(call, "content")
+            ?: return fail("'content' is required and must be a string.")
+        TermuxWorkspace.overwriteTextFile(workspace, path, content)
+        val bytes = content.toByteArray(Charsets.UTF_8).size
+        return TermuxCommandOutput(true, "Updated $path ($bytes bytes).")
     }
 
     private fun createDirectory(call: FunctionCall, workspace: File): TermuxCommandOutput {

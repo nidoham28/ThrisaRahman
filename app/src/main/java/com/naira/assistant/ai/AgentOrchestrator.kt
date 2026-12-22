@@ -1,8 +1,11 @@
 package com.naira.assistant.ai
 
+import ai.koog.agents.core.tools.annotations.LLMDescription
+import com.naira.assistant.tool.domain.ToolBlueprint
+import com.naira.assistant.tool.domain.toolBlueprint
 import com.naira.assistant.tool.domain.universalToolDescription
-import com.naira.assistant.tool.domain.ToolSpec
-import com.naira.assistant.tool.domain.toolSpec
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -71,6 +74,37 @@ data class DelegationProgress(
     val error: Boolean = false,
 )
 
+@Suppress("EnumEntryName")
+@Serializable
+enum class DelegationModeWire {
+    @SerialName("parallel") parallel,
+    @SerialName("sequential") sequential,
+}
+
+@Suppress("EnumEntryName")
+@Serializable
+enum class SpecialistRoleWire {
+    @SerialName("planner") planner,
+    @SerialName("analyst") analyst,
+    @SerialName("reviewer") reviewer,
+}
+
+@Serializable
+data class SpecialistTaskArgs(
+    @property:LLMDescription("Specialist role: planner, analyst, or reviewer.")
+    val role: SpecialistRoleWire,
+    @property:LLMDescription("Clear self-contained task for the specialist.")
+    val task: String,
+)
+
+@Serializable
+data class DelegateToSpecialistsArgs(
+    @property:LLMDescription("parallel for independent tasks or sequential for dependent tasks.")
+    val mode: DelegationModeWire,
+    @property:LLMDescription("One to three specialist tasks.")
+    val tasks: List<SpecialistTaskArgs>,
+)
+
 object AgentOrchestrator {
     const val MAX_SPECIALISTS = 3
     const val MAX_SPECIALISTS_PER_RUN = 3
@@ -86,7 +120,7 @@ object AgentOrchestrator {
             requested in 1..MAX_SPECIALISTS &&
             alreadyUsed + requested <= MAX_SPECIALISTS_PER_RUN
 
-    fun toolDefinition(): ToolSpec = toolSpec(
+    fun toolDefinition(): ToolBlueprint = toolBlueprint<DelegateToSpecialistsArgs>(
         name = DELEGATE_TOOL_NAME,
         description = universalToolDescription(
             purpose = "Delegates bounded analysis tasks to specialists and combines their results.",
@@ -94,48 +128,6 @@ object AgentOrchestrator {
             notFor = "Do not use for simple questions or routine tool execution; specialists cannot use tools or delegate.",
             prerequisite = "Provide 1-3 clear tasks with supported roles; choose `parallel` for independent tasks and `sequential` for dependent tasks. Specialists receive only each task and recent text context.",
         ),
-        parameters = buildJsonObject {
-            put("type", "object")
-            putJsonObject("properties") {
-                putJsonObject("mode") {
-                    put("type", "string")
-                    putJsonArray("enum") {
-                        add(JsonPrimitive("parallel"))
-                        add(JsonPrimitive("sequential"))
-                    }
-                }
-                putJsonObject("tasks") {
-                    put("type", "array")
-                    put("minItems", 1)
-                    put("maxItems", MAX_SPECIALISTS)
-                    putJsonObject("items") {
-                        put("type", "object")
-                        putJsonObject("properties") {
-                            putJsonObject("role") {
-                                put("type", "string")
-                                putJsonArray("enum") {
-                                    SpecialistRole.entries.forEach {
-                                        add(JsonPrimitive(it.name.lowercase()))
-                                    }
-                                }
-                            }
-                            putJsonObject("task") {
-                                put("type", "string")
-                                put("maxLength", MAX_TASK_LENGTH)
-                            }
-                        }
-                        putJsonArray("required") {
-                            add(JsonPrimitive("role"))
-                            add(JsonPrimitive("task"))
-                        }
-                    }
-                }
-            }
-            putJsonArray("required") {
-                add(JsonPrimitive("mode"))
-                add(JsonPrimitive("tasks"))
-            }
-        },
     )
 
     fun parseRequest(args: JsonObject): DelegationRequest {

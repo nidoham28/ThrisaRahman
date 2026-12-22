@@ -37,6 +37,7 @@ class PhoneControlToolSchemaTest {
                 "capture_screen",
                 "phone_alert_control",
                 "show_notification",
+                "show_toast",
             ),
             actions,
         )

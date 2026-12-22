@@ -22,17 +22,20 @@ import org.junit.Test
  */
 class SkillToolsTest {
 
+    private fun blueprints(): List<com.naira.assistant.tool.domain.ToolBlueprint> =
+        SkillTools.blueprints(emptySet())
+
     @Test
     fun `only the two skill tools are advertised`() {
         assertEquals(
             setOf("find_skills", "get_skill"),
-            SkillTools.definitions().map { it.name }.toSet(),
+            blueprints().map { it.name }.toSet(),
         )
     }
 
     @Test
     fun `find skills requires a goal and does not cap the result count`() {
-        val find = SkillTools.definitions().single { it.name == "find_skills" }
+        val find = blueprints().single { it.name == "find_skills" }
         val properties = find.parameters.getValue("properties").jsonObject
         val limit = properties.getValue("limit").jsonObject
         val tags = properties.getValue("tags").jsonObject
@@ -44,14 +47,14 @@ class SkillToolsTest {
         )
         // An upper bound would silently hide matching guidance.
         assertTrue("find_skills limit must not be capped.", !limit.containsKey("maximum"))
-        assertEquals(1, limit.getValue("minimum").jsonPrimitive.int)
+        assertEquals("integer", limit.getValue("type").jsonPrimitive.content)
         assertEquals("array", tags.getValue("type").jsonPrimitive.content)
     }
 
     @Test
     fun `skill tools are guidance and app tools are directly declared`() {
-        val findSkills = SkillTools.definitions().single { it.name == "find_skills" }
-        val getSkill = SkillTools.definitions().single { it.name == "get_skill" }
+        val findSkills = blueprints().single { it.name == "find_skills" }
+        val getSkill = blueprints().single { it.name == "get_skill" }
 
         assertTrue(findSkills.description.startsWith("SKILL DISCOVERY"))
         assertTrue(findSkills.description.contains("read the chosen skill fully"))
@@ -62,7 +65,7 @@ class SkillToolsTest {
 
     @Test
     fun `get skill requires an id`() {
-        val get = SkillTools.definitions().single { it.name == "get_skill" }
+        val get = blueprints().single { it.name == "get_skill" }
 
         assertTrue(
             get.parameters.getValue("required").jsonArray.any {

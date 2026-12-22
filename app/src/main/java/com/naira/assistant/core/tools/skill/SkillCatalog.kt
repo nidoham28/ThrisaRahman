@@ -1,7 +1,6 @@
 ﻿package com.naira.assistant.core.tools.skill
 
 import com.naira.assistant.util.Bm25Index
-import com.naira.assistant.tool.domain.ToolSpec
 import com.naira.assistant.tool.ToolRegistry
 
 /**
@@ -255,7 +254,3 @@ internal class SkillSearchIndex(private val skills: List<SkillDefinition>) {
             .toList()
     }
 }
-
-/** Convenience bridge so callers need only the tool registry. */
-internal fun ToolSpec.usedBySkills(): List<SkillDefinition> =
-    SkillCatalog.skillsUsing(name)

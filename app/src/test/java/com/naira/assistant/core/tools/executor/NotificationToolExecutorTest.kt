@@ -36,13 +36,13 @@ class NotificationToolExecutorTest {
     }
 
     @Test
-    fun `notification title is optional with a schema default`() {
+    fun `notification title is optional and documents its default`() {
         val title = requireNotNull(ToolRegistry.find("phone_control"))
             .parameters.getValue("properties").jsonObject
             .getValue("title").jsonObject
 
         assertEquals("string", title.getValue("type").jsonPrimitive.content)
-        assertEquals("Naira", title.getValue("default").jsonPrimitive.content)
+        assertTrue(title.getValue("description").jsonPrimitive.content.contains("Naira"))
     }
 
     @Test

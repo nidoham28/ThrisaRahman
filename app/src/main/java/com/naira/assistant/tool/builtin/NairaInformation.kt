@@ -1,18 +1,39 @@
 package com.naira.assistant.tool.builtin
 
-import com.naira.assistant.tool.domain.ToolSpec
-import com.naira.assistant.tool.domain.toolSpec
+import ai.koog.agents.core.tools.annotations.LLMDescription
+import com.naira.assistant.tool.domain.ToolBlueprint
+import com.naira.assistant.tool.domain.toolBlueprint
 import com.naira.assistant.tool.domain.universalToolDescription
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.add
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 const val NAIRA_INFORMATION_TOOL_NAME = "naira_information"
 
-fun nairaInformationToolSpec(): ToolSpec = toolSpec(
+@Suppress("EnumEntryName")
+@Serializable
+enum class NairaInformationAction {
+    @SerialName("get_naira_info") get_naira_info,
+}
+
+@Suppress("EnumEntryName")
+@Serializable
+enum class NairaInformationTopic {
+    @SerialName("about_naira") about_naira,
+    @SerialName("developer") developer,
+    @SerialName("purpose") purpose,
+    @SerialName("capabilities") capabilities,
+    @SerialName("identity") identity,
+}
+
+@Serializable
+data class NairaInformationArgs(
+    @property:LLMDescription("Naira information capability to run.")
+    val action: NairaInformationAction,
+    @property:LLMDescription("Public information topic.")
+    val topic: NairaInformationTopic? = null,
+)
+
+fun nairaInformationToolBlueprint(): ToolBlueprint = toolBlueprint<NairaInformationArgs>(
     name = NAIRA_INFORMATION_TOOL_NAME,
     description = universalToolDescription(
         purpose = "Returns public information about Naira Assistant's identity, purpose, capabilities, or developer.",
@@ -20,27 +41,4 @@ fun nairaInformationToolSpec(): ToolSpec = toolSpec(
         notFor = "Do not use for general technical support or disclose private/internal details, source code, credentials, or secrets.",
         prerequisite = "Set `action` to `get_naira_info` and select the matching `topic`.",
     ),
-    parameters = buildJsonObject {
-        put("type", "object")
-        putJsonObject("properties") {
-            putJsonObject("action") {
-                put("type", "string")
-                put("description", "Naira information capability to run.")
-                putJsonArray("enum") { add("get_naira_info") }
-            }
-            putJsonObject("topic") {
-                put("type", "string")
-                put("description", "Public information topic.")
-                putJsonArray("enum") {
-                    add(JsonPrimitive("about_naira"))
-                    add(JsonPrimitive("developer"))
-                    add(JsonPrimitive("purpose"))
-                    add(JsonPrimitive("capabilities"))
-                    add(JsonPrimitive("identity"))
-                }
-            }
-        }
-        putJsonArray("required") { add(JsonPrimitive("action")) }
-        put("additionalProperties", false)
-    },
 )

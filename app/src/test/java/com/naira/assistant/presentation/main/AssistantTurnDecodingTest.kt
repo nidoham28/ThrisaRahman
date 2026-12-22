@@ -67,10 +67,11 @@ class AssistantTurnDecodingTest {
     }
 
     @Test
-    fun `still rejects a final payload with no readable reply`() {
-        val failure = runCatching { decodeAssistantTurn("""{"mood":"Happy"}""", isFinal = true) }
-
-        assertTrue(failure.exceptionOrNull() is IllegalStateException)
+    fun `falls back to plain text for a final payload with no readable reply`() {
+        assertEquals(
+            AssistantResponse("""{"mood":"Happy"}""", null),
+            decodeAssistantTurn("""{"mood":"Happy"}""", isFinal = true),
+        )
     }
 
     @Test

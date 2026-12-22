@@ -40,13 +40,26 @@ import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executePerform
 import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executeReadScreenText
 import com.naira.assistant.core.tools.executor.TimeToolExecutor.executeGetCurrentTime
 import com.naira.assistant.core.tools.executor.TermuxCommandToolExecutor
+import com.naira.assistant.core.tools.executor.WebBrowserToolExecutor
 import com.naira.assistant.core.tools.executor.executeWeatherReport
 import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.EmailContactStorage
+import com.naira.assistant.tool.builtin.AlarmManagementArgs
+import com.naira.assistant.tool.builtin.CalendarManagementArgs
+import com.naira.assistant.tool.builtin.MemoryManagementArgs
+import com.naira.assistant.tool.builtin.NotesManagementArgs
+import com.naira.assistant.tool.builtin.ReminderManagementArgs
 import com.naira.assistant.tool.builtin.TERMUX_COMMAND_TOOL_NAME
-import com.naira.assistant.tool.domain.ToolSpec
-import com.naira.assistant.tool.domain.ToolCall
+import com.naira.assistant.tool.builtin.TodoManagementArgs
+import com.naira.assistant.tool.builtin.WEB_BROWSER_TOOL_NAME
+import com.naira.assistant.tool.builtin.executeAlarmManagement
+import com.naira.assistant.tool.builtin.executeCalendarManagement
+import com.naira.assistant.tool.builtin.executeMemoryManagement
+import com.naira.assistant.tool.builtin.executeNotesManagement
+import com.naira.assistant.tool.builtin.executeReminderManagement
+import com.naira.assistant.tool.builtin.executeTodoManagement
+import com.naira.assistant.tool.domain.ToolBlueprint
 import com.naira.assistant.tool.database.SupabaseMemoryStore
 import com.naira.assistant.tool.database.AndroidCalendarStore
 import com.naira.assistant.tool.database.SqliteTodoStore
@@ -59,27 +72,31 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
-private suspend fun invokeManagementTool(
-    registry: ToolRegistry,
+private val toolJson = Json { ignoreUnknownKeys = true }
+
+private suspend fun <T> executeManagementCall(
     call: FunctionCall,
-): JsonObject = managementResult(
-    registry.invoke(
-        ToolCall(
-            id = call.id ?: call.name,
-            name = call.name,
-            arguments = call.args.toString(),
-        )
-    )
-)
+    deserializer: DeserializationStrategy<T>,
+    execute: suspend (T) -> String,
+): JsonObject {
+    val arguments = try {
+        toolJson.decodeFromJsonElement(deserializer, call.args)
+    } catch (error: Exception) {
+        return managementResult("Error: Invalid arguments for '${call.name}': ${error.message}")
+    }
+    return managementResult(execute(arguments))
+}
 
 private fun managementResult(result: String): JsonObject {
     val structuredResult = if (result.trimStart().startsWith("{")) {
@@ -144,6 +161,9 @@ class ToolCallDispatcher(
                 )
             }
             "phone_control" -> executePhoneControlTool(call)
+            WEB_BROWSER_TOOL_NAME -> AssistantToolResult(
+                WebBrowserToolExecutor.execute(call, appContext),
+            )
             "random_management" -> executeRandomManagementTool(call)
             else -> AssistantToolResult(
                 if (call.name in ioBoundToolNames) {
@@ -553,10 +573,10 @@ object CommandExecution {
         }
     }
 
-    val definitions: List<ToolSpec>
+    val definitions: List<ToolBlueprint>
         get() = ToolRegistry.definitions
 
-    fun definitionsFor(context: Context): List<ToolSpec> =
+    fun definitionsFor(context: Context): List<ToolBlueprint> =
         ToolRegistry.definitionsForInstalledCustomPlugins(installedCustomPluginIds(context))
 
     fun isToolAvailable(context: Context, toolName: String): Boolean {
@@ -605,16 +625,12 @@ object CommandExecution {
         val reminderRepo: ReminderRepository by lazy {
             SupabaseReminderRepository.getInstance()
         }
-        val memoryToolRegistry by lazy {
-            ToolRegistry.default(
-                SupabaseMemoryStore(memoryRepo),
-                SqliteNotesStore(noteRepo),
-                SqliteTodoStore(todoRepo),
-                AndroidCalendarStore(appContext),
-                RepositoryReminderStore(reminderRepo),
-                AndroidAlarmStore(appContext, alarmRepo),
-            )
-        }
+        val memoryStore by lazy { SupabaseMemoryStore(memoryRepo) }
+        val notesStore by lazy { SqliteNotesStore(noteRepo) }
+        val todoStore by lazy { SqliteTodoStore(todoRepo) }
+        val calendarStore by lazy { AndroidCalendarStore(appContext) }
+        val reminderStore by lazy { RepositoryReminderStore(reminderRepo) }
+        val alarmStore by lazy { AndroidAlarmStore(appContext, alarmRepo) }
 
         return { call ->
 
@@ -674,41 +690,50 @@ object CommandExecution {
                     // ── Calendar ───────────────────────────────────
 
                     "calendar_management" ->
-                        memoryToolRegistry.invoke(
-                            ToolCall(
-                                id = "calendar_management",
-                                name = call.name,
-                                arguments = call.args.toString(),
-                            )
-                        ).let { result -> managementResult(result) }
+                        executeManagementCall(call, CalendarManagementArgs.serializer()) { args ->
+                            executeCalendarManagement(args, calendarStore)
+                        }
 
                     // ── Alarms & Timers ────────────────────────────
 
                     "alarm_management" ->
-                        invokeManagementTool(memoryToolRegistry, call)
+                        executeManagementCall(call, AlarmManagementArgs.serializer()) { args ->
+                            executeAlarmManagement(args, alarmStore)
+                        }
 
                     // ── Long-term Memory ───────────────────────────
 
                     "memory_management" ->
-                        invokeManagementTool(memoryToolRegistry, call)
+                        executeManagementCall(call, MemoryManagementArgs.serializer()) { args ->
+                            executeMemoryManagement(args, memoryStore)
+                        }
 
                     // ── Reminders ──────────────────────────────────
 
                     "reminder_management" ->
-                        invokeManagementTool(memoryToolRegistry, call)
+                        executeManagementCall(call, ReminderManagementArgs.serializer()) { args ->
+                            executeReminderManagement(args, reminderStore)
+                        }
 
                     // ── Notes ──────────────────────────────────────
 
                     "notes_management" ->
-                        invokeManagementTool(memoryToolRegistry, call)
+                        executeManagementCall(call, NotesManagementArgs.serializer()) { args ->
+                            executeNotesManagement(args, notesStore)
+                        }
 
                     // ── To-do ──────────────────────────────────────
 
                     "todo_management" ->
-                        invokeManagementTool(memoryToolRegistry, call)
+                        executeManagementCall(call, TodoManagementArgs.serializer()) { args ->
+                            executeTodoManagement(args, todoStore)
+                        }
 
                     "phone_control" ->
                         executePhoneControl(call, appContext)
+
+                    "web_browser" ->
+                        WebBrowserToolExecutor.execute(call, appContext)
 
                     // ── Screen Access ──────────────────────────────
 

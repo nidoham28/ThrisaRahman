@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.TouchApp
 import com.naira.assistant.core.theme.Aqua
 import com.naira.assistant.presentation.settings.component.Success
@@ -43,6 +44,24 @@ internal object PermissionsSettingsPage : CategoryNameUi() {
                             label = "Wakeup word service",
                             checked = context.state.wakeWordServiceEnabled,
                             onCheckedChange = context.onToggleWakeWordService,
+                        )
+                    },
+                ),
+                SettingsNode.Item(
+                    id = "sensitive-command",
+                    title = "Sensitive Command",
+                    subtitle = if (context.state.sensitiveCommandAllowed)
+                        "Sensitive terminal commands run without approval"
+                    else "Sensitive terminal commands wait for your approval",
+                    icon = Icons.Outlined.Terminal,
+                    onClick = {
+                        context.onToggleSensitiveCommand(!context.state.sensitiveCommandAllowed)
+                    },
+                    trailing = {
+                        TrailingSwitch(
+                            label = "Sensitive Command",
+                            checked = context.state.sensitiveCommandAllowed,
+                            onCheckedChange = context.onToggleSensitiveCommand,
                         )
                     },
                 ),

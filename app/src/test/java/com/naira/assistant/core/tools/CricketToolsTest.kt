@@ -27,7 +27,7 @@ class CricketToolsTest {
                 .map { it.jsonPrimitive.content }.toSet(),
         )
         assertEquals(
-            "match_id",
+            "string",
             properties.getValue("match_id").jsonObject.getValue("type").jsonPrimitive.content,
         )
         assertFalse(ToolRegistry.definitions.any { it.name == "live_cricket_news" })

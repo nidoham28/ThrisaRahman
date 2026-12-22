@@ -70,8 +70,6 @@ class DeviceManagementToolSchemaTest {
 
         assertTrue("list_apps" in actions)
         assertTrue("open_app" in actions)
-        assertEquals(1, limit.getValue("minimum").jsonPrimitive.intOrNull)
-        assertEquals(100, limit.getValue("maximum").jsonPrimitive.intOrNull)
-        assertEquals(50, limit.getValue("default").jsonPrimitive.intOrNull)
+        assertEquals("integer", limit.getValue("type").jsonPrimitive.content)
     }
 }

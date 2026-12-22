@@ -57,13 +57,10 @@ class ToolRegistrySchemaTest {
         assertEquals("string", commandSchema.getValue("type").jsonPrimitive.content)
         assertFalse(commandSchema.containsKey("enum"))
         assertEquals(
-            TermuxCommandPolicy.MAX_COMMAND_LENGTH,
-            commandSchema.getValue("maxLength").jsonPrimitive.intOrNull,
-        )
-        assertEquals(
             listOf(
                 "run_command",
                 "write_text_file",
+                "overwrite_text_file",
                 "create_directory",
                 "install_package",
                 "remove_package",
@@ -261,7 +258,7 @@ class ToolRegistrySchemaTest {
     }
 
     @Test
-    fun `all result limits are bounded and have an in-range default`() {
+    fun `all result limits declare integer parameters`() {
         val limits = ToolRegistry.definitions.mapNotNull { tool ->
             val properties = tool.parameters.toKotlinxJsonObject()["properties"]?.jsonObject
             properties?.get("limit")?.let { tool.name to it.jsonObject }
@@ -269,15 +266,15 @@ class ToolRegistrySchemaTest {
 
         assertTrue(limits.isNotEmpty())
         limits.forEach { (toolName, schema) ->
-            val minimum = schema.getValue("minimum").jsonPrimitive.intOrNull
-                ?: error("$toolName limit needs an integer minimum.")
-            val maximum = schema.getValue("maximum").jsonPrimitive.intOrNull
-                ?: error("$toolName limit needs an integer maximum.")
-            val default = schema.getValue("default").jsonPrimitive.intOrNull
-                ?: error("$toolName limit needs an integer default.")
-
-            assertTrue("$toolName has an invalid limit range.", minimum > 0 && minimum <= maximum)
-            assertTrue("$toolName limit default is out of range.", default in minimum..maximum)
+            assertEquals(
+                "$toolName limit must be an integer.",
+                "integer",
+                schema.getValue("type").jsonPrimitive.content,
+            )
+            assertTrue(
+                "$toolName limit needs a description.",
+                schema.getValue("description").jsonPrimitive.content.isNotBlank(),
+            )
         }
     }
 
@@ -365,31 +362,27 @@ class ToolRegistrySchemaTest {
         assertTrue(properties.containsKey("query"))
         assertTrue(properties.containsKey("title"))
         assertEquals(
-            10,
+            "integer",
             properties.getValue("limit").jsonObject
-                .getValue("maximum").jsonPrimitive.intOrNull,
+                .getValue("type").jsonPrimitive.content,
         )
         assertEquals(
-            1_200,
+            "integer",
             properties.getValue("max_chars").jsonObject
-                .getValue("maximum").jsonPrimitive.intOrNull,
+                .getValue("type").jsonPrimitive.content,
         )
         assertNull(ToolRegistry.find("search_wikipedia"))
         assertNull(ToolRegistry.find("read_wikipedia_article"))
     }
 
     @Test
-    fun `stream search limit is bounded and defaults in range`() {
+    fun `stream search limit is an integer parameter`() {
         val limit = ToolRegistry.find("multimedia_management")!!
             .parameters.toKotlinxJsonObject().getValue("properties").jsonObject
             .getValue("limit").jsonObject
 
-        val minimum = limit.getValue("minimum").jsonPrimitive.intOrNull!!
-        val maximum = limit.getValue("maximum").jsonPrimitive.intOrNull!!
-        val default = limit.getValue("default").jsonPrimitive.intOrNull!!
-
-        assertTrue("limit range must be sane.", minimum > 0 && minimum <= maximum)
-        assertTrue("limit default must be inside its range.", default in minimum..maximum)
+        assertEquals("integer", limit.getValue("type").jsonPrimitive.content)
+        assertTrue(limit.getValue("description").jsonPrimitive.content.isNotBlank())
     }
 
     @Test

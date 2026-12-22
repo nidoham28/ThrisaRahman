@@ -1,23 +1,29 @@
 package com.naira.assistant.core.tools
 
-import com.naira.assistant.tool.domain.toolSpec
+import com.naira.assistant.tool.domain.ToolBlueprint
+import com.naira.assistant.tool.domain.toolBlueprint
 import com.naira.assistant.tool.util.ToolSearchEngine
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonObject
+import kotlinx.serialization.Serializable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolSearchEngineTest {
-    private fun tool(name: String, description: String, argumentName: String = "query") = toolSpec(
-        name = name,
-        description = description,
-        parameters = buildJsonObject {
-            put("type", "object")
-            putJsonObject("properties") { putJsonObject(argumentName) { put("type", "string") } }
-        },
-    )
+    @Serializable
+    private data class QueryArgs(val query: String)
+
+    @Serializable
+    private data class TimezoneArgs(val timezone: String)
+
+    private fun tool(
+        name: String,
+        description: String,
+        argumentName: String = "query",
+    ): ToolBlueprint = if (argumentName == "timezone") {
+        toolBlueprint<TimezoneArgs>(name = name, description = description)
+    } else {
+        toolBlueprint<QueryArgs>(name = name, description = description)
+    }
 
     @Test
     fun `keyword ranking prioritizes relevant tools and respects topK`() {

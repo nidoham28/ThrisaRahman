@@ -31,7 +31,7 @@ import com.naira.assistant.ai.chat.UIMessage
 import com.naira.assistant.ai.chat.UIMessagePart
 import com.naira.assistant.ai.chat.finishReasoning
 import com.naira.assistant.ai.core.MessageRole
-import com.naira.assistant.ai.core.Tool as AiTool
+import com.naira.assistant.tool.domain.AgentTool
 import com.naira.assistant.ai.core.sum
 import com.naira.assistant.ai.model.Model
 import com.naira.assistant.ai.util.encodeBase64
@@ -72,7 +72,6 @@ internal data class KoogAgentRequest(
     val params: AssistantGenerationParams,
     val llmModel: LLModel,
     val messages: List<UIMessage>,
-    val tools: List<AiTool>,
     val toolRegistry: KoogToolRegistry,
     val stream: Boolean,
     val maxSteps: Int,
@@ -90,9 +89,6 @@ internal suspend fun runKoogAgent(
     require(request.maxSteps > 0) { "maxSteps must be positive" }
     require(request.maxParallelToolCalls > 0) { "maxParallelToolCalls must be positive" }
     require(request.toolTimeoutMillis > 0) { "toolTimeoutMillis must be positive" }
-    require(request.tools.all { it.executionTimeoutMillis == null || it.executionTimeoutMillis > 0 }) {
-        "Tool executionTimeoutMillis must be positive when specified"
-    }
 
     val client = clientFactory?.invoke(request.setting, request.googleThoughtSignatures)
         ?: createKoogClient(request.setting, request.googleThoughtSignatures)
@@ -187,7 +183,7 @@ private class KoogAgentExecution(
             parts = current.parts.map { part ->
                 if (part is UIMessagePart.Tool && !part.isExecuted &&
                     part.approvalState == ToolApprovalState.Auto &&
-                    findTool(part.toolName)?.needsApproval?.invoke(part.inputAsJson()) == true
+                    needsApproval(part.toolName, part.input)
                 ) {
                     part.copy(approvalState = ToolApprovalState.Pending)
                 } else {
@@ -201,10 +197,7 @@ private class KoogAgentExecution(
 
     private suspend fun generateStep(context: AIAgentFunctionalContext) {
         val current = message
-        val params = request.params.copy(
-            model = request.model,
-            tools = request.tools,
-        )
+        val params = request.params.copy(model = request.model)
         val base = current?.let { it.copy(modelId = it.modelId ?: params.model.id) } ?: UIMessage(
             role = MessageRole.ASSISTANT,
             parts = emptyList(),
@@ -345,7 +338,13 @@ private class KoogAgentExecution(
     }
 
     private fun isParallelizable(tool: UIMessagePart.Tool): Boolean =
-        findTool(tool.toolName)?.parallelizable == true
+        registeredTool(tool.toolName)?.parallelizable == true
+
+    private fun needsApproval(name: String, input: String): Boolean =
+        registeredTool(name)?.requiresApproval(input) == true
+
+    private fun registeredTool(name: String): AgentTool<*>? =
+        request.toolRegistry.getToolOrNull(name) as? AgentTool<*>
 
     private suspend fun executeAndUpdate(
         context: AIAgentFunctionalContext,
@@ -433,18 +432,15 @@ private class KoogAgentExecution(
         context: AIAgentFunctionalContext,
         tool: UIMessagePart.Tool,
     ): List<UIMessagePart> = try {
-        val definition = findTool(tool.toolName)
+        val registered = registeredTool(tool.toolName)
             ?: return errorOutput("Tool ${tool.toolName} not found.")
-        val args = runCatching { json.parseToJsonElement(tool.input.ifBlank { "{}" }) }
-            .getOrNull() as? JsonObject
-            ?: return errorOutput("Invalid tool arguments JSON for ${tool.toolName}.")
-        val timeoutMillis = definition.executionTimeoutMillis ?: request.toolTimeoutMillis
+        val timeoutMillis = registered.executionTimeoutMillis ?: request.toolTimeoutMillis
         val result = withTimeoutOrNull(timeoutMillis) {
             context.executeTool(
                 MessagePart.Tool.Call(
                     id = tool.toolCallId,
                     tool = tool.toolName,
-                    args = args.toString(),
+                    args = tool.input.ifBlank { "{}" },
                 ),
             )
         } ?: return errorOutput(
@@ -456,8 +452,6 @@ private class KoogAgentExecution(
     } catch (e: Exception) {
         errorOutput("Tool execution failed (${e.javaClass.simpleName.ifBlank { "Exception" }}).")
     }
-
-    private fun findTool(name: String): AiTool? = request.tools.find { it.name == name }
 
     private suspend fun update(updated: UIMessage) {
         message = updated
@@ -539,7 +533,7 @@ private fun UIMessagePart.Image.toKoogAttachmentOrNull(): MessagePart.Attachment
 }.getOrNull()
 
 private fun errorOutput(error: String): List<UIMessagePart> =
-    listOf(UIMessagePart.Text(buildJsonObject { put("error", error) }.toString()))
+    listOf(UIMessagePart.Text("Error: $error"))
 
 private fun UIMessage.withStepStats(stepBase: UIMessage, stepTime: Duration): UIMessage = copy(
     usage = stepBase.usage.sum(usage),

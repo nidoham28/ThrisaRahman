@@ -1045,6 +1045,7 @@ class AssistantViewModel(
                     .firstOrNull()?.text.orEmpty()
                 val response = runCatching { Json.parseToJsonElement(output).jsonObject }.getOrNull()
                 val toolError = response?.get("error")?.jsonPrimitive?.contentOrNull
+                    ?: output.takeIf { it.startsWith("Error:") }?.removePrefix("Error:")?.trim()
                 if (!toolError.isNullOrBlank() && context.requestGeneration == chatGeneration) {
                     _busyStatus.value = "Tool ${tool.toolName} failed: $toolError"
                 }

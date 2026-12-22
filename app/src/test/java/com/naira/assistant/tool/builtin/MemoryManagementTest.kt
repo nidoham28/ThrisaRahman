@@ -1,9 +1,10 @@
 package com.naira.assistant.tool.builtin
 
-import com.naira.assistant.tool.ToolRegistry
-import com.naira.assistant.tool.domain.ToolCall
 import com.naira.assistant.tool.domain.callback.MemoryStore
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,16 +15,21 @@ class MemoryManagementTest {
     @Test
     fun `memory actions are exposed through one tool and use the MemoryStore callback`() = runBlocking {
         val store = RecordingMemoryStore()
-        val registry = ToolRegistry.default(store)
 
-        assertEquals(listOf(MEMORY_MANAGEMENT_TOOL_NAME), registry.specs().map { it.name })
+        assertEquals(
+            setOf("read_memories", "insert_memories", "list_memories", "search_memories", "update_memories", "remove_memories", "merge_memories"),
+            MemoryManagementAction.entries.map { it.name }.toSet(),
+        )
 
-        val result = registry.invoke(
-            ToolCall(
-                id = "call-1",
-                name = MEMORY_MANAGEMENT_TOOL_NAME,
-                arguments = """{"action":"insert_memories","content":"Prefers concise answers","category":"preference","importance":4,"tags":["style"]}""",
-            )
+        val result = executeMemoryManagement(
+            MemoryManagementArgs(
+                action = MemoryManagementAction.insert_memories,
+                content = "Prefers concise answers",
+                category = MemoryCategoryValue.preference,
+                importance = 4,
+                tags = listOf("style"),
+            ),
+            store,
         )
 
         assertEquals("inserted", result)
@@ -36,17 +42,18 @@ class MemoryManagementTest {
     @Test
     fun `memory action rejects fractional IDs before calling the store`() = runBlocking {
         val store = RecordingMemoryStore()
-        val registry = ToolRegistry.default(store)
-
-        val result = registry.invoke(
-            ToolCall(
-                id = "call-2",
-                name = MEMORY_MANAGEMENT_TOOL_NAME,
-                arguments = """{"action":"update_memories","id":2.5,"content":"Corrected fact"}""",
+        val failure = runCatching {
+            Json.decodeFromJsonElement(
+                MemoryManagementArgs.serializer(),
+                buildJsonObject {
+                    put("action", "update_memories")
+                    put("id", 2.5)
+                    put("content", "Corrected fact")
+                },
             )
-        )
+        }
 
-        assertTrue(result.startsWith("Error:"))
+        assertTrue(failure.isFailure)
         assertFalse(store.updated)
     }
 

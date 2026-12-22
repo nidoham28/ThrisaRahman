@@ -654,6 +654,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `domain/settings/LegacySettingsCleanup.kt` | `LegacySettingsCleanup`, `isSupportedApiPreferenceKey` | Removes obsolete preference keys at startup | Clean migration from removed settings |
 | `domain/settings/RelationType.kt` | `RelationType` | Relationship style enum from platonic to intimacy, with prompt metadata | Controls assistant tone and boundaries |
 | `domain/settings/SensitiveContentSettings.kt` | `SensitiveContentSettingsStorage` | Per-user reduce-sensitive-content toggle | Safety preference persisted locally |
+| `domain/settings/SensitiveCommandSettingsStorage.kt` | `SensitiveCommandSettingsStorage` | Device-local Sensitive Command permission toggle | Lets sensitive Termux commands skip per-command approval when enabled |
 | `domain/settings/SpeechSettingsStorage.kt` | `AssistantVoice`, `SpeechSettingsStorage` | Speech engine, character voice, Gemini TTS voice, custom TTS and live voice model preferences | Single speech configuration store |
 | `domain/settings/UserSettingsStorage.kt` | `UserSettingsStorage` | In-memory cache for cloud-synchronized non-secret settings (theme, font size, history/memory toggles, voice output) | Fast reads and reactive settings after cloud sync |
 | `images/character/CharacterNaira.kt` | `CharacterNaira`, `NairaMood`, `VoiceState.toNairaMood`, `NairaFrames`, `NairaTiming` | Loads Naira avatar layer drawables and maps voice states to moods/timings | Animated personality-aware assistant avatar |

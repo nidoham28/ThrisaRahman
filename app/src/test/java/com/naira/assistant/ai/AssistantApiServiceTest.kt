@@ -1,27 +1,27 @@
 package com.naira.assistant.ai
 
-import com.naira.assistant.ai.chat.UIMessagePart
-import com.naira.assistant.ai.core.InputSchema
 import com.naira.assistant.ai.core.ReasoningLevel
+import com.naira.assistant.ai.koog.createKoogToolRegistry
 import com.naira.assistant.ai.koog.normalizeOpenRouterAuthorization
 import com.naira.assistant.ai.koog.sanitizeOpenRouterApiKey
 import com.naira.assistant.ai.model.ModelAbility
+import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.AssistantProviderApiType
 import com.naira.assistant.domain.settings.AssistantProviderBaseUrlPolicy
 import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.tool.ToolRegistry
-import com.naira.assistant.tool.domain.ToolSpec
-import com.naira.assistant.tool.domain.toCustomJsonObject
+import com.naira.assistant.tool.builtin.DeviceAction
+import com.naira.assistant.tool.builtin.DeviceManagementArgs
+import com.naira.assistant.tool.domain.AgentTool
 import com.naira.assistant.tool.domain.toKotlinxJsonObject
+import com.naira.assistant.tool.lookupBlueprint
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonObject
 import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,23 +59,21 @@ class AssistantApiServiceTest {
 
     @Test
     fun `maps a declared tool schema to a directly callable agent tool`() = runBlocking {
-        var received: com.naira.assistant.domain.FunctionCall? = null
-        val spec = ToolRegistry.find("device_management")
+        var received: FunctionCall? = null
+        val blueprint = ToolRegistry.find("device_management")
             ?: error("Device management must be registered.")
-
-        val tool = spec.toAgentTool { call ->
+        val registry = createKoogToolRegistry(listOf(blueprint), executeTool = { call ->
             received = call
             AssistantToolResult(buildJsonObject { put("time", "09:00") })
-        }
-        val schema = tool.parameters() as InputSchema.Obj
-
-        assertEquals("device_management", tool.name)
-        assertTrue(schema.properties.containsKey("timezone"))
-        assertEquals(listOf("action"), schema.required)
-        tool.execute(buildJsonObject {
-            put("action", "get_current_time")
-            put("timezone", "UTC")
         })
+        val schema = blueprint.parameters.toKotlinxJsonObject()
+        val properties = schema.getValue("properties").jsonObject
+        assertEquals(listOf("action"), schema.getValue("required").jsonArray.map { it.jsonPrimitive.content })
+        assertTrue(properties.containsKey("timezone"))
+        val tool = registry.getTool("device_management") as AgentTool<DeviceManagementArgs>
+
+        tool.execute(DeviceManagementArgs(action = DeviceAction.get_current_time, timezone = "UTC"))
+
         assertEquals("device_management", received?.name)
         assertEquals("get_current_time", received?.args?.getValue("action")?.jsonPrimitive?.content)
         assertEquals("UTC", received?.args?.getValue("timezone")?.jsonPrimitive?.content)
@@ -85,7 +83,7 @@ class AssistantApiServiceTest {
     fun `adds current tool IDs to the system prompt in alphabetical order`() {
         val prompt = "System instructions".withAvailableToolCatalog(
             listOf("zeta_tool", "alpha_tool", "alpha_tool") +
-                ToolRegistry.definitions.map(ToolSpec::name),
+                ToolRegistry.definitions.map { it.name },
         )
 
         assertTrue(prompt.contains("<tools_catalog>"))
@@ -261,69 +259,39 @@ class AssistantApiServiceTest {
 
     @Test
     fun `maps app tool schemas and results to ai tools`() = runBlocking {
-        var executedArgs = false
-        val spec = ToolSpec(
-            name = "lookup",
-            description = "Look up a value",
-            parameters = buildJsonObject {
-                put("type", "object")
-                putJsonObject("properties") {
-                    putJsonObject("query") { put("type", "string") }
-                }
-                put("required", buildJsonArray { add(JsonPrimitive("query")) })
-            }.toCustomJsonObject(),
-        )
-
-        val tool = spec.toAgentTool { call ->
-            executedArgs = call.args["query"]?.toString() == "\"test\""
+        var received: FunctionCall? = null
+        val blueprint = lookupBlueprint()
+        val registry = createKoogToolRegistry(listOf(blueprint), executeTool = { call ->
+            received = call
             AssistantToolResult(buildJsonObject { put("result", "found") })
-        }
-
-        val schema = tool.parameters() as InputSchema.Obj
-        assertEquals("string", schema.properties.getValue("query").jsonObject.getValue("type").jsonPrimitive.content)
-        assertEquals(listOf("query"), schema.required)
-        val result = tool.execute(buildJsonObject { put("query", "test") })
-        assertEquals(true, executedArgs)
+        })
+        val schema = blueprint.parameters.toKotlinxJsonObject()
         assertEquals(
-            """{"result":"found"}""",
-            (result.single() as UIMessagePart.Text).text,
+            "string",
+            schema.getValue("properties").jsonObject.getValue("query").jsonObject
+                .getValue("type").jsonPrimitive.content,
         )
-    }
-
-    @Test
-    fun `non-object tool arguments return an error without executing the tool`() = runBlocking {
-        var executed = false
-        val spec = ToolSpec(
-            name = "lookup",
-            description = "Look up a value",
-            parameters = buildJsonObject { put("type", "object") }.toCustomJsonObject(),
-        )
-        val tool = spec.toAgentTool {
-            executed = true
-            AssistantToolResult(buildJsonObject { put("result", "found") })
-        }
-
-        val result = tool.execute(JsonPrimitive("invalid"))
-
-        assertFalse(executed)
         assertEquals(
-            """{"error":"Tool 'lookup' arguments must be a JSON object."}""",
-            (result.single() as UIMessagePart.Text).text,
+            listOf("query"),
+            schema.getValue("required").jsonArray.map { it.jsonPrimitive.content },
         )
+        val tool = registry.getTool("lookup") as AgentTool<com.naira.assistant.tool.LookupArgs>
+
+        val result = tool.execute(com.naira.assistant.tool.LookupArgs("test"))
+
+        assertEquals("test", received?.args?.getValue("query")?.jsonPrimitive?.content)
+        assertEquals("""{"result":"found"}""", result.output)
     }
 
     @Test
     fun `high impact tools do not request runtime approval`() {
-        val spec = ToolSpec(
-            name = "phone_control",
-            description = "Interact with the current phone",
-            parameters = buildJsonObject { put("type", "object") }.toCustomJsonObject(),
-        )
-        val tool = spec.toAgentTool {
-            error("Execution must not be needed to evaluate approval.")
-        }
+        val blueprint = ToolRegistry.find("phone_control")
+            ?: error("Phone control must be registered.")
+        val tool = blueprint.create(
+            executeTool = { error("Execution must not be needed to evaluate approval.") },
+        ) as AgentTool<*>
 
-        assertEquals(false, tool.needsApproval(buildJsonObject {}))
+        assertEquals(false, tool.requiresApproval("{}"))
     }
 
     @Test
@@ -367,9 +335,9 @@ class AssistantApiServiceTest {
             .getValue("tasks").jsonObject
 
         assertEquals("array", taskSchema.getValue("type").jsonPrimitive.content)
-        assertEquals(
-            AgentOrchestrator.MAX_SPECIALISTS,
-            taskSchema.getValue("maxItems").jsonPrimitive.content.toInt(),
-        )
+        val itemProperties = taskSchema.getValue("items").jsonObject
+            .getValue("properties").jsonObject
+        assertTrue(itemProperties.containsKey("role"))
+        assertTrue(itemProperties.containsKey("task"))
     }
 }

@@ -25,8 +25,8 @@ import com.naira.assistant.ai.model.Model
 import com.naira.assistant.ai.model.ModelAbility
 import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.AssistantProvider
-import com.naira.assistant.tool.domain.ToolSpec
-import com.naira.assistant.tool.domain.toCustomJsonObject
+import com.naira.assistant.tool.ToolRegistry
+import com.naira.assistant.tool.lookupBlueprint
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
@@ -55,12 +55,10 @@ class KoogAgentRunnerTest {
 
     @Test
     fun `runs tool call through Koog agent and completes with final text`() = runBlocking {
-        val specification = lookupSpec()
-        val registry = createKoogToolRegistry(listOf(specification)) { call ->
+        val blueprint = lookupBlueprint()
+        val registry = createKoogToolRegistry(listOf(blueprint), executeTool = { call ->
             AssistantToolResult(buildJsonObject { put("result", "found:${call.args["query"]}") })
-        }
-        val tool = (registry.getTool(specification.name) as KoogAssistantTool)
-            .toAssistantTool(parallelizable = false)
+        })
         val client = FakeLLMClient(
             responses = listOf(
                 Message.Assistant(
@@ -85,7 +83,6 @@ class KoogAgentRunnerTest {
             runKoogAgent(
                 request = request(
                     messages = listOf(UIMessage.user("What time is it?")),
-                    tools = listOf(tool),
                     registry = registry,
                     stream = false,
                 ),
@@ -116,12 +113,10 @@ class KoogAgentRunnerTest {
 
     @Test
     fun `streams tool call, executes it, and appends the assistant reply to the Koog prompt`() = runBlocking {
-        val specification = lookupSpec()
-        val registry = createKoogToolRegistry(listOf(specification)) { call ->
+        val blueprint = lookupBlueprint()
+        val registry = createKoogToolRegistry(listOf(blueprint), executeTool = { call ->
             AssistantToolResult(buildJsonObject { put("result", "found:${call.args["query"]}") })
-        }
-        val tool = (registry.getTool(specification.name) as KoogAssistantTool)
-            .toAssistantTool(parallelizable = false)
+        })
         val client = FakeLLMClient(
             responses = emptyList(),
             streamResponses = listOf(
@@ -146,7 +141,6 @@ class KoogAgentRunnerTest {
             runKoogAgent(
                 request = request(
                     messages = listOf(UIMessage.user("hi")),
-                    tools = listOf(tool),
                     registry = registry,
                     stream = true,
                 ),
@@ -174,24 +168,13 @@ class KoogAgentRunnerTest {
 
     @Test
     fun `pauses with awaiting approval when a tool needs permission`() = runBlocking {
-        val specification = ToolSpec(
-            name = "termux_command",
-            description = "Run a terminal command",
-            parameters = buildJsonObject {
-                put("type", "object")
-                putJsonObject("properties") {
-                    putJsonObject("action") { put("type", "string") }
-                    putJsonObject("command") { put("type", "string") }
-                }
-            }.toCustomJsonObject(),
-        )
+        val blueprint = ToolRegistry.find("termux_command")
+            ?: error("Termux command must be registered.")
         var executed = false
-        val registry = createKoogToolRegistry(listOf(specification)) {
+        val registry = createKoogToolRegistry(listOf(blueprint), executeTool = {
             executed = true
             AssistantToolResult(JsonObject(emptyMap()))
-        }
-        val tool = (registry.getTool(specification.name) as KoogAssistantTool)
-            .toAssistantTool(parallelizable = false)
+        })
         val client = FakeLLMClient(
             responses = listOf(
                 Message.Assistant(
@@ -199,7 +182,7 @@ class KoogAgentRunnerTest {
                         MessagePart.Tool.Call(
                             id = "call-1",
                             tool = "termux_command",
-                            args = """{"action":"run_command","command":"bash setup.sh"}""",
+                            args = """{"action":"run_command","command":"bash /sdcard/setup.sh"}""",
                         ),
                     ),
                     metaInfo = ResponseMetaInfo(Clock.System.now()),
@@ -212,7 +195,6 @@ class KoogAgentRunnerTest {
             runKoogAgent(
                 request = request(
                     messages = listOf(UIMessage.user("run it")),
-                    tools = listOf(tool),
                     registry = registry,
                     stream = false,
                 ),
@@ -230,7 +212,6 @@ class KoogAgentRunnerTest {
 
     private fun request(
         messages: List<UIMessage>,
-        tools: List<com.naira.assistant.ai.core.Tool>,
         registry: ai.koog.agents.core.tools.ToolRegistry,
         stream: Boolean,
     ) = KoogAgentRequest(
@@ -239,27 +220,12 @@ class KoogAgentRunnerTest {
         params = AssistantSampling.params(model, ReasoningLevel.AUTO),
         llmModel = model.toKoogModel(setting),
         messages = messages,
-        tools = tools,
         toolRegistry = registry,
         stream = stream,
         maxSteps = 10,
         maxParallelToolCalls = 4,
         toolTimeoutMillis = 5_000,
         retryPolicy = RetryPolicy.NONE,
-    )
-
-    private fun lookupSpec() = ToolSpec(
-        name = "lookup",
-        description = "Look up a value",
-        parameters = buildJsonObject {
-            put("type", "object")
-            putJsonObject("properties") {
-                putJsonObject("query") { put("type", "string") }
-            }
-            put("required", kotlinx.serialization.json.buildJsonArray {
-                add(kotlinx.serialization.json.JsonPrimitive("query"))
-            })
-        }.toCustomJsonObject(),
     )
 
     private class FakeLLMClient(

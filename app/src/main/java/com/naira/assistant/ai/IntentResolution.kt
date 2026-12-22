@@ -180,6 +180,11 @@ private class IntentRule(
             IntentRule("device_management", "switch Bluetooth", listOf(
                 "bluetooth", "ব্লুটুথ",
             )),
+            IntentRule("web_browser", "build or preview a website in the browser", listOf(
+                "website", "web site", "web app", "webapp", "web page", "webpage",
+                "landing page", "run web", "serve web", "preview web", "in browser",
+                "in chrome", "open chrome", "localhost", "chrome", "ওয়েবসাইট", "ওয়েব পেজ",
+            )),
             IntentRule("phone_control", "open an app", listOf(
                 "open app", "open", "launch app", "launch", "start app", "খোলো", "ওপেন করো", "চালু করো",
             )),

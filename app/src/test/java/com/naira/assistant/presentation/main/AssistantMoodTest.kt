@@ -93,14 +93,15 @@ class AssistantMoodTest {
     }
 
     @Test
-    fun `rejects missing responses and non-string response values`() {
+    fun `falls back to plain text for missing responses and non-string response values`() {
         listOf(
             """{"response":42,"mood":"Happy"}""",
             """{"mood":"Happy"}""",
         ).forEach { raw ->
-            assertThrows(IllegalStateException::class.java) {
-                decodeAssistantResponse(raw, isFinal = true)
-            }
+            assertEquals(
+                AssistantResponse(raw, null),
+                decodeAssistantResponse(raw, isFinal = true),
+            )
         }
     }
 

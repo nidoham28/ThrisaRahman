@@ -15,6 +15,7 @@ import android.os.Environment
 import android.os.PowerManager
 import android.provider.Settings as AndroidSettings
 import android.widget.Toast
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.size
 import androidx.core.content.ContextCompat
 import com.naira.assistant.core.service.screen.NairaAccessibilityService
@@ -101,6 +102,7 @@ internal class PermissionActions(
     val onOpenPermissions: () -> Unit
 )
 
+@RequiresApi(Build.VERSION_CODES.R)
 internal fun checkPermissions(context: Context): PermissionStatus {
     val hasMic = ContextCompat.checkSelfPermission(
         context, Manifest.permission.RECORD_AUDIO
@@ -135,7 +137,11 @@ internal fun checkPermissions(context: Context): PermissionStatus {
     // toward the full-library permission check. It is only added to the list
     // on Android 14 and later by mediaReadPermissions().
     val fullMediaPermissions = mediaPermissions.filterNot {
-        it == Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            it == Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+        } else {
+            TODO("VERSION.SDK_INT < UPSIDE_DOWN_CAKE")
+        }
     }
     val grantedMediaCount = fullMediaPermissions.count {
         ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
@@ -148,9 +154,7 @@ internal fun checkPermissions(context: Context): PermissionStatus {
     val allFilesAccessSupported = isAllFilesAccessSupported(context)
     // Not needed below Android 11; above it, only "granted" once the app both
     // declares MANAGE_EXTERNAL_STORAGE and the user allowed all-files access.
-    val hasAllFiles = Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
-        !allFilesAccessSupported ||
-        Environment.isExternalStorageManager()
+    val hasAllFiles = !allFilesAccessSupported || Environment.isExternalStorageManager()
     val hasModifySystemSettings = AndroidSettings.System.canWrite(context)
     val hasAccessibility = NairaAccessibilityService.isEnabledInSettings(context)
     val hasBatteryUnrestricted = isIgnoringBatteryOptimizations(context)
@@ -209,6 +213,7 @@ internal fun mediaReadPermissions(): List<String> = when {
  * does not list apps that omit it. Checking the merged manifest keeps the
  * settings UI honest if the permission is added or removed in the future.
  */
+@RequiresApi(Build.VERSION_CODES.R)
 internal fun isAllFilesAccessSupported(context: Context): Boolean = runCatching {
     val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         context.packageManager.getPackageInfo(
@@ -290,6 +295,7 @@ internal enum class PermissionRequestOutcome {
  * Android 15. The permission that the user's choice made redundant is therefore
  * excluded from the denial check.
  */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 internal fun permissionRequestOutcome(results: Map<String, Boolean>): PermissionRequestOutcome {
     if (results.isEmpty()) return PermissionRequestOutcome.EMPTY
 

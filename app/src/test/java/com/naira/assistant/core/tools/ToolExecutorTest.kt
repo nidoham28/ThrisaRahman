@@ -1,24 +1,22 @@
 package com.naira.assistant.core.tools
 
 import com.naira.assistant.tool.ToolExecutor
-import com.naira.assistant.tool.domain.toolSpec
+import com.naira.assistant.tool.domain.toolBlueprint
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonObject
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ToolExecutorTest {
-    private val definition = toolSpec("sample", "sample", buildJsonObject {
-        putJsonObject("properties") {
-            putJsonObject("name") { put("type", "string") }
-            putJsonObject("count") { put("type", "integer") }
-        }
-        putJsonArray("required") { add(JsonPrimitive("name")) }
-    })
+    @Serializable
+    private data class SampleArgs(
+        val name: String,
+        val count: Int? = null,
+    )
+
+    private val definition = toolBlueprint<SampleArgs>("sample", "sample")
 
     @Test
     fun `validates missing required and incompatible types`() {

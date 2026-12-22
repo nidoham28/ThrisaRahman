@@ -1,40 +1,66 @@
 package com.naira.assistant.tool.builtin
 
-import com.naira.assistant.tool.domain.Tool
-import com.naira.assistant.tool.domain.ToolSchema
-import com.naira.assistant.tool.domain.ToolSpec
-import com.naira.assistant.tool.domain.actionTool
+import ai.koog.agents.core.tools.annotations.LLMDescription
+import com.naira.assistant.tool.domain.ToolBlueprint
 import com.naira.assistant.tool.domain.callback.MemoryStore
-import com.naira.assistant.util.asArrayOrNull
-import com.naira.assistant.util.asNumberOrNull
-import com.naira.assistant.util.asStringList
-import com.naira.assistant.util.asStringOrNull
-import com.naira.assistant.util.field
+import com.naira.assistant.tool.domain.toolBlueprint
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 const val MEMORY_MANAGEMENT_TOOL_NAME = "memory_management"
 
-private val memoryCategories = listOf(
-    "profile",
-    "preference",
-    "fact",
-    "work",
-    "relationship",
-    "goal",
-    "health",
-    "general",
-)
-
-fun createMemoryTool(store: MemoryStore): Tool = buildMemoryTool(store)
-
-fun memoryManagementToolSpec(): ToolSpec = buildMemoryTool(null).let { tool ->
-    ToolSpec(
-        name = tool.name,
-        description = tool.description,
-        parameters = tool.parametersSchema,
-    )
+@Suppress("EnumEntryName")
+@Serializable
+enum class MemoryManagementAction {
+    @SerialName("read_memories") read_memories,
+    @SerialName("insert_memories") insert_memories,
+    @SerialName("list_memories") list_memories,
+    @SerialName("search_memories") search_memories,
+    @SerialName("update_memories") update_memories,
+    @SerialName("remove_memories") remove_memories,
+    @SerialName("merge_memories") merge_memories,
 }
 
-private fun buildMemoryTool(store: MemoryStore?): Tool = actionTool(
+@Suppress("EnumEntryName")
+@Serializable
+enum class MemoryCategoryValue {
+    @SerialName("profile") profile,
+    @SerialName("preference") preference,
+    @SerialName("fact") fact,
+    @SerialName("work") work,
+    @SerialName("relationship") relationship,
+    @SerialName("goal") goal,
+    @SerialName("health") health,
+    @SerialName("general") general,
+}
+
+@Serializable
+data class MemoryManagementArgs(
+    @property:LLMDescription("Memory capability to run.")
+    val action: MemoryManagementAction,
+    @property:LLMDescription("Existing memory ID.")
+    val id: Long? = null,
+    @property:LLMDescription("A concise, self-contained fact or complete replacement memory text.")
+    val content: String? = null,
+    @property:LLMDescription("Memory category; defaults to general.")
+    val category: MemoryCategoryValue? = null,
+    @property:LLMDescription("Importance from 1 to 5; defaults to 3.")
+    val importance: Int? = null,
+    @property:LLMDescription("A concise retrieval tag.")
+    val tags: List<String>? = null,
+    @property:LLMDescription("Optional short search phrase.")
+    val query: String? = null,
+    @property:LLMDescription("Optional deletion reason.")
+    val reason: String? = null,
+    @property:LLMDescription("Existing memory IDs to consolidate.")
+    val memory_ids: List<Long>? = null,
+    @property:LLMDescription("Complete consolidated memory text.")
+    val merged_content: String? = null,
+    @property:LLMDescription("Maximum results (1-100; default 20).")
+    val limit: Int? = null,
+)
+
+fun memoryManagementToolBlueprint(): ToolBlueprint = toolBlueprint<MemoryManagementArgs>(
     name = MEMORY_MANAGEMENT_TOOL_NAME,
     description = """
         **Purpose:** Reads and manages persistent long-term user memories.
@@ -43,227 +69,115 @@ private fun buildMemoryTool(store: MemoryStore?): Tool = actionTool(
         **Do not use (negative rule):** Do not store sensitive or temporary information without explicit consent.
         **Prerequisites:** Use action `insert_memories`, `update_memories`, `remove_memories`, `merge_memories`, `read_memories`, `search_memories`, or `list_memories`; confirm destructive actions are explicitly requested.
     """.trimIndent(),
-) {
-    action(
-        name = "read_memories",
-        description = "Reads one saved memory by its numeric ID.",
-        "id" to ToolSchema.integer("Existing memory ID."),
-        required = listOf("id"),
-    ) { args ->
-        val id = args.field("id").asPositiveId()
-            ?: return@action "Error: 'id' must be a positive memory ID."
-        store?.read(id) ?: "Error: Memory storage is unavailable."
-    }
+)
 
-    action(
-        name = "insert_memories",
-        description = "Saves a concise, factual memory with the user's authorization.",
-        "content" to ToolSchema.string("A concise, self-contained fact.", values = emptyList()),
-        "category" to ToolSchema.string(
-            "Memory category; defaults to general.",
-            values = memoryCategories,
-        ),
-        "importance" to ToolSchema.integer(
-            "Importance from 1 to 5; defaults to 3.",
-            minimum = 1,
-            maximum = 5,
-            default = 3,
-        ),
-        "tags" to ToolSchema.array(ToolSchema.string("A concise retrieval tag.")),
-        required = listOf("content"),
-    ) { args ->
-        val content = args.field("content").asStringOrNull()?.trim()
-            ?.takeIf(String::isNotEmpty)
-            ?: return@action "Error: 'content' is required."
-        val category = args.field("category").asStringOrNull() ?: "general"
-        if (category !in memoryCategories) return@action "Error: Invalid memory category."
-        val importance = args.field("importance").asIntegerOrNull() ?: 3
-        if (importance !in 1..5) return@action "Error: 'importance' must be between 1 and 5."
-        if (content.length > 2000) return@action "Error: 'content' cannot exceed 2000 characters."
-        val tags = args.field("tags").asValidatedTags()
-            ?: return@action "Error: 'tags' must be an array of up to 24 non-empty strings."
-        store?.insert(content, category, importance, tags)
-            ?: "Error: Memory storage is unavailable."
-    }
+internal suspend fun executeMemoryManagement(
+    args: MemoryManagementArgs,
+    store: MemoryStore?,
+): String {
+    val storage = store ?: return "Error: Memory storage is unavailable."
+    return when (args.action) {
+        MemoryManagementAction.read_memories -> {
+            val id = args.id?.takeIf { it > 0 }
+                ?: return "Error: 'id' must be a positive memory ID."
+            storage.read(id.toString())
+        }
 
-    action(
-        name = "list_memories",
-        description = "Lists saved memories, optionally filtered by category.",
-        "category" to ToolSchema.string("Optional category filter.", values = memoryCategories),
-        "limit" to ToolSchema.integer(
-            "Maximum results (1-100; default 20).",
-            minimum = 1,
-            maximum = 100,
-            default = 20,
-        ),
-    ) { args ->
-        val category = args.field("category").asStringOrNull()
-        if (category != null && category !in memoryCategories) {
-            return@action "Error: Invalid memory category."
+        MemoryManagementAction.insert_memories -> {
+            val content = args.content?.trim()?.takeIf(String::isNotEmpty)
+                ?: return "Error: 'content' is required."
+            if (content.length > 2000) return "Error: 'content' cannot exceed 2000 characters."
+            val category = args.category?.name ?: "general"
+            val importance = args.importance ?: 3
+            if (importance !in 1..5) return "Error: 'importance' must be between 1 and 5."
+            val tags = validateTags(args.tags, max = 24, allowNull = false)
+                ?: return "Error: 'tags' must be an array of up to 24 non-empty strings."
+            storage.insert(content, category, importance, tags)
         }
-        val limit = args.field("limit").boundedLimit(default = 20, maximum = 100)
-            ?: return@action "Error: 'limit' must be between 1 and 100."
-        store?.list(category, limit) ?: "Error: Memory storage is unavailable."
-    }
 
-    action(
-        name = "search_memories",
-        description = "Searches saved memories by text, category, or tags.",
-        "query" to ToolSchema.string("Optional short search phrase."),
-        "category" to ToolSchema.string("Optional category filter.", values = memoryCategories),
-        "tags" to ToolSchema.array(ToolSchema.string("A concise retrieval tag.")),
-        "limit" to ToolSchema.integer(
-            "Maximum results (1-50; default 10).",
-            minimum = 1,
-            maximum = 50,
-            default = 10,
-        ),
-    ) { args ->
-        val query = args.field("query").asStringOrNull()?.trim()?.takeIf(String::isNotEmpty)
-        val category = args.field("category").asStringOrNull()
-        if (category != null && category !in memoryCategories) {
-            return@action "Error: Invalid memory category."
+        MemoryManagementAction.list_memories -> {
+            val limit = args.limit ?: 20
+            if (limit !in 1..100) return "Error: 'limit' must be between 1 and 100."
+            storage.list(args.category?.name, limit)
         }
-        val rawTags = args.field("tags")
-        val tags = rawTags.asOptionalValidatedTags()
-        if (rawTags != null && tags == null) {
-            return@action "Error: 'tags' must be an array of up to 24 non-empty strings."
-        }
-        val limit = args.field("limit").boundedLimit(default = 10, maximum = 50)
-            ?: return@action "Error: 'limit' must be between 1 and 50."
-        store?.search(query, category, tags, limit)
-            ?: "Error: Memory storage is unavailable."
-    }
 
-    action(
-        name = "update_memories",
-        description = "Replaces the content of one saved memory by ID; optional metadata can also be updated.",
-        "id" to ToolSchema.integer("Existing memory ID."),
-        "content" to ToolSchema.string("Complete replacement memory text."),
-        "category" to ToolSchema.string("Optional replacement category.", values = memoryCategories),
-        "importance" to ToolSchema.integer(
-            "Optional importance from 1 to 5.",
-            minimum = 1,
-            maximum = 5,
-        ),
-        "tags" to ToolSchema.array(ToolSchema.string("Replacement retrieval tag.")),
-        required = listOf("id", "content"),
-    ) { args ->
-        val id = args.field("id").asPositiveId()
-            ?: return@action "Error: 'id' must be a positive memory ID."
-        val content = args.field("content").asStringOrNull()?.trim()
-            ?.takeIf(String::isNotEmpty)
-            ?: return@action "Error: 'content' is required."
-        val category = args.field("category").asStringOrNull()
-        if (category != null && category !in memoryCategories) {
-            return@action "Error: Invalid memory category."
+        MemoryManagementAction.search_memories -> {
+            val limit = args.limit ?: 10
+            if (limit !in 1..50) return "Error: 'limit' must be between 1 and 50."
+            val tags = validateTags(args.tags, max = 24, allowNull = true)
+                ?: return "Error: 'tags' must be an array of up to 24 non-empty strings."
+            storage.search(
+                query = args.query?.trim()?.takeIf(String::isNotEmpty),
+                category = args.category?.name,
+                tags = tags,
+                limit = limit,
+            )
         }
-        val importance = args.field("importance").asIntegerOrNull()
-        if (importance != null && importance !in 1..5) {
-            return@action "Error: 'importance' must be between 1 and 5."
-        }
-        if (content.length > 2000) return@action "Error: 'content' cannot exceed 2000 characters."
-        val rawTags = args.field("tags")
-        val tags = rawTags.asOptionalValidatedTags()
-        if (rawTags != null && tags == null) {
-            return@action "Error: 'tags' must be an array of up to 24 non-empty strings."
-        }
-        store?.update(id, content, category, importance, tags)
-            ?: "Error: Memory storage is unavailable."
-    }
 
-    action(
-        name = "remove_memories",
-        description = "Permanently deletes one saved memory by ID; requires explicit user intent.",
-        "id" to ToolSchema.integer("Existing memory ID."),
-        "reason" to ToolSchema.string("Optional deletion reason."),
-        required = listOf("id"),
-    ) { args ->
-        val id = args.field("id").asPositiveId()
-            ?: return@action "Error: 'id' must be a positive memory ID."
-        val reason = args.field("reason").asStringOrNull()
-        if (reason != null && reason.length > 300) {
-            return@action "Error: 'reason' cannot exceed 300 characters."
+        MemoryManagementAction.update_memories -> {
+            val id = args.id?.takeIf { it > 0 }
+                ?: return "Error: 'id' must be a positive memory ID."
+            val content = args.content?.trim()?.takeIf(String::isNotEmpty)
+                ?: return "Error: 'content' is required."
+            if (content.length > 2000) return "Error: 'content' cannot exceed 2000 characters."
+            val importance = args.importance
+            if (importance != null && importance !in 1..5) {
+                return "Error: 'importance' must be between 1 and 5."
+            }
+            val tags = validateTags(args.tags, max = 24, allowNull = true)
+                ?: return "Error: 'tags' must be an array of up to 24 non-empty strings."
+            storage.update(id.toString(), content, args.category?.name, importance, tags)
         }
-        store?.remove(id, reason) ?: "Error: Memory storage is unavailable."
-    }
 
-    action(
-        name = "merge_memories",
-        description = "Atomically consolidates related memories into one record.",
-        "memory_ids" to ToolSchema.array(ToolSchema.integer("Existing memory ID.")),
-        "merged_content" to ToolSchema.string("Complete consolidated memory text."),
-        "category" to ToolSchema.string("Optional consolidated category.", values = memoryCategories),
-        "importance" to ToolSchema.integer(
-            "Optional importance from 1 to 5.",
-            minimum = 1,
-            maximum = 5,
-        ),
-        "tags" to ToolSchema.array(ToolSchema.string("Consolidated retrieval tag.")),
-        required = listOf("memory_ids", "merged_content"),
-    ) { args ->
-        val ids = args.field("memory_ids").asArrayOrNull()
-            ?.map { it.asPositiveId() ?: return@action "Error: 'memory_ids' must contain positive IDs." }
-            ?: return@action "Error: 'memory_ids' must be an array."
-        if (ids.size !in 2..20 || ids.distinct().size != ids.size) {
-            return@action "Error: 'memory_ids' must contain 2-20 distinct IDs."
+        MemoryManagementAction.remove_memories -> {
+            val id = args.id?.takeIf { it > 0 }
+                ?: return "Error: 'id' must be a positive memory ID."
+            val reason = args.reason
+            if (reason != null && reason.length > 300) {
+                return "Error: 'reason' cannot exceed 300 characters."
+            }
+            storage.remove(id.toString(), reason)
         }
-        val content = args.field("merged_content").asStringOrNull()?.trim()
-            ?.takeIf(String::isNotEmpty)
-            ?: return@action "Error: 'merged_content' is required."
-        val category = args.field("category").asStringOrNull()
-        if (category != null && category !in memoryCategories) {
-            return@action "Error: Invalid memory category."
+
+        MemoryManagementAction.merge_memories -> {
+            val ids = args.memory_ids
+                ?: return "Error: 'memory_ids' must be an array."
+            if (ids.any { it <= 0 }) {
+                return "Error: 'memory_ids' must contain positive IDs."
+            }
+            if (ids.size !in 2..20 || ids.distinct().size != ids.size) {
+                return "Error: 'memory_ids' must contain 2-20 distinct IDs."
+            }
+            val content = args.merged_content?.trim()?.takeIf(String::isNotEmpty)
+                ?: return "Error: 'merged_content' is required."
+            if (content.length > 3000) {
+                return "Error: 'merged_content' cannot exceed 3000 characters."
+            }
+            val importance = args.importance
+            if (importance != null && importance !in 1..5) {
+                return "Error: 'importance' must be between 1 and 5."
+            }
+            val tags = validateTags(args.tags, max = 24, allowNull = true)
+                ?: return "Error: 'tags' must be an array of up to 24 non-empty strings."
+            storage.merge(
+                ids = ids.map(Long::toString),
+                mergedContent = content,
+                category = args.category?.name,
+                importance = importance,
+                tags = tags,
+            )
         }
-        val importance = args.field("importance").asIntegerOrNull()
-        if (importance != null && importance !in 1..5) {
-            return@action "Error: 'importance' must be between 1 and 5."
-        }
-        if (content.length > 3000) {
-            return@action "Error: 'merged_content' cannot exceed 3000 characters."
-        }
-        val rawTags = args.field("tags")
-        val tags = rawTags.asOptionalValidatedTags()
-        if (rawTags != null && tags == null) {
-            return@action "Error: 'tags' must be an array of up to 24 non-empty strings."
-        }
-        store?.merge(ids, content, category, importance, tags)
-            ?: "Error: Memory storage is unavailable."
     }
 }
 
-private fun com.naira.assistant.util.JsonValue?.asPositiveId(): String? =
-    asIntegerLongOrNull()?.takeIf { it > 0 }?.toString()
-
-private fun com.naira.assistant.util.JsonValue?.boundedLimit(default: Int, maximum: Int): Int? {
-    if (this == null) return default
-    return asIntegerOrNull()?.takeIf { it in 1..maximum }
-}
-
-private fun com.naira.assistant.util.JsonValue?.asOptionalValidatedTags(): List<String>? =
-    this?.asValidatedTags()
-
-private fun com.naira.assistant.util.JsonValue?.asIntegerOrNull(): Int? =
-    asIntegerLongOrNull()
-        ?.takeIf { it in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong() }
-        ?.toInt()
-
-private fun com.naira.assistant.util.JsonValue?.asIntegerLongOrNull(): Long? =
-    asNumberOrNull()
-        ?.takeIf {
-            it.isFinite() &&
-                it % 1.0 == 0.0 &&
-                it >= Long.MIN_VALUE.toDouble() &&
-                it < Long.MAX_VALUE.toDouble()
-        }
-        ?.toLong()
-
-private fun com.naira.assistant.util.JsonValue?.asValidatedTags(): List<String>? {
-    if (this == null) return emptyList()
-    val values = asArrayOrNull() ?: return null
-    if (values.size > 24) return null
-    val tags = asStringList()
-    if (tags.size != values.size || tags.any { it.isBlank() || it.length > 50 }) return null
+private fun validateTags(
+    tags: List<String>?,
+    max: Int,
+    allowNull: Boolean,
+): List<String>? {
+    if (tags == null) return if (allowNull) null else emptyList()
+    if (tags.size > max) return null
+    if (tags.any { it.isBlank() || it.length > 50 }) return null
     if (tags.distinct().size != tags.size) return null
     return tags
 }

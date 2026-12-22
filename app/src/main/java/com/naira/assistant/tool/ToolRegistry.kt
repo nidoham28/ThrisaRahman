@@ -1,201 +1,110 @@
 package com.naira.assistant.tool
 
 import com.naira.assistant.tool.util.ToolSearchEngine
-import com.naira.assistant.tool.builtin.createMemoryTool
-import com.naira.assistant.tool.builtin.memoryManagementToolSpec
-import com.naira.assistant.tool.builtin.createNotesTool
-import com.naira.assistant.tool.builtin.notesManagementToolSpec
-import com.naira.assistant.tool.builtin.createTodoTool
-import com.naira.assistant.tool.builtin.todoManagementToolSpec
-import com.naira.assistant.tool.builtin.createCalendarTool
-import com.naira.assistant.tool.builtin.calendarManagementToolSpec
-import com.naira.assistant.tool.builtin.alarmManagementToolSpec
-import com.naira.assistant.tool.builtin.reminderManagementToolSpec
-import com.naira.assistant.tool.builtin.deviceManagementToolSpec
-import com.naira.assistant.tool.builtin.phoneControlToolSpec
-import com.naira.assistant.tool.builtin.multimediaManagementToolSpec
-import com.naira.assistant.tool.builtin.liveCricketReportToolSpec
-import com.naira.assistant.tool.builtin.liveWeatherReportToolSpec
-import com.naira.assistant.tool.builtin.randomManagementToolSpec
-import com.naira.assistant.tool.builtin.communicateManagementToolSpec
-import com.naira.assistant.tool.builtin.nairaInformationToolSpec
-import com.naira.assistant.tool.builtin.wikipediaManagementToolSpec
-import com.naira.assistant.tool.builtin.createAlarmManagementTool
-import com.naira.assistant.tool.builtin.createReminderManagementTool
-import com.naira.assistant.tool.builtin.termuxCommandToolSpec
-import com.naira.assistant.tool.domain.Tool
-import com.naira.assistant.tool.domain.ToolCall
-import com.naira.assistant.tool.domain.ToolSpec
-import com.naira.assistant.tool.domain.callback.MemoryStore
-import com.naira.assistant.tool.domain.callback.NotesStore
-import com.naira.assistant.tool.domain.callback.TodoStore
-import com.naira.assistant.tool.domain.callback.CalendarStore
-import com.naira.assistant.tool.domain.callback.AlarmStore
-import com.naira.assistant.tool.domain.callback.ReminderStore
-import com.naira.assistant.util.JsonObject
-import com.naira.assistant.util.JsonParser
-import kotlinx.coroutines.CancellationException
+import com.naira.assistant.tool.builtin.memoryManagementToolBlueprint
+import com.naira.assistant.tool.builtin.notesManagementToolBlueprint
+import com.naira.assistant.tool.builtin.todoManagementToolBlueprint
+import com.naira.assistant.tool.builtin.calendarManagementToolBlueprint
+import com.naira.assistant.tool.builtin.alarmManagementToolBlueprint
+import com.naira.assistant.tool.builtin.reminderManagementToolBlueprint
+import com.naira.assistant.tool.builtin.deviceManagementToolBlueprint
+import com.naira.assistant.tool.builtin.phoneControlToolBlueprint
+import com.naira.assistant.tool.builtin.multimediaManagementToolBlueprint
+import com.naira.assistant.tool.builtin.liveCricketReportToolBlueprint
+import com.naira.assistant.tool.builtin.liveWeatherReportToolBlueprint
+import com.naira.assistant.tool.builtin.randomManagementToolBlueprint
+import com.naira.assistant.tool.builtin.communicateManagementToolBlueprint
+import com.naira.assistant.tool.builtin.nairaInformationToolBlueprint
+import com.naira.assistant.tool.builtin.wikipediaManagementToolBlueprint
+import com.naira.assistant.tool.builtin.termuxCommandToolBlueprint
+import com.naira.assistant.tool.builtin.webBrowserToolBlueprint
+import com.naira.assistant.tool.domain.ToolBlueprint
 
-/**
- * The set of tools offered to a model.
- *
- * Invocation is defensive: unknown tools, malformed arguments, and tool failures all come back as a
- * short error string so the model can recover instead of the whole turn aborting.
- *
- * `ToolRegistry()` is empty on purpose — use [ToolRegistry.default] for callback-backed management
- * tools, or [ToolRegistry.of] to pass a custom set. The app-wide `ToolSpec` catalog is exposed by
- * the companion object.
- */
-class ToolRegistry(tools: List<Tool> = emptyList()) {
+/** The app-wide catalog of class-based Koog tool definitions. */
+object ToolRegistry {
 
-    /** Every registered tool, deduplicated by name in registration order. */
-    val available: List<Tool> = tools.distinctBy { it.name }
+    @Volatile
+    private var activeSearchEngine: ToolSearchEngine? = null
 
-    private val byName: Map<String, Tool> = available.associateBy { it.name }
+    val customPluginTools: Map<String, Set<String>> = mapOf(
+        "weather" to setOf("live_weather_report"),
+        "cricket" to setOf("live_cricket_report"),
+    )
 
-    /** True when no tool can be offered to the model. */
-    val isEmpty: Boolean get() = available.isEmpty()
+    val settingsPermissionRequiredNames = setOf(
+        "memory_management",
+        "notes_management",
+        "todo_management",
+        "calendar_management",
+        "alarm_management",
+        "reminder_management",
+        "device_management",
+        "phone_control",
+        "communicate_management",
+    )
 
-    /** Looks up a registered tool by [name], or `null` if absent. */
-    operator fun get(name: String): Tool? = byName[name]
-
-    /** Wire description of every tool. */
-    fun specs(): List<ToolSpec> = available.map { tool ->
-        ToolSpec(
-            name = tool.name,
-            description = tool.description,
-            parameters = tool.parametersSchema,
-        )
-    }
-
-    /** Runs [call] and always returns a string suitable for sending back to the model. */
-    suspend fun invoke(call: ToolCall): String {
-        val tool = byName[call.name] ?: run {
-            val known = if (byName.isEmpty()) "none" else byName.keys.joinToString(", ")
-            return "Error: unknown tool '${call.name}'. Available: $known."
+    val definitions: List<ToolBlueprint> = listOf(
+        memoryManagementToolBlueprint(),
+        notesManagementToolBlueprint(),
+        todoManagementToolBlueprint(),
+        calendarManagementToolBlueprint(),
+        alarmManagementToolBlueprint(),
+        reminderManagementToolBlueprint(),
+        deviceManagementToolBlueprint(),
+        phoneControlToolBlueprint(),
+        multimediaManagementToolBlueprint(),
+        communicateManagementToolBlueprint(),
+        liveCricketReportToolBlueprint(),
+        nairaInformationToolBlueprint(),
+        wikipediaManagementToolBlueprint(),
+        liveWeatherReportToolBlueprint(),
+        randomManagementToolBlueprint(),
+        termuxCommandToolBlueprint(),
+        webBrowserToolBlueprint(),
+    ).also { registered ->
+        val duplicateNames = registered.groupingBy(ToolBlueprint::name)
+            .eachCount()
+            .filterValues { it > 1 }
+            .keys
+        require(duplicateNames.isEmpty()) {
+            "Tool names must be unique: ${duplicateNames.joinToString()}"
         }
-
-        val arguments = if (call.arguments.isBlank()) {
-            JsonObject(emptyMap())
-        } else {
-            JsonParser.parseOrNull(call.arguments)
-                ?: return "Error: arguments for '${call.name}' are not valid JSON."
+        require(registered.all { it.name.isNotBlank() && it.description.isNotBlank() }) {
+            "Every registered tool must have a name and a useful description."
         }
-
-        return try {
-            tool.invoke(arguments)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (error: Exception) {
-            "Error: '${call.name}' failed: ${error.message ?: error::class.simpleName}"
+        check(settingsPermissionRequiredNames.all { required ->
+            registered.any { it.name == required }
+        }) {
+            "A settings-permission tool is missing from the registry."
         }
     }
 
-    companion object {
-        @Volatile
-        private var activeSearchEngine: ToolSearchEngine? = null
-
-        /** Builds a registry from [tools], ignoring duplicates so registration order wins. */
-        fun of(vararg tools: Tool): ToolRegistry = ToolRegistry(tools.toList())
-
-        /** Creates a registry containing callback-backed management tools. */
-        fun default(
-            memoryStore: MemoryStore,
-            notesStore: NotesStore? = null,
-            todoStore: TodoStore? = null,
-            calendarStore: CalendarStore? = null,
-            reminderStore: ReminderStore? = null,
-            alarmStore: AlarmStore? = null,
-        ): ToolRegistry {
-            val tools = mutableListOf<Tool>(createMemoryTool(memoryStore))
-            if (notesStore != null) tools += createNotesTool(notesStore)
-            if (todoStore != null) tools += createTodoTool(todoStore)
-            if (calendarStore != null) tools += createCalendarTool(calendarStore)
-            if (reminderStore != null) tools += createReminderManagementTool(reminderStore)
-            if (alarmStore != null) tools += createAlarmManagementTool(alarmStore)
-            // নতুন কোনো টুল বানালে শুধু এখানে যোগ করবেন
-            return of(*tools.toTypedArray())
-        }
-
-        val customPluginTools: Map<String, Set<String>> = mapOf(
-            "weather" to setOf("live_weather_report"),
-            "cricket" to setOf("live_cricket_report"),
-        )
-
-        val settingsPermissionRequiredNames = setOf(
-            "memory_management",
-            "notes_management",
-            "todo_management",
-            "calendar_management",
-            "alarm_management",
-            "reminder_management",
-            "device_management",
-            "phone_control",
-            "communicate_management",
-        )
-
-        val definitions: List<ToolSpec> = listOf(
-            memoryManagementToolSpec(),
-            notesManagementToolSpec(),
-            todoManagementToolSpec(),
-            calendarManagementToolSpec(),
-            alarmManagementToolSpec(),
-            reminderManagementToolSpec(),
-            deviceManagementToolSpec(),
-            phoneControlToolSpec(),
-            multimediaManagementToolSpec(),
-            communicateManagementToolSpec(),
-            liveCricketReportToolSpec(),
-            nairaInformationToolSpec(),
-            wikipediaManagementToolSpec(),
-            liveWeatherReportToolSpec(),
-            randomManagementToolSpec(),
-            termuxCommandToolSpec(),
-        ).also { registered ->
-            val duplicateNames = registered.groupingBy(ToolSpec::name)
-                .eachCount()
-                .filterValues { it > 1 }
-                .keys
-            require(duplicateNames.isEmpty()) {
-                "Tool names must be unique: ${duplicateNames.joinToString()}"
-            }
-            require(registered.all { it.name.isNotBlank() && it.description.isNotBlank() }) {
-                "Every registered tool must have a name and a useful description."
-            }
-            check(settingsPermissionRequiredNames.all { required ->
-                registered.any { it.name == required }
-            }) {
-                "A settings-permission tool is missing from the registry."
-            }
-        }
-
-        private val definitionsByName: Map<String, ToolSpec> by lazy {
-            definitions.associateBy(ToolSpec::name)
-        }
-
-        fun find(name: String): ToolSpec? = definitionsByName[name]
-
-        fun isParallelizable(name: String): Boolean = name in parallelizableToolNames
-
-        fun customPluginForTool(name: String): String? =
-            customPluginTools.entries.firstOrNull { name in it.value }?.key
-
-        fun definitionsForInstalledCustomPlugins(installedPluginIds: Set<String>): List<ToolSpec> =
-            definitions.filter { spec ->
-                customPluginForTool(spec.name)?.let(installedPluginIds::contains) ?: true
-            }
-
-        fun search(
-            query: String,
-            topK: Int = 5,
-        ): List<ToolSpec> =
-            (activeSearchEngine ?: synchronized(this) {
-                activeSearchEngine ?: ToolSearchEngine(definitions).also { activeSearchEngine = it }
-            }).search(query, topK)
-
-        private val parallelizableToolNames = setOf(
-            "live_cricket_report",
-            "live_weather_report",
-        )
+    private val definitionsByName: Map<String, ToolBlueprint> by lazy {
+        definitions.associateBy(ToolBlueprint::name)
     }
+
+    fun find(name: String): ToolBlueprint? = definitionsByName[name]
+
+    fun isParallelizable(name: String): Boolean = name in parallelizableToolNames
+
+    fun customPluginForTool(name: String): String? =
+        customPluginTools.entries.firstOrNull { name in it.value }?.key
+
+    fun definitionsForInstalledCustomPlugins(installedPluginIds: Set<String>): List<ToolBlueprint> =
+        definitions.filter { spec ->
+            customPluginForTool(spec.name)?.let(installedPluginIds::contains) ?: true
+        }
+
+    fun search(
+        query: String,
+        topK: Int = 5,
+    ): List<ToolBlueprint> =
+        (activeSearchEngine ?: synchronized(this) {
+            activeSearchEngine ?: ToolSearchEngine(definitions).also { activeSearchEngine = it }
+        }).search(query, topK)
+
+    private val parallelizableToolNames = setOf(
+        "live_cricket_report",
+        "live_weather_report",
+    )
 }
