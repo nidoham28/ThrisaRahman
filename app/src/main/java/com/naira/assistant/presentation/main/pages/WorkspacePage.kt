@@ -79,6 +79,7 @@ private data class WorkspaceEntry(
 @Composable
 fun WorkspacePage(
     modifier: Modifier = Modifier,
+    onOpenFile: (String) -> Unit = {},
 ) {
     val appContext = LocalContext.current.applicationContext
     val root = remember(appContext) {
@@ -89,7 +90,6 @@ fun WorkspacePage(
     var currentDirectory by rememberSaveable { mutableStateOf("") }
     var entries by remember { mutableStateOf<List<WorkspaceEntry>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
-    var openedFile by remember { mutableStateOf<WorkspaceEntry?>(null) }
     var entryToDelete by remember { mutableStateOf<WorkspaceEntry?>(null) }
 
     LaunchedEffect(root, currentDirectory, refreshKey) {
@@ -98,53 +98,35 @@ fun WorkspacePage(
         loading = false
     }
 
-    BackHandler(enabled = openedFile == null && currentDirectory.isNotEmpty()) {
+    BackHandler(enabled = currentDirectory.isNotEmpty()) {
         currentDirectory = parentDirectory(currentDirectory)
     }
 
-    val editing = openedFile
-    if (editing != null) {
-        EditorScreen(
-            file = editing.file,
-            relativePath = editing.relativePath,
-            root = root,
-            modifier = modifier,
-            onClose = { openedFile = null },
-            onSaved = { refreshKey++ },
-        )
-    } else {
-        Column(
-            modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-        ) {
-            WorkspaceToolbar(
-                currentDirectory = currentDirectory,
-                onNavigateUp = { currentDirectory = parentDirectory(currentDirectory) },
-                onRefresh = { refreshKey++ },
-            )
-            Spacer(Modifier.height(10.dp))
-            if (!loading && entries.isEmpty()) {
-                EmptyWorkspaceState(Modifier.fillMaxWidth().weight(1f), currentDirectory)
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                ) {
-                    items(entries, key = { it.relativePath }) { entry ->
-                        WorkspaceEntryRow(
-                            entry = entry,
-                            onClick = {
-                                if (entry.isDirectory) {
-                                    currentDirectory = entry.relativePath
-                                } else {
-                                    openedFile = entry
-                                }
-                            },
-                            onDelete = { entryToDelete = entry },
-                        )
-                    }
+    Column(
+        modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+    ) {
+        if (!loading && entries.isEmpty()) {
+            EmptyWorkspaceState(Modifier.fillMaxWidth().weight(1f), currentDirectory)
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = 16.dp),
+            ) {
+                items(entries, key = { it.relativePath }) { entry ->
+                    WorkspaceEntryRow(
+                        entry = entry,
+                        onClick = {
+                            if (entry.isDirectory) {
+                                currentDirectory = entry.relativePath
+                            } else {
+                                onOpenFile(entry.relativePath)
+                            }
+                        },
+                        onDelete = { entryToDelete = entry },
+                    )
                 }
             }
         }
@@ -196,56 +178,6 @@ fun WorkspacePage(
                 }
             },
         )
-    }
-}
-
-@Composable
-private fun WorkspaceToolbar(
-    currentDirectory: String,
-    onNavigateUp: () -> Unit,
-    onRefresh: () -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (currentDirectory.isNotEmpty()) {
-            IconButton(onClick = onNavigateUp) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = "Back to parent folder",
-                    tint = TextHigh,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = currentDirectory.ifEmpty { TermuxWorkspace.DIRECTORY_NAME },
-                color = TextHigh,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (currentDirectory.isNotEmpty()) {
-                Text(
-                    text = "termux_workspace/$currentDirectory",
-                    color = TextSoft,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        IconButton(onClick = onRefresh) {
-            Icon(
-                imageVector = Icons.Outlined.Refresh,
-                contentDescription = "Refresh workspace",
-                tint = TextSoft,
-                modifier = Modifier.size(20.dp),
-            )
-        }
     }
 }
 

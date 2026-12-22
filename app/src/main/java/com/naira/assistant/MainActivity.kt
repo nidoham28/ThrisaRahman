@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import com.naira.assistant.core.navigation.NairaNavScaffold
+import com.naira.assistant.ui.navigation.NairaNavScaffold
 import com.naira.assistant.core.service.SupabaseAuthService
 import com.naira.assistant.core.service.SupabaseConfig
 import com.naira.assistant.core.theme.NairaTheme

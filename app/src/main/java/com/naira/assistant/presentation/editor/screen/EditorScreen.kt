@@ -1,5 +1,6 @@
-package com.naira.assistant.presentation.main.pages
+package com.naira.assistant.presentation.editor.screen
 
+import android.annotation.SuppressLint
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -143,7 +144,7 @@ fun EditorScreen(
         modifier
             .fillMaxSize()
             .background(Night)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(start = 8.dp, end = 8.dp, top = 20.dp, bottom = 8.dp)
     ) {
         Row(
             Modifier.fillMaxWidth(),
@@ -283,6 +284,7 @@ private sealed class EditorLoadResult {
     data class Error(val message: String) : EditorLoadResult()
 }
 
+@SuppressLint("DefaultLocale")
 private fun formatEditorBytes(bytes: Long): String = when {
     bytes < 1024 -> "$bytes B"
     bytes < 1024 * 1024 -> "${bytes / 1024} KB"

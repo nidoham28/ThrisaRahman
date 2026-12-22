@@ -1,4 +1,4 @@
-package com.naira.assistant.core.navigation
+package com.naira.assistant.ui.navigation
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
@@ -40,4 +40,7 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object Memories : Screen
+
+    @Serializable
+    data class Editor(val relativePath: String) : Screen
 }

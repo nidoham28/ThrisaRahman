@@ -85,6 +85,7 @@ fun MainScreen(
     onOpenPlugins: () -> Unit = {},
     onOpenSkills: () -> Unit = {},
     onOpenMemories: () -> Unit = {},
+    onOpenEditor: (String) -> Unit = {},
     onDrawerAction: (DrawerAction) -> Unit = {},
 ) {
     val appContext = context.applicationContext
@@ -313,7 +314,7 @@ fun MainScreen(
                             onClearChat = viewModel::newChat,
                             onStop = viewModel::cancelCurrent,
                         )
-                        Tab.WORKSPACE -> WorkspacePage()
+                        Tab.WORKSPACE -> WorkspacePage(onOpenFile = onOpenEditor)
                         Tab.TERMUX -> TermuxPage()
                         // HOME, plus defensively any unexpected index (2 = mic slot).
                         else -> HomePage(

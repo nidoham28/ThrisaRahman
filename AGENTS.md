@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-feat: browse Termux workspace folders and edit workspace files in full-screen editor
+feat: browse Termux workspace folders and open workspace files in an independent editor screen
 
 # AGENTS.md — Naira Assistant
 
@@ -544,7 +544,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/database/todo/TodoItem.kt` | `TodoPriority`, `TodoItem` | To-do task model (title, done, priority, due date, list name, tags) | Typed tasks for UI, tools and DB |
 | `core/database/todo/TodoRepository.kt` | `TodoRepository` | To-do CRUD/markDone/markUndone/query/flow interface | Decouples to-do tools from SQLite |
 | `core/navigation/NairaNavScaffold.kt` | `NairaNavScaffold` | Navigation3 `NavDisplay` host with back-stack handling and root navigation | One place owning app-level navigation transitions |
-| `core/navigation/Routes.kt` | `Screen` (`Splash`, `Login`, `Register`, `ForgotPassword`, `Main`, `Settings`, `SettingsIntegration`, `Schedule`, `Plugins`, `Extensions`, `DiscoverExtensions`, `Memories`) | Serializable type-safe navigation keys | Compile-safe routes with argument support |
+| `core/navigation/Routes.kt` | `Screen` (`Splash`, `Login`, `Register`, `ForgotPassword`, `Main`, `Settings`, `SettingsIntegration`, `Schedule`, `Plugins`, `Extensions`, `DiscoverExtensions`, `Memories`, `Editor`) | Serializable type-safe navigation keys | Compile-safe routes with argument support |
 | `core/notify/AppVisibilityTracker.kt` | `AppVisibilityTracker` | Lifecycle callbacks tracking whether an app activity is visible | Enables correct toast-vs-notification choice |
 | `core/notify/AssistantNotifier.kt` | `AssistantNotifier`, `Delivery` | Single message-delivery surface: toast while foreground, notification otherwise, channel creation and fallback | Consistent user feedback from tools, background work and UI |
 | `core/notify/MediaNotificationController.kt` | `MediaNotificationController` | Attaches/synchronizes a Media3 media notification for the active player | Lock-screen and system media controls stay in sync with playback |
@@ -730,7 +730,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `presentation/main/pages/HomePage.kt` | `HomePage`, `WeatherSummary` | Home dashboard: hero, greeting/date, weather summary and inspiration cards | At-a-glance assistant state and quick suggestions |
 | `presentation/main/pages/NotificationsPage.kt` | `NotificationsPage` | Full-screen upcoming reminders/notifications opened from the header bell, links to Schedule | Direct access to scheduled alerts |
 | `presentation/main/pages/TermuxPage.kt` | `TermuxPage` | Hosts the full-screen `TerminalScreen` as the Termux destination | Terminal-first UI with no profile or AI-control panels |
-| `presentation/main/pages/EditorScreen.kt` | `EditorScreen` | Full-screen monospace text editor for a Termux workspace file with save, unsaved-change guard and capacity/read errors | Lets users open, edit and save workspace files safely |
+| `features/editor/screen/EditorScreen.kt` | `EditorScreen` | Independent full-screen monospace text editor destination for a Termux workspace file with save, unsaved-change guard and capacity/read errors | Lets users open, edit and save workspace files safely outside the workspace list |
 | `presentation/main/pages/WorkspacePage.kt` | `WorkspacePage`, `WorkspaceToolbar` | Browses Termux workspace folders and files level by level, with parent navigation, refresh, recursive delete and file opening into `EditorScreen` | Lets users inspect and manage all AI- and terminal-created workspace content |
 | `presentation/memories/MemoriesScreen.kt` | `MemoriesScreen` | Full-screen memory browser with delete confirmation and empty state | Users can inspect and remove stored memories |
 | `presentation/plugins/DescriptionScreen.kt` | `DescriptionScreen` | Detailed description page for a plugin | Explains plugin capabilities before setup |
