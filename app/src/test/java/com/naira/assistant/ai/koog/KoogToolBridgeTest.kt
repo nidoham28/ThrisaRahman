@@ -91,6 +91,30 @@ class KoogToolBridgeTest {
         }
 
     @Test
+    fun `plain text tool results reach the model without JSON wrappers`() = runBlocking {
+        val specification = ToolRegistry.find("termux_command")
+            ?: error("Termux command must be registered.")
+        val registry = createKoogToolRegistry(listOf(specification)) {
+            AssistantToolResult(
+                response = buildJsonObject { put("output", "hello\nworld") },
+                text = "hello\nworld",
+            )
+        }
+        val tool = (registry.getTool(specification.name) as KoogAssistantTool)
+            .toAssistantTool(parallelizable = false)
+
+        val parts = tool.execute(
+            buildJsonObject {
+                put("action", "run_command")
+                put("command", "echo hello")
+            },
+        )
+
+        val textPart = parts.filterIsInstance<com.naira.assistant.ai.chat.UIMessagePart.Text>().single()
+        assertEquals("hello\nworld", textPart.text)
+    }
+
+    @Test
     fun `Termux package operations auto run while risky commands need approval`() {
         val specifications = ToolRegistry.definitions
         val registry = createKoogToolRegistry(specifications) {

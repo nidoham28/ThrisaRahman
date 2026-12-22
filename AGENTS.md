@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-docs: add plans.md roadmap and full AGENTS.md catalog; rewrite Instructions.kt prompt and drop unused email/avatar fields
+feat: add stable plain-text terminal command interface and return Termux AI tool output without JSON wrappers
 
 # AGENTS.md — Naira Assistant
 
@@ -504,7 +504,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `ai/koog/KoogProviderFactory.kt` | `KoogChatSettings`, `createAssistantProviderSetting`, `createKoogClient`, `Model.toKoogModel`, `validateHttpsBaseUrl`, `GoogleThoughtSignatureStore` (+ capture client/factory) | Creates provider clients/models, validates HTTPS base URLs and captures Gemini thought signatures | Central provider configuration with URL-safety checks and provider-specific signature preservation |
 | `ai/koog/KoogSpecialistRunner.kt` | `runKoogSpecialist`, `Prompt.withOptionalOutputBudget`, `Prompt.withOutputBudget` | Runs delegated specialist prompts with bounded output budget and fixed sampling | Safe, cheap sub-agent invocations with timeout handling |
 | `ai/koog/KoogStreamMapper.kt` | `KoogStreamToolCall`, `KoogStreamToolCallAssembler` | Assembles streamed tool-call fragments (name/input deltas) into complete calls | Robust tool-call streaming for all providers |
-| `ai/koog/KoogToolBridge.kt` | `KoogToolResult`, `KoogAssistantTool` | Bridges app `ToolSpec`/execution into Koog tool objects | Tool registry stays provider-agnostic while Koog runs calls |
+| `ai/koog/KoogToolBridge.kt` | `KoogToolResult`, `KoogAssistantTool` | Bridges app `ToolSpec`/execution into Koog tool objects, preferring optional plain-text results over JSON | Tool registry stays provider-agnostic while Koog runs calls |
 | `ai/koog/OpenRouterAuthorization.kt` | `sanitizeOpenRouterApiKey`, `normalizeOpenRouterAuthorization` | Cleans OpenRouter keys and normalizes the Authorization header | Prevents malformed-key auth failures |
 | `ai/model/Model.kt` | `Model`, `ModelType`, `Modality`, `ModelAbility`, `BuiltInTools`, model filter helpers | Provider-agnostic model metadata and capability filters | Correct model selection, modality gating and capability-aware UI |
 | `ai/model/ModelDsl.kt` | `ModelSelector`, `ModelDefinition`, `ModelGroup`, builders, `TokenSpec` | Declarative DSL for model groups and token-matching rules | Concise catalog definitions with predictable matching |
@@ -622,7 +622,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/tools/executor/ReminderToolExecutor.kt` | `ReminderToolExecutor` | Executes reminder tool actions | Reminder management backend |
 | `core/tools/executor/ScreenToolExecutor.kt` | `ScreenToolExecutor` | Screen read, tap, long-press, swipe, scroll and screenshot via accessibility | Phone screen control backend |
 | `core/tools/executor/StreamToolExecutor.kt` | `StreamToolExecutor` | NewPipe YouTube search/stream info/audio/video playback on IO threads | Media streaming tool backend |
-| `core/tools/executor/TermuxCommandToolExecutor.kt` | `TermuxCommandToolExecutor` | Runs policy-checked Termux commands, package operations and workspace writes | Safe AI-driven terminal backend |
+| `core/tools/executor/TermuxCommandToolExecutor.kt` | `TermuxCommandOutput`, `TermuxCommandToolExecutor` | Runs policy-checked Termux commands through `TerminalCommandInterface`, package operations and workspace writes, returning concise plain-text output | Safe AI-driven terminal backend with no JSON wrapper noise |
 | `core/tools/executor/TimeToolExecutor.kt` | `TimeToolExecutor` | Returns current date, time, timezone, offsets and timestamps | Reliable time calculations for the model |
 | `core/tools/executor/TodoToolExecutor.kt` | `TodoToolExecutor` | Executes to-do tool actions | To-do management backend |
 | `core/tools/executor/ToolArgumentParsing.kt` | `parseToolTags` | Parses and validates tag array arguments | Shared safe argument parsing for tag-aware tools |
@@ -840,7 +840,8 @@ All paths are relative to `terminal/src/main/java/` unless noted.
 |---|---|---|---|
 | `terminal/build.gradle.kts` | Android library config, Termux terminal-emulator/view dependencies | Configures the terminal module (namespace `com.nidoham.terminal`, minSdk 26) | Self-contained terminal engine with Compose support |
 | `terminal/src/main/AndroidManifest.xml` | `TerminalService` declaration | Registers the terminal service in the library manifest | Service available to the host app |
-| `com/nidoham/terminal/TerminalService.kt` | `TerminalService`, `TerminalBinder`, `Listener` | Bound service that bootstraps the rootfs, owns the `TerminalSession`, streams listener updates and runs policy-checked commands/package operations | Central terminal session lifecycle and AI/terminal execution bridge |
+| `com/nidoham/terminal/TerminalService.kt` | `TerminalService`, `TerminalBinder`, `Listener` | Bound service that bootstraps the rootfs, owns the `TerminalSession`, streams listener updates and implements `TerminalCommandInterface` for policy-checked commands/package operations | Central terminal session lifecycle and AI/terminal execution bridge |
+| `com/nidoham/terminal/TerminalCommandInterface.kt` | `TerminalCommandResult`, `TerminalCommandInterface`, `TerminalOutputSanitizer` | Stable plain-text command contract: runs accepted commands and formats output by stripping ANSI/progress noise, keeping the output tail and adding exit codes only on failure | One human-readable command/output interface for terminal UI and AI tools without JSON wrappers |
 | `com/nidoham/terminal/TerminalBootstrapInstaller.kt` | `TerminalBootstrapInstaller`, `bootstrapAssetForAbis`, `updateAlternativesWrapper` | Extracts the bundled ARM bootstrap, relocates apt shell paths and prepares symlinks/hooks/markers | Reproducible on-device Termux rootfs installation |
 | `com/nidoham/terminal/TermuxCommandPolicy.kt` | `TermuxCommandPolicy` | Command length, forbidden shell characters, blocked commands/security tools and protected system roots | Restricts AI-driven terminal operations to safe commands |
 | `com/nidoham/terminal/TermuxWorkspace.kt` | `TermuxWorkspace` | Safe workspace directory, allowed text-file extensions and path validation/write helpers | Isolated writable workspace for generated scripts/files |
@@ -999,6 +1000,7 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `speech/src/test/java/me/rerere/tts/provider/providers/VolcengineTTSProviderTest.kt` | Volcengine TTS streaming/parsing |
 | `terminal/src/test/java/com/nidoham/terminal/ExampleUnitTest.kt` | Terminal module sanity test |
 | `terminal/src/test/java/com/nidoham/terminal/TerminalBootstrapInstallerTest.kt` | Bootstrap ABI selection/wrapper/relocation helpers |
+| `terminal/src/test/java/com/nidoham/terminal/TerminalCommandInterfaceTest.kt` | Plain-text command result formatting and output sanitizing |
 | `terminal/src/test/java/com/nidoham/terminal/TermuxCommandPolicyTest.kt` | Command blocking/sanitization rules |
 | `terminal/src/test/java/com/nidoham/terminal/TermuxWorkspaceTest.kt` | Workspace path/file validation |
 | `onnx/src/test/java/com/k2fsa/sherpa/onnx/ExampleUnitTest.kt` | ONNX module sanity test |

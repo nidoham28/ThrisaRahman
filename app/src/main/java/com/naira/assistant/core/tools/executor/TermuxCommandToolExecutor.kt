@@ -12,15 +12,17 @@ import com.nidoham.terminal.TermuxWorkspace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
+internal data class TermuxCommandOutput(
+    val success: Boolean,
+    val text: String,
+)
+
 internal object TermuxCommandToolExecutor {
 
-    suspend fun execute(call: FunctionCall, context: Context): JsonObject {
+    suspend fun execute(call: FunctionCall, context: Context): TermuxCommandOutput {
         return try {
             val workspace = File(context.applicationContext.filesDir, TermuxWorkspace.DIRECTORY_NAME)
             when (stringArgument(call, "action")) {
@@ -30,104 +32,83 @@ internal object TermuxCommandToolExecutor {
                 "install_package" -> runPackageAction(call, context.applicationContext, install = true)
                 "remove_package" -> runPackageAction(call, context.applicationContext, install = false)
                 "get_package" -> getPackageStatus(call, context.applicationContext)
-                null -> error("'action' is required and must be a string.")
-                else -> error("Unsupported Termux action.")
+                null -> fail("'action' is required and must be a string.")
+                else -> fail("Unsupported Termux action.")
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (exception: Exception) {
-            error(exception.message ?: "Unable to run the Termux command.")
+            fail(exception.message ?: "Unable to run the Termux command.")
         }
     }
 
-    private suspend fun runCommand(call: FunctionCall, context: Context): JsonObject {
+    private suspend fun runCommand(call: FunctionCall, context: Context): TermuxCommandOutput {
         val command = stringArgument(call, "command")
             ?.takeIf(String::isNotBlank)
-            ?: return error("'command' is required for run_command.")
-        TermuxCommandPolicy.validationError(command)?.let { return error(it) }
+            ?: return fail("'command' is required for run_command.")
+        TermuxCommandPolicy.validationError(command)?.let { return fail(it) }
 
-        val (exitCode, output) = withTerminalService(context) { binder, complete ->
-            binder.runCommand(command.trim()) { code, result ->
-                complete(Result.success(code to result))
+        val result = withTerminalService(context) { binder, complete ->
+            binder.execute(command.trim()) { commandResult ->
+                complete(Result.success(commandResult))
             }
         }
-        return buildJsonObject {
-            put("success", exitCode == 0)
-            put("command", command.trim())
-            put("exit_code", exitCode)
-            put("output", output)
-            if (exitCode != 0) put("error", output.ifBlank { "Command failed." })
-        }
+        return TermuxCommandOutput(result.success, result.toPlainText())
     }
 
-    private fun writeTextFile(call: FunctionCall, workspace: File): JsonObject {
+    private fun writeTextFile(call: FunctionCall, workspace: File): TermuxCommandOutput {
         val path = stringArgument(call, "path")
             ?.takeIf(String::isNotBlank)
-            ?: return error("'path' is required for write_text_file.")
+            ?: return fail("'path' is required for write_text_file.")
         val content = stringArgument(call, "content")
-            ?: return error("'content' is required and must be a string.")
+            ?: return fail("'content' is required and must be a string.")
         TermuxWorkspace.writeTextFile(workspace, path, content)
-        return buildJsonObject {
-            put("success", true)
-            put("path", path)
-            put("bytes_written", content.toByteArray(Charsets.UTF_8).size)
-            put("message", "Created a new text file in the Termux workspace.")
-        }
+        val bytes = content.toByteArray(Charsets.UTF_8).size
+        return TermuxCommandOutput(true, "Created $path ($bytes bytes).")
     }
 
-    private fun createDirectory(call: FunctionCall, workspace: File): JsonObject {
+    private fun createDirectory(call: FunctionCall, workspace: File): TermuxCommandOutput {
         val path = stringArgument(call, "path")
             ?.takeIf(String::isNotBlank)
-            ?: return error("'path' is required for create_directory.")
+            ?: return fail("'path' is required for create_directory.")
         TermuxWorkspace.createDirectory(workspace, path)
-        return buildJsonObject {
-            put("success", true)
-            put("path", path)
-            put("message", "Directory is available in the Termux workspace.")
-        }
+        return TermuxCommandOutput(true, "Created directory $path.")
     }
 
     private suspend fun runPackageAction(
         call: FunctionCall,
         context: Context,
         install: Boolean,
-    ): JsonObject {
+    ): TermuxCommandOutput {
         val packageName = stringArgument(call, "package")
             ?.takeIf(String::isNotBlank)
-            ?: return error("'package' is required for this package action.")
-        TermuxCommandPolicy.packageValidationError(packageName)?.let { return error(it) }
+            ?: return fail("'package' is required for this package action.")
+        TermuxCommandPolicy.packageValidationError(packageName)?.let { return fail(it) }
 
         val (success, message) = withTerminalService(context) { binder, complete ->
             binder.runPackageCommand(packageName, install) { installed, result ->
                 complete(Result.success(installed to result))
             }
         }
-        return buildJsonObject {
-            put("success", success)
-            put("package", packageName)
-            put("action", if (install) "install" else "remove")
-            put("message", message)
-            if (!success) put("error", message)
-        }
+        return TermuxCommandOutput(success, message)
     }
 
-    private suspend fun getPackageStatus(call: FunctionCall, context: Context): JsonObject {
+    private suspend fun getPackageStatus(call: FunctionCall, context: Context): TermuxCommandOutput {
         val packageName = stringArgument(call, "package")
             ?.takeIf(String::isNotBlank)
-            ?: return error("'package' is required for get_package.")
-        TermuxCommandPolicy.packageValidationError(packageName)?.let { return error(it) }
+            ?: return fail("'package' is required for get_package.")
+        TermuxCommandPolicy.packageValidationError(packageName)?.let { return fail(it) }
 
         val (installed, failure) = withTerminalService(context) { binder, complete ->
             binder.checkPackageInstalled(packageName) { result, error ->
                 complete(Result.success(result to error))
             }
         }
-        if (installed == null) return error(failure ?: "Unable to query package status.")
-        return buildJsonObject {
-            put("success", true)
-            put("package", packageName)
-            put("installed", installed)
-        }
+        if (installed == null) return fail(failure ?: "Unable to query package status.")
+        return TermuxCommandOutput(
+            true,
+            if (installed) "$packageName is installed." else "$packageName is not installed.",
+        )
     }
 
     private fun stringArgument(call: FunctionCall, name: String): String? {
@@ -202,8 +183,6 @@ internal object TermuxCommandToolExecutor {
         }
     }
 
-    private fun error(message: String): JsonObject = buildJsonObject {
-        put("success", false)
-        put("error", message)
-    }
+    private fun fail(message: String): TermuxCommandOutput =
+        TermuxCommandOutput(false, message)
 }

@@ -32,11 +32,15 @@ internal data class KoogToolResult(
     val response: JsonObject,
     val image: ByteArray? = null,
     val imageMimeType: String = "image/jpeg",
+    val text: String? = null,
 ) {
+    val rendered: String get() = text ?: response.toString()
+
     fun toAssistantToolResult(): AssistantToolResult = AssistantToolResult(
         response = response,
         image = image,
         imageMimeType = imageMimeType,
+        text = text,
     )
 
     override fun equals(other: Any?): Boolean {
@@ -46,6 +50,7 @@ internal data class KoogToolResult(
         if (response != other.response) return false
         if (!image.contentEquals(other.image)) return false
         if (imageMimeType != other.imageMimeType) return false
+        if (text != other.text) return false
         return true
     }
 
@@ -53,6 +58,7 @@ internal data class KoogToolResult(
         var result = response.hashCode()
         result = 31 * result + (image?.contentHashCode() ?: 0)
         result = 31 * result + imageMimeType.hashCode()
+        result = 31 * result + (text?.hashCode() ?: 0)
         return result
     }
 }
@@ -87,17 +93,18 @@ internal class KoogAssistantTool(
             response = result.response,
             image = result.image,
             imageMimeType = result.imageMimeType,
+            text = result.text,
         )
     }
 
     override fun encodeResultToString(result: KoogToolResult, serializer: JSONSerializer): String =
-        result.response.toString()
+        result.rendered
 
     override fun encodeResultToParts(
         result: KoogToolResult,
         serializer: JSONSerializer,
     ): List<MessagePart.ContentPart> = buildList {
-        add(MessagePart.Text(result.response.toString()))
+        add(MessagePart.Text(result.rendered))
         result.image?.let { bytes ->
             add(
                 MessagePart.Attachment(
@@ -153,7 +160,7 @@ internal class KoogAssistantTool(
     }
 
     private fun AssistantToolResult.toMessageParts(): List<UIMessagePart> = buildList {
-        add(UIMessagePart.Text(response.toString()))
+        add(UIMessagePart.Text(text ?: response.toString()))
         image?.let { bytes ->
             add(
                 UIMessagePart.Image(

@@ -136,9 +136,13 @@ class ToolCallDispatcher(
         }
 
         return when (call.name) {
-            TERMUX_COMMAND_TOOL_NAME -> AssistantToolResult(
-                TermuxCommandToolExecutor.execute(call, appContext),
-            )
+            TERMUX_COMMAND_TOOL_NAME -> {
+                val output = TermuxCommandToolExecutor.execute(call, appContext)
+                AssistantToolResult(
+                    response = buildJsonObject { put("output", output.text) },
+                    text = output.text,
+                )
+            }
             "phone_control" -> executePhoneControlTool(call)
             "random_management" -> executeRandomManagementTool(call)
             else -> AssistantToolResult(

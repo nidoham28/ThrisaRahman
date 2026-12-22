@@ -61,6 +61,7 @@ data class AssistantToolResult(
     val response: JsonObject,
     val image: ByteArray? = null,
     val imageMimeType: String = "image/jpeg",
+    val text: String? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -69,6 +70,7 @@ data class AssistantToolResult(
         if (response != other.response) return false
         if (!image.contentEquals(other.image)) return false
         if (imageMimeType != other.imageMimeType) return false
+        if (text != other.text) return false
         return true
     }
 
@@ -76,6 +78,7 @@ data class AssistantToolResult(
         var result = response.hashCode()
         result = 31 * result + (image?.contentHashCode() ?: 0)
         result = 31 * result + imageMimeType.hashCode()
+        result = 31 * result + (text?.hashCode() ?: 0)
         return result
     }
 }

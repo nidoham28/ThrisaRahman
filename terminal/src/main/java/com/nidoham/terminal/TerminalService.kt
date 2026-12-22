@@ -27,7 +27,11 @@ class TerminalService : Service() {
         fun onCursorStateChanged(enabled: Boolean)
     }
 
-    inner class TerminalBinder : Binder() {
+    inner class TerminalBinder : Binder(), TerminalCommandInterface {
+        override fun execute(command: String, callback: (TerminalCommandResult) -> Unit) {
+            this@TerminalService.executeCommand(command, callback)
+        }
+
         fun attachListener(listener: Listener) {
             this@TerminalService.listener = listener
             requestTerminalSession()
@@ -370,46 +374,77 @@ class TerminalService : Service() {
         command: String,
         callback: (exitCode: Int, output: String) -> Unit,
     ) {
-        TermuxCommandPolicy.validationError(command)?.let { validationError ->
-            mainHandler.post { callback(-1, validationError) }
+        executeCommand(command) { result ->
+            callback(result.exitCode, result.output.ifEmpty { result.error.orEmpty() })
+        }
+    }
+
+    private fun executeCommand(
+        command: String,
+        callback: (TerminalCommandResult) -> Unit,
+    ) {
+        val trimmed = command.trim()
+        if (trimmed.isEmpty()) {
+            mainHandler.post {
+                callback(TerminalCommandResult(trimmed, -1, error = "Command cannot be empty."))
+            }
+            return
+        }
+        TermuxCommandPolicy.validationError(trimmed)?.let { validationError ->
+            mainHandler.post {
+                callback(TerminalCommandResult(trimmed, -1, error = validationError))
+            }
             return
         }
 
         val workspace = File(filesDir, TermuxWorkspace.DIRECTORY_NAME)
         if (!workspace.isDirectory && !workspace.mkdirs() && !workspace.isDirectory) {
             mainHandler.post {
-                callback(-1, "Unable to create the Termux command workspace.")
+                callback(
+                    TerminalCommandResult(
+                        trimmed,
+                        -1,
+                        error = "Unable to create the Termux command workspace.",
+                    ),
+                )
             }
             return
         }
         startService(Intent(this, TerminalService::class.java))
-        val nonInteractiveCommand = TermuxCommandPolicy.nonInteractiveCommand(command)
+        val nonInteractiveCommand = TermuxCommandPolicy.nonInteractiveCommand(trimmed)
         try {
             bootstrapExecutor.execute {
-                var exitCode = -1
-                var output = ""
-                try {
+                val result = try {
                     val (code, out) = executeTermuxCommand(nonInteractiveCommand, workspace)
-                    exitCode = code
-                    output = out
+                    TerminalCommandResult(trimmed, code, out)
                 } catch (exception: Exception) {
-                    Log.e("TerminalService", "Unable to run the $command command", exception)
-                    output = exception.message ?: "Unable to run the $command command."
+                    Log.e("TerminalService", "Unable to run the $trimmed command", exception)
+                    TerminalCommandResult(
+                        trimmed,
+                        -1,
+                        error = exception.message ?: "Unable to run the $trimmed command.",
+                    )
                 }
 
                 mainHandler.post {
                     try {
-                        callback(exitCode, output)
+                        callback(result)
                     } finally {
                         stopSelf()
                     }
                 }
             }
         } catch (exception: RejectedExecutionException) {
-            Log.e("TerminalService", "Unable to queue the $command command", exception)
+            Log.e("TerminalService", "Unable to queue the $trimmed command", exception)
             mainHandler.post {
                 try {
-                    callback(-1, "Terminal service is shutting down. Try again.")
+                    callback(
+                        TerminalCommandResult(
+                            trimmed,
+                            -1,
+                            error = "Terminal service is shutting down. Try again.",
+                        ),
+                    )
                 } finally {
                     stopSelf()
                 }

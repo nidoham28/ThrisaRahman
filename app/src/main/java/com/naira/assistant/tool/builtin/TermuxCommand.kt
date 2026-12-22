@@ -17,9 +17,9 @@ const val TERMUX_COMMAND_TOOL_TIMEOUT_MILLIS = 30 * 60 * 1_000L
 fun termuxCommandToolSpec(): ToolSpec = toolSpec(
     name = TERMUX_COMMAND_TOOL_NAME,
     description = universalToolDescription(
-        purpose = "Runs safe Termux commands, manages packages, and creates text files or directories in the Termux workspace.",
+        purpose = "Runs safe Termux commands, manages packages, and creates text files or directories in the Termux workspace. Command results are returned as plain terminal output, not JSON.",
         trigger = "The user asks to perform a safe terminal operation, install or remove a package, or inspect a package.",
-        notFor = "Never run root/system-level commands, Android system path operations, shell chaining or expansions, or security-scanning/exploitation tools. Do not claim success without a successful result.",
+        notFor = "Never run root/system-level commands, Android system path operations, shell chaining or expansions, or security-scanning/exploitation tools. Never wrap or reformat terminal output as JSON for the user. Do not claim success without a successful result.",
         prerequisite = "Normal package install, remove, update, upgrade, and query operations do not need extra approval. " +
             "Workspace script files in supported formats (python, shell, node, ruby, perl, lua, php) run directly with their interpreter from the workspace directory. " +
             "Phone data or device information access, network access, scripts outside the workspace, and unclassified commands require user approval. " +
