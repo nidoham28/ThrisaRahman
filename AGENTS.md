@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-feat: add stable plain-text terminal command interface and return Termux AI tool output without JSON wrappers
+docs: add supabase migrations/functions paths, align Termux knowledge skill with plain-text terminal interface, and fix paused-approval/malformed-response decoding errors
 
 # AGENTS.md — Naira Assistant
 
@@ -469,6 +469,8 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `docs/supabase-schema.sql` | `profiles`, `assistants`, `user_settings`, `memories`, `reminders`, etc. + RLS | Core Supabase schema and row-level security | Cloud persistence protected per authenticated user |
 | `docs/conversation.sql` | `conversations` table + index/RLS | One row per user chat session | Stable conversation ownership and listing order |
 | `docs/chat_history.sql` | `chat_history` table + FK/index/RLS | One row per chat message referencing its conversation | Cloud chat history with uniqueness and ownership guarantees |
+| `supabase/migrations/` | Supabase CLI migration directory (`.gitkeep` placeholder) | Holds timestamped SQL migrations for local/remote Supabase workflows | Standard Supabase CLI layout for versioned database changes |
+| `supabase/functions/` | Supabase CLI Edge Functions directory (`.gitkeep` placeholder) | Holds Supabase Edge Function sources | Standard Supabase CLI layout for server-side functions |
 | `app/build.gradle.kts` | Android app config, BuildConfig fields, ABI splits, release optimization, dependencies, test asset wiring | Configures `:app`: compileSdk 37, minSdk 26, targetSdk 28, `versionCode = 10011`, `versionName = "0.0.11-shagor"`, Supabase BuildConfig fields, dependencies | Builds the shippable app with correct SDKs, ABI splits, and injectable secrets |
 | `app/src/main/AndroidManifest.xml` | Permissions, `MainActivity`, `NairaApp`, `WakeWordForegroundService`, `NairaAccessibilityService`, `naira://auth-callback` | Declares runtime permissions, components, accessibility binding, deep-link handling | Enables device tools, voice, media, notifications, auth callbacks and accessibility safely |
 | `app/src/main/keepRules/rules.keep` | R8/ProGuard keep rules | Preserves reflection/serialization-critical classes in release builds | Prevents release-only crashes after shrinking |

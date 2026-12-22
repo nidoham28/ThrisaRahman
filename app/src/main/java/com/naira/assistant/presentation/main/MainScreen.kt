@@ -193,6 +193,7 @@ fun MainScreen(
     val voice = rememberVoiceSession()
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val chatBusyStatus by viewModel.busyStatus.collectAsStateWithLifecycle()
+    val chatAwaitingApproval by viewModel.awaitingApproval.collectAsStateWithLifecycle()
     val currentSessionMood by viewModel.currentSessionMood.collectAsStateWithLifecycle()
     val pendingVideo by viewModel.pendingVideo.collectAsStateWithLifecycle()
     val isImeVisible = WindowInsets.isImeVisible
@@ -305,8 +306,10 @@ fun MainScreen(
                         Tab.CHAT -> ChatPage(
                             messages = messages,
                             busyStatus = chatBusyStatus,
+                            awaitingApproval = chatAwaitingApproval,
                             onSend = { text, imageUri -> viewModel.sendMessageStream(text, imageUri) },
                             onOpenImage = { imageUri -> viewedImage = imageUri },
+                            onResolveTool = viewModel::resolveToolApproval,
                             onClearChat = viewModel::newChat,
                             onStop = viewModel::cancelCurrent,
                         )

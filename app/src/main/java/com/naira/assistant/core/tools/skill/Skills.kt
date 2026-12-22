@@ -74,8 +74,8 @@ internal object Skills {
     private val useTermuxTerminal = SkillDefinition(
         id = "use_termux_terminal",
         title = "Use the Termux terminal",
-        summary = "Runs safe Termux commands, manages packages, and works with files in the Termux workspace.",
-        tags = listOf("terminal", "termux", "shell", "command", "diagnostics"),
+        summary = "Runs safe Termux commands through the stable plain-text terminal interface, manages packages, and works with files in the Termux workspace.",
+        tags = listOf("terminal", "termux", "shell", "command", "diagnostics", "plain text"),
         origin = SkillOrigin.BUILT_IN,
         whenToUse = listOf(
             "The user asks to run a Termux command, manage packages, inspect package status, or create a workspace file or directory.",
@@ -87,7 +87,7 @@ internal object Skills {
         steps = listOf(
             SkillStep(
                 tool = null,
-                instruction = "Use one command at a time. Normal Termux package install, remove, update, upgrade, and query operations need no extra approval. " +
+                instruction = "Use one plain command at a time through the stable terminal interface. Normal Termux package install, remove, update, upgrade, and query operations need no extra approval. " +
                     "Workspace script files in supported formats (python, shell, node, ruby, perl, lua, php) run directly with their interpreter. " +
                     "Phone data or device information access, network access, scripts outside the workspace, and unclassified commands require user approval. " +
                     "Root/system-level commands and security-scanning or exploitation tools are always blocked. " +
@@ -95,16 +95,20 @@ internal object Skills {
             ),
             SkillStep(
                 tool = TERMUX_COMMAND_TOOL_NAME,
-                instruction = "Run a requested Termux command with run_command; use install_package, remove_package, or get_package for package operations. Low-risk package and workspace script actions run directly. Sensitive commands pause for user approval; never work around a blocked command. Create a .py file in the workspace, then run it from the workspace with python3 <file>.",
-                arguments = """Run: `{"action":"run_command","command":"pkg update"}`. Create a workspace text file: `{"action":"write_text_file","path":"notes.txt","content":"<text>"}`. Create a directory: `{"action":"create_directory","path":"reports"}`. Install, remove, or query: `{"action":"install_package","package":"python"}`, `{"action":"remove_package","package":"python"}`, or `{"action":"get_package","package":"python"}`.""",
+                instruction = "Run a requested Termux command with the run_command action and one plain command string; use install_package, remove_package, or get_package for package operations. Low-risk package and workspace script actions run directly. Sensitive commands pause for user approval; never work around a blocked command. Create a .py file in the workspace, then run it from the workspace with python3 <file>. The tool returns the stable interface's plain terminal output, never JSON.",
+                arguments = "Set action to run_command and pass one plain command string in command, such as pkg update. " +
+                    "Set action to install_package, remove_package, or get_package and pass the package name in package. " +
+                    "Set action to write_text_file and pass a relative path and content, or set action to create_directory and pass a relative path.",
             ),
             SkillStep(
                 tool = null,
-                instruction = "Report the actual result. Distinguish a non-zero exit or unavailable command from success, confirm created paths or package results, and do not claim more than the result shows.",
+                instruction = "Report the actual plain-text result. Distinguish a non-zero exit or unavailable command from success, confirm created paths or package results, and do not claim more than the result shows. Never wrap or reformat terminal output as JSON.",
             ),
         ),
         knowledge = listOf(
             "Approval requirements are determined by command risk, not by a fixed command or package allowlist. An approval request is not permission to bypass the root/system command block.",
+            "The stable terminal interface accepts one command string and returns plain terminal output. It strips ANSI escapes and carriage-return progress noise, keeps the tail of long output, and appends the exit code only when the command fails; a successful command with no output reports that it finished without output.",
+            "Never wrap, reformat, or invent terminal output as JSON. Report the plain terminal result the interface returned.",
             "Workspace writes are confined to the app's Termux workspace, create new text files, and never overwrite existing files.",
             "Workspace scripts run with the workspace as the working directory; create a .py script and run `python3 script.py` without changing directories.",
             "Supported script formats include .py, .sh, .js, .mjs, .cjs, .rb, .pl, .lua, .php, .bash, .zsh, and .fish.",
@@ -113,10 +117,11 @@ internal object Skills {
         pitfalls = listOf(
             "Trying to hide a blocked root/system command in a wrapper or shell expression.",
             "Claiming success when the command failed or a write/install did not complete.",
+            "Reformatting terminal output as JSON instead of returning the plain-text result.",
         ),
         successCriteria = listOf(
             "Only the user's requested operation was submitted; sensitive operations were approved before execution.",
-            "The reported result matches the command output or workspace/package result.",
+            "The reported result matches the plain-text command output or workspace/package result.",
         ),
     )
 

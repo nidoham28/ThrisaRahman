@@ -60,6 +60,7 @@ import com.naira.assistant.ai.AgentEvent
 import com.naira.assistant.ai.AgentFinishReason
 import com.naira.assistant.ai.core.MessageRole
 import com.naira.assistant.ai.core.ReasoningLevel
+import com.naira.assistant.ai.chat.ToolApprovalState
 import com.naira.assistant.ai.chat.UIMessage as AgentMessage
 import com.naira.assistant.ai.chat.UIMessagePart as AgentPart
 import androidx.core.net.toUri
@@ -98,9 +99,11 @@ data class UiToolCall(
     val isRunning: Boolean,
     val isError: Boolean,
     val result: String,
+    val approvalPending: Boolean = false,
 )
 
 private data class AgentRunContext(
+    val userId: Long,
     val assistantId: Long,
     val requestHistory: List<AgentMessage>,
     val provider: AssistantProvider,
@@ -114,6 +117,12 @@ private data class AgentRunContext(
     val resolvedRequest: ResolvedRequest? = null,
     var generatedImageUri: String? = null,
     var generatedImageSavedTo: String? = null,
+)
+
+/** A run paused on a tool that needs the user's approval before it can continue. */
+private data class PendingAgentRun(
+    val context: AgentRunContext,
+    val assistantMessage: AgentMessage,
 )
 
 private val toolDisplayJson = Json { prettyPrint = true }
@@ -151,11 +160,12 @@ internal fun List<AgentPart.Tool>.toUiToolCalls(): List<UiToolCall> = map { tool
         } == true
     val executionFailure =
         (parsed?.get("success") as? JsonPrimitive)?.booleanOrNull == false
+    val approvalPending = tool.approvalState is ToolApprovalState.Pending
     UiToolCall(
         id = tool.toolCallId,
         name = tool.toolName,
         input = tool.input.toPrettyJsonOrNull() ?: tool.input,
-        isRunning = !tool.isExecuted,
+        isRunning = !tool.isExecuted && !approvalPending,
         isError = parsed?.containsKey("error") == true ||
                 executionFailure ||
                 specialistFailure,
@@ -163,6 +173,7 @@ internal fun List<AgentPart.Tool>.toUiToolCalls(): List<UiToolCall> = map { tool
             rawResult.isBlank() -> ""
             else -> rawResult.toPrettyJsonOrNull() ?: rawResult
         },
+        approvalPending = approvalPending,
     )
 }
 
@@ -286,6 +297,12 @@ class AssistantViewModel(
     /** Null = idle; non-null = a one-line "what is happening right now" status. */
     private val _busyStatus = MutableStateFlow<String?>(null)
     val busyStatus: StateFlow<String?> = _busyStatus.asStateFlow()
+
+    /** True while the current turn is paused on a tool that needs the user's approval. */
+    private val _awaitingApproval = MutableStateFlow(false)
+    val awaitingApproval: StateFlow<Boolean> = _awaitingApproval.asStateFlow()
+
+    private var pendingAgentRun: PendingAgentRun? = null
     private val sessionMoods = mutableListOf<String>()
     private val _currentSessionMood = MutableStateFlow<String?>(null)
     val currentSessionMood: StateFlow<String?> = _currentSessionMood.asStateFlow()
@@ -601,6 +618,8 @@ class AssistantViewModel(
     fun newChat() {
         chatGeneration++
         currentJob?.cancel()
+        pendingAgentRun = null
+        _awaitingApproval.value = false
         modelHistory.clear()
         sessionMoods.clear()
         _currentSessionMood.value = null
@@ -614,6 +633,8 @@ class AssistantViewModel(
     fun dispose() {
         assistantApi.close()
         activeApiKey = null
+        pendingAgentRun = null
+        _awaitingApproval.value = false
     }
 
     override fun onCleared() {
@@ -624,7 +645,7 @@ class AssistantViewModel(
 
     private fun runChat(message: String, streaming: Boolean, imageUri: String? = null) {
         if (message.isBlank() && imageUri == null) return
-        if (_busyStatus.value != null) return
+        if (_busyStatus.value != null || _awaitingApproval.value) return
 
         val userId = nextMessageId()
         _messages.update { it + UiMessage(userId, message, isUser = true, imageUri = imageUri) }
@@ -675,6 +696,7 @@ class AssistantViewModel(
                 val requestHistory = modelHistory.toList() + userTurn
                 collectAgentRun(
                     AgentRunContext(
+                        userId = userId,
                         assistantId = assistantId,
                         requestHistory = requestHistory,
                         provider = provider,
@@ -693,16 +715,143 @@ class AssistantViewModel(
                 )
             } catch (e: CancellationException) {
                 if (streaming) markCancelled(assistantId)
+                restoreInterruptedApproval(assistantId)
                 throw e
             } catch (t: Exception) {
+                restoreInterruptedApproval(assistantId)
                 if (requestGeneration == chatGeneration) showError(assistantId, streaming, t, provider)
             } finally {
                 if (requestGeneration == chatGeneration) {
-                    persistTurn(userId, assistantId)
+                    // A turn paused on approval is persisted once its resumed run finishes.
+                    if (pendingAgentRun?.context?.assistantId != assistantId) {
+                        persistTurn(userId, assistantId)
+                    }
                     _busyStatus.value = null
                     currentJob = null
                 }
             }
+        }
+    }
+
+    /**
+     * Applies the user's decision for a tool call that paused the run.
+     *
+     * The paused assistant message is resumed as-is so the agent continues with the approved
+     * action (or an explicit denial error) instead of losing the work already done this turn.
+     */
+    fun resolveToolApproval(assistantId: Long, toolCallId: String, approved: Boolean) {
+        if (_busyStatus.value != null) return
+        val pending = pendingAgentRun ?: return
+        if (pending.context.assistantId != assistantId) return
+
+        var changed = false
+        val updated = pending.assistantMessage.copy(
+            parts = pending.assistantMessage.parts.map { part ->
+                if (part is AgentPart.Tool &&
+                    part.toolCallId == toolCallId &&
+                    part.approvalState is ToolApprovalState.Pending
+                ) {
+                    changed = true
+                    part.copy(
+                        approvalState = if (approved) {
+                            ToolApprovalState.Approved
+                        } else {
+                            ToolApprovalState.Denied("Denied by user")
+                        },
+                    )
+                } else {
+                    part
+                }
+            },
+        )
+        if (!changed) return
+
+        pendingAgentRun = pending.copy(assistantMessage = updated)
+        _busyStatus.value = if (approved) "Resuming approved action..." else "Applying your decision..."
+        if (updated.getTools().none { it.isPending }) _awaitingApproval.value = false
+        if (pending.context.requestGeneration == chatGeneration) {
+            renderUiToolCalls(
+                context = pending.context,
+                toolCalls = updated.getTools().toUiToolCalls(),
+                decoded = runCatching {
+                    decodeAssistantTurn(updated.toText(), isFinal = false)
+                }.getOrNull(),
+                stepLimitReached = false,
+            )
+        }
+        currentJob = viewModelScope.launch {
+            val requestGeneration = pending.context.requestGeneration
+            try {
+                collectAgentRun(pending.context, updated)
+            } catch (e: CancellationException) {
+                if (requestGeneration == chatGeneration) {
+                    markCancelled(assistantId)
+                    restoreInterruptedApproval(assistantId)
+                }
+                throw e
+            } catch (t: Exception) {
+                if (requestGeneration == chatGeneration) {
+                    restoreInterruptedApproval(assistantId)
+                    showError(assistantId, pending.context.streaming, t, pending.context.provider)
+                }
+            } finally {
+                if (requestGeneration == chatGeneration) {
+                    if (pendingAgentRun?.context?.assistantId != assistantId) {
+                        persistTurn(pending.context.userId, assistantId)
+                    }
+                    _busyStatus.value = null
+                    currentJob = null
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns an interrupted approval run to its paused state.
+     *
+     * A tool marked Approved that never finished executing goes back to Pending so the user can
+     * try again; a run whose approval was already consumed is closed normally.
+     */
+    private fun restoreInterruptedApproval(assistantId: Long) {
+        val pending = pendingAgentRun ?: return
+        if (pending.context.assistantId != assistantId) return
+        val restored = pending.assistantMessage.copy(
+            parts = pending.assistantMessage.parts.map { part ->
+                if (part is AgentPart.Tool &&
+                    !part.isExecuted &&
+                    part.approvalState == ToolApprovalState.Approved
+                ) {
+                    part.copy(
+                        approvalState = ToolApprovalState.Pending,
+                        startedAt = null,
+                        finishedAt = null,
+                    )
+                } else {
+                    part
+                }
+            },
+        )
+        pendingAgentRun = PendingAgentRun(pending.context, restored)
+        val stillAwaitingApproval = restored.getTools().any {
+            it.approvalState is ToolApprovalState.Pending
+        }
+        if (stillAwaitingApproval) {
+            _awaitingApproval.value = true
+        } else {
+            _awaitingApproval.value = false
+            modelHistory.clear()
+            modelHistory += compactConversationHistory(pending.context.requestHistory + restored)
+            pendingAgentRun = null
+        }
+        if (pending.context.requestGeneration == chatGeneration) {
+            renderUiToolCalls(
+                context = pending.context,
+                toolCalls = restored.getTools().toUiToolCalls(),
+                decoded = runCatching {
+                    decodeAssistantTurn(restored.toText(), isFinal = false)
+                }.getOrNull(),
+                stepLimitReached = false,
+            )
         }
     }
 
@@ -755,6 +904,8 @@ class AssistantViewModel(
         if (id.isBlank() || id == sessionId && _messages.value.isNotEmpty()) return
         chatGeneration++
         currentJob?.cancel()
+        pendingAgentRun = null
+        _awaitingApproval.value = false
         _busyStatus.value = null
         viewModelScope.launch {
             val stored = try {
@@ -785,11 +936,16 @@ class AssistantViewModel(
 
     private fun newSessionId(): String = UUID.randomUUID().toString()
 
-    private suspend fun collectAgentRun(context: AgentRunContext) {
+    private suspend fun collectAgentRun(
+        context: AgentRunContext,
+        resumeMessage: AgentMessage? = null,
+    ) {
         var finishedMessage: AgentMessage? = null
+        var finishedReason: AgentFinishReason? = null
         val completedSpecialists = AtomicInteger()
         var delegatedSpecialists = 0
         val requestHistory = context.requestHistory
+        if (resumeMessage != null) pendingAgentRun = PendingAgentRun(context, resumeMessage)
 
         val toolDispatcher = ToolCallDispatcher(
             context = appContext,
@@ -846,7 +1002,7 @@ class AssistantViewModel(
 
         assistantApi.streamChat(
             apiKey = context.apiKey,
-            messages = requestHistory,
+            messages = requestHistory + listOfNotNull(resumeMessage),
             systemPrompt = buildInstructions(),
             toolDefinitions = CommandExecution.definitionsFor(appContext),
             executeTool = executeTool,
@@ -865,15 +1021,17 @@ class AssistantViewModel(
 
             if (event is AgentEvent.Finished) {
                 finishedMessage = assistantMessage
+                finishedReason = event.reason
             }
+            // Only a completed turn must contain a readable reply. A run that paused for tool
+            // approval or hit the step limit legitimately ends on tool calls without text.
+            val completed = event is AgentEvent.Finished &&
+                event.reason == AgentFinishReason.Completed
             val decoded = decodeAssistantTurn(
                 raw = assistantMessage.toText(),
-                isFinal = event is AgentEvent.Finished,
+                isFinal = completed,
             )
-            if (event is AgentEvent.Finished &&
-                event.reason == AgentFinishReason.Completed &&
-                context.requestGeneration == chatGeneration
-            ) {
+            if (completed && context.requestGeneration == chatGeneration) {
                 decoded?.mood?.let { mood ->
                     sessionMoods += mood
                     _currentSessionMood.value = mostFrequentAssistantMood(sessionMoods)
@@ -900,7 +1058,10 @@ class AssistantViewModel(
                         context.generatedImageSavedTo = null
                     }
                 }
-                if (!tool.isExecuted && context.requestGeneration == chatGeneration) {
+                if (!tool.isExecuted &&
+                    tool.approvalState !is ToolApprovalState.Pending &&
+                    context.requestGeneration == chatGeneration
+                ) {
                     _busyStatus.value = "Running tool: ${tool.toolName}..."
                 }
             }
@@ -913,13 +1074,23 @@ class AssistantViewModel(
                     stepLimitReached = event is AgentEvent.Finished &&
                         event.reason == AgentFinishReason.StepLimitReached,
                 )
+                if (pendingAgentRun?.context?.assistantId == context.assistantId) {
+                    pendingAgentRun = PendingAgentRun(context, assistantMessage)
+                }
             }
         }
 
         val finalMessage = finishedMessage ?: return
         if (context.requestGeneration != chatGeneration) return
-        modelHistory.clear()
-        modelHistory += compactConversationHistory(context.requestHistory + finalMessage)
+        if (finishedReason is AgentFinishReason.AwaitingApproval) {
+            pendingAgentRun = PendingAgentRun(context, finalMessage)
+            _awaitingApproval.value = true
+        } else {
+            pendingAgentRun = null
+            _awaitingApproval.value = false
+            modelHistory.clear()
+            modelHistory += compactConversationHistory(context.requestHistory + finalMessage)
+        }
     }
 
     private fun renderUiToolCalls(

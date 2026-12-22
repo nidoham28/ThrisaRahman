@@ -86,6 +86,11 @@ internal fun decodeAssistantResponse(raw: String, isFinal: Boolean): AssistantRe
     if (plainText != null) return AssistantResponse(plainText, mood = null)
 
     if (isFinal) {
+        // Long replies (code, HTML, multi-line text) can carry raw newlines or unescaped
+        // quotes that break strict JSON parsing. The response text is still recoverable.
+        extractPartialResponse(raw)?.takeIf(String::isNotBlank)?.let { response ->
+            return AssistantResponse(response, mood = null)
+        }
         throw IllegalStateException(
             "The assistant returned an invalid response format. Please try again."
         )
@@ -336,7 +341,17 @@ private fun extractPartialResponse(raw: String): String? {
     while (index < raw.length) {
         val char = raw[index++]
         when {
-            char == '"' -> return result.toString()
+            char == '"' -> {
+                // A quote closes the JSON string only when the rest of the input ends or
+                // continues the JSON object. Otherwise it is an unescaped quote inside a
+                // malformed reply and the text after it still belongs to the response.
+                var lookahead = index
+                while (lookahead < raw.length && raw[lookahead].isWhitespace()) lookahead++
+                if (lookahead >= raw.length || raw[lookahead] == ',' || raw[lookahead] == '}') {
+                    return result.toString()
+                }
+                result.append(char)
+            }
             char != '\\' -> result.append(char)
             index >= raw.length -> return result.toString()
             else -> when (val escaped = raw[index++]) {

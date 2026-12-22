@@ -74,7 +74,18 @@ class AssistantTurnDecodingTest {
     }
 
     @Test
-    fun `empty output decodes to nothing`() {
+    fun `recovers the newest round when its final JSON is truncated`() {
+        val raw = """{"response":"Let me check the terminal skill.","mood":"Focused"}""" +
+            """{"response":"I built the page and opened it in Chrome."""
+
+        assertEquals(
+            AssistantResponse("I built the page and opened it in Chrome.", null),
+            decodeAssistantTurn(raw, isFinal = true),
+        )
+    }
+
+    @Test
+    fun `empty output decodes to nothing when the turn is not complete`() {
         assertNull(decodeAssistantTurn("", isFinal = false))
     }
 }

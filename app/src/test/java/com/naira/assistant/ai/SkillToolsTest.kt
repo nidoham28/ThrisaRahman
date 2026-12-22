@@ -145,6 +145,19 @@ class SkillToolsTest {
                 it.jsonPrimitive.content.contains("never overwrite")
             },
         )
+        assertTrue(
+            result.getValue("knowledge").jsonArray.any {
+                it.jsonPrimitive.content.contains("plain terminal output")
+            },
+        )
+        assertTrue(
+            result.getValue("knowledge").jsonArray.any {
+                it.jsonPrimitive.content.contains("as JSON")
+            },
+        )
+        assertFalse(
+            terminalStep.getValue("arguments").jsonPrimitive.content.contains("{\"action\""),
+        )
     }
 
     @Test

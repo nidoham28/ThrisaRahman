@@ -129,6 +129,21 @@ class AssistantToolMappingTest {
     }
 
     @Test
+    fun `pending approval tool is marked pending instead of running`() {
+        val call = listOf(
+            AgentPart.Tool(
+                toolCallId = "approval-1",
+                toolName = "termux_command",
+                input = """{"action":"run_command","command":"python3 server.py"}""",
+                approvalState = com.naira.assistant.ai.chat.ToolApprovalState.Pending,
+            ),
+        ).toUiToolCalls().single()
+
+        assertTrue(call.approvalPending)
+        assertFalse(call.isRunning)
+    }
+
+    @Test
     fun `tool calls are presented as running until execution finishes`() {
         val call = listOf(
             AgentPart.Tool(

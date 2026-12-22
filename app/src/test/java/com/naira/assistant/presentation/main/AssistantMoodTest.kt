@@ -68,6 +68,31 @@ class AssistantMoodTest {
     }
 
     @Test
+    fun `recovers a truncated final response payload`() {
+        assertEquals(
+            AssistantResponse("I created the website and opened it.", null),
+            decodeAssistantResponse(
+                """{"response":"I created the website and opened it.""",
+                isFinal = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `recovers a final response with unescaped quotes or raw newlines`() {
+        assertEquals(
+            AssistantResponse(
+                "Use <div class=\"hero\">\nthen open it",
+                null,
+            ),
+            decodeAssistantResponse(
+                "{\"response\":\"Use <div class=\"hero\">\nthen open it\",\"mood\":\"Happy\"}",
+                isFinal = true,
+            ),
+        )
+    }
+
+    @Test
     fun `rejects missing responses and non-string response values`() {
         listOf(
             """{"response":42,"mood":"Happy"}""",
