@@ -11,6 +11,7 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terminal
@@ -62,6 +63,24 @@ internal object PermissionsSettingsPage : CategoryNameUi() {
                             label = "Sensitive Command",
                             checked = context.state.sensitiveCommandAllowed,
                             onCheckedChange = context.onToggleSensitiveCommand,
+                        )
+                    },
+                ),
+                SettingsNode.Item(
+                    id = "remember-conversations",
+                    title = "Remember conversations",
+                    subtitle = if (context.state.longTermMemoryEnabled)
+                        "New messages are saved locally and recalled when relevant"
+                    else "Nothing new is saved or recalled; existing memories stay",
+                    icon = Icons.Outlined.Psychology,
+                    onClick = {
+                        context.onToggleLongTermMemory(!context.state.longTermMemoryEnabled)
+                    },
+                    trailing = {
+                        TrailingSwitch(
+                            label = "Remember conversations",
+                            checked = context.state.longTermMemoryEnabled,
+                            onCheckedChange = context.onToggleLongTermMemory,
                         )
                     },
                 ),

@@ -19,6 +19,7 @@ import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.domain.settings.EmailContactStorage
 import com.naira.assistant.domain.settings.Gender
 import com.naira.assistant.domain.settings.InterfaceSettingsStorage
+import com.naira.assistant.domain.settings.LongTermMemorySettingsStorage
 import com.naira.assistant.domain.settings.NetworkSettingsStorage
 import com.naira.assistant.domain.settings.RelationType
 import com.naira.assistant.domain.settings.SensitiveCommandSettingsStorage
@@ -42,6 +43,7 @@ internal class SettingsState(
     private val emailContactStorage = EmailContactStorage(context)
     private val backgroundWakeWordSettingsStorage = BackgroundWakeWordSettingsStorage(context)
     private val sensitiveCommandSettingsStorage = SensitiveCommandSettingsStorage(context)
+    private val longTermMemorySettingsStorage = LongTermMemorySettingsStorage(context)
     var theme by mutableStateOf(userSettingsStorage.getTheme())
     var fontSize by mutableStateOf(userSettingsStorage.getFontSize())
     var selectedProvider by mutableStateOf(storage.getSelectedProvider(currentUserId()))
@@ -98,6 +100,7 @@ internal class SettingsState(
     )
     var wakeWordServiceEnabled by mutableStateOf(backgroundWakeWordSettingsStorage.isServiceEnabled())
     var sensitiveCommandAllowed by mutableStateOf(sensitiveCommandSettingsStorage.isAllowed())
+    var longTermMemoryEnabled by mutableStateOf(longTermMemorySettingsStorage.isEnabled())
     var liveModel by mutableStateOf(speechStorage.getLiveModel())
     var geminiTtsVoice by mutableStateOf(speechStorage.getGeminiTtsVoice(assistantStorage.getCharacter()))
     var customTtsVoice by mutableStateOf(speechStorage.getCustomTtsVoice())
@@ -129,6 +132,11 @@ internal class SettingsState(
     fun saveSensitiveCommandAllowed(enabled: Boolean) {
         sensitiveCommandSettingsStorage.setAllowed(enabled)
         sensitiveCommandAllowed = sensitiveCommandSettingsStorage.isAllowed()
+    }
+
+    fun saveLongTermMemoryEnabled(enabled: Boolean) {
+        longTermMemorySettingsStorage.setEnabled(enabled)
+        longTermMemoryEnabled = longTermMemorySettingsStorage.isEnabled()
     }
 
     fun keyFor(provider: AssistantProvider): String = when (provider) {

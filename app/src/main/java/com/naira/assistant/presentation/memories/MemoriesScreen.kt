@@ -33,8 +33,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -70,7 +68,6 @@ import com.naira.assistant.core.theme.ErrorSoft
 import com.naira.assistant.core.theme.Night
 import com.naira.assistant.core.theme.TextHigh
 import com.naira.assistant.core.theme.TextSoft
-import com.naira.assistant.domain.settings.LongTermMemorySettingsStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -87,8 +84,8 @@ private val FieldSurfaceUnfocused = Color(0xFF0C1420)
  * Full-screen Memories destination, reached from the navigation drawer.
  *
  * Shows the device-local long-term memories the Koog `LongTermMemory` feature has stored
- * for the signed-in account (or the device while signed out), and lets the user turn the
- * feature off or forget individual details.
+ * for the signed-in account (or the device while signed out) and lets the user forget
+ * individual details. The on/off switch lives in Settings → Permissions.
  */
 @Composable
 fun MemoriesScreen(
@@ -98,11 +95,9 @@ fun MemoriesScreen(
 ) {
     val context = LocalContext.current
     val storage = remember { SqliteMemoryStorage.getInstance(context) }
-    val toggleStorage = remember { LongTermMemorySettingsStorage(context) }
     val authService = remember { SupabaseAuthService() }
     val scope = rememberCoroutineScope()
 
-    var enabled by remember { mutableStateOf(toggleStorage.isEnabled()) }
     var memories by remember { mutableStateOf<List<StoredMemory>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var authReady by remember { mutableStateOf(false) }
@@ -149,14 +144,12 @@ fun MemoriesScreen(
             subtitle = "Long-term memory for $assistantName",
         )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(6.dp))
 
-        MemoryToggleRow(
-            enabled = enabled,
-            onEnabledChange = { value ->
-                enabled = value
-                toggleStorage.setEnabled(value)
-            },
+        Text(
+            text = "Toggle this feature in Settings → Permissions.",
+            color = TextSoft,
+            fontSize = 12.sp,
         )
 
         Spacer(Modifier.height(12.dp))
@@ -199,7 +192,7 @@ fun MemoriesScreen(
 }
 
 // ──────────────────────────────────────────────────────────────────────────
-// Top bar / toggle / search
+// Top bar / search
 // ──────────────────────────────────────────────────────────────────────────
 
 @Composable
@@ -238,51 +231,6 @@ private fun MemoriesTopBar(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun MemoryToggleRow(
-    enabled: Boolean,
-    onEnabledChange: (Boolean) -> Unit,
-) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(CardShape)
-            .background(CardBrush)
-            .border(1.dp, CardStroke, CardShape)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = "Remember conversations",
-                color = TextHigh,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = if (enabled) {
-                    "New messages are saved locally and recalled when relevant."
-                } else {
-                    "Nothing new is saved or recalled. Existing memories stay here."
-                },
-                color = TextSoft,
-                fontSize = 12.sp,
-            )
-        }
-        Switch(
-            checked = enabled,
-            onCheckedChange = onEnabledChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Night,
-                checkedTrackColor = Aqua,
-                uncheckedThumbColor = TextSoft,
-                uncheckedTrackColor = CardStroke,
-            ),
-        )
     }
 }
 

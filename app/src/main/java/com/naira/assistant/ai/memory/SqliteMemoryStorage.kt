@@ -77,7 +77,8 @@ class SqliteMemoryStorage private constructor(
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Future schema migrations
+        if (oldVersion < 2) cleanupLegacyDuplicates(db)
+        if (oldVersion < 3) normalizeLegacyContent(db)
     }
 
     // ------------------------------------------------------------- Koog WriteStorage
@@ -85,19 +86,30 @@ class SqliteMemoryStorage private constructor(
     override suspend fun add(documents: List<TextDocument>, namespace: String?): List<String> =
         withContext(Dispatchers.IO) {
             dbMutex.withLock {
+                val ns = namespaceOrDefault(namespace)
                 val now = System.currentTimeMillis()
+                val existing = listLocked(ns, MAX_SEARCH_CANDIDATES)
+                val accepted = mutableListOf<String>()
                 val ids = mutableListOf<String>()
                 documents.forEach { doc ->
+                    val content = doc.content.trim()
+                    if (content.isEmpty()) return@forEach
+                    if (existing.any { MemoryDuplicateDetector.isDuplicate(it.content, content) } ||
+                        accepted.any { MemoryDuplicateDetector.isDuplicate(it, content) }
+                    ) {
+                        return@forEach
+                    }
                     val recordId = doc.id ?: UUID.randomUUID().toString()
                     writableDatabase.insertWithOnConflict(
                         TABLE_MEMORY,
                         null,
-                        valuesOf(recordId, namespaceOrDefault(namespace), doc, now, now),
+                        valuesOf(recordId, ns, doc, now, now),
                         SQLiteDatabase.CONFLICT_IGNORE,
                     )
+                    accepted += content
                     ids += recordId
                 }
-                pruneLocked(namespaceOrDefault(namespace))
+                pruneLocked(ns)
                 ids
             }
         }
@@ -221,9 +233,12 @@ class SqliteMemoryStorage private constructor(
         put(COL_UPDATED_AT, updatedAt)
     }
 
-    private fun listLocked(namespace: String, limit: Int): List<StoredMemory> {
+    private fun listLocked(namespace: String, limit: Int): List<StoredMemory> =
+        queryMemories(readableDatabase, namespace, limit)
+
+    private fun queryMemories(db: SQLiteDatabase, namespace: String, limit: Int): List<StoredMemory> {
         val memories = mutableListOf<StoredMemory>()
-        readableDatabase.query(
+        db.query(
             TABLE_MEMORY,
             arrayOf(COL_RECORD_ID, COL_NAMESPACE, COL_CONTENT, COL_ROLE, COL_CREATED_AT, COL_UPDATED_AT),
             "$COL_NAMESPACE = ?",
@@ -245,6 +260,90 @@ class SqliteMemoryStorage private constructor(
             }
         }
         return memories
+    }
+
+    /**
+     * Removes legacy duplicate rows created before extraction was user-only and the store
+     * gained near-duplicate suppression: each fact was stored once from the user's message
+     * and once from the assistant's acknowledgement. Keeps the user statement and drops any
+     * other row that says the same thing.
+     */
+    private fun cleanupLegacyDuplicates(db: SQLiteDatabase) {
+        val namespaces = mutableSetOf<String>()
+        db.query(TABLE_MEMORY, arrayOf(COL_NAMESPACE), null, null, null, null, null).use { cursor ->
+            while (cursor.moveToNext()) namespaces += cursor.getString(0)
+        }
+        namespaces.forEach { namespace ->
+            val rows = queryMemories(db, namespace, MAX_SEARCH_CANDIDATES)
+            val ordered = rows.sortedWith(
+                compareBy<StoredMemory> { if (it.role == "user") 0 else 1 }
+                    .thenByDescending { it.updatedAtMs },
+            )
+            val kept = mutableListOf<String>()
+            ordered.forEach { row ->
+                if (kept.any { MemoryDuplicateDetector.isDuplicate(it, row.content) }) {
+                    db.delete(
+                        TABLE_MEMORY,
+                        "$COL_RECORD_ID = ? AND $COL_NAMESPACE = ?",
+                        arrayOf(row.recordId, namespace),
+                    )
+                } else {
+                    kept += row.content
+                }
+            }
+        }
+    }
+
+    /**
+     * Rewrites legacy notes saved before directive prefixes were stripped, so rows like
+     * "Remember that I'm from Bogura" become "I'm from Bogura". Rows that collapse to the
+     * same fact are removed and the surviving row's id is recomputed to match the
+     * content-hash used by new ingestion.
+     */
+    private fun normalizeLegacyContent(db: SQLiteDatabase) {
+        val namespaces = mutableSetOf<String>()
+        db.query(TABLE_MEMORY, arrayOf(COL_NAMESPACE), null, null, null, null, null).use { cursor ->
+            while (cursor.moveToNext()) namespaces += cursor.getString(0)
+        }
+        namespaces.forEach { namespace ->
+            val rows = queryMemories(db, namespace, MAX_SEARCH_CANDIDATES)
+            val kept = mutableListOf<String>()
+            rows.forEach { row ->
+                val normalized = ConversationMemoryExtractor.normalizeContent(row.content)
+                val drop = normalized.length < ConversationMemoryExtractor.MIN_CONTENT_CHARS ||
+                    kept.any { MemoryDuplicateDetector.isDuplicate(it, normalized) }
+                if (drop) {
+                    db.delete(
+                        TABLE_MEMORY,
+                        "$COL_RECORD_ID = ? AND $COL_NAMESPACE = ?",
+                        arrayOf(row.recordId, namespace),
+                    )
+                } else {
+                    kept += normalized
+                    if (normalized != row.content) {
+                        val newId = ConversationMemoryExtractor.recordId(row.role, normalized)
+                        db.delete(
+                            TABLE_MEMORY,
+                            "$COL_RECORD_ID = ? AND $COL_NAMESPACE = ?",
+                            arrayOf(row.recordId, namespace),
+                        )
+                        db.insertWithOnConflict(
+                            TABLE_MEMORY,
+                            null,
+                            ContentValues().apply {
+                                put(COL_RECORD_ID, newId)
+                                put(COL_NAMESPACE, namespace)
+                                put(COL_CONTENT, normalized)
+                                put(COL_ROLE, row.role)
+                                put(COL_CREATED_AT, row.createdAtMs)
+                                put(COL_UPDATED_AT, row.updatedAtMs)
+                            },
+                            SQLiteDatabase.CONFLICT_IGNORE,
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun getByRecordIdLocked(recordId: String, namespace: String): TextDocument? {
@@ -300,7 +399,7 @@ class SqliteMemoryStorage private constructor(
         const val MAX_SEARCH_CANDIDATES = 4_000
         const val DEFAULT_LIST_LIMIT = 200
         private const val DATABASE_NAME = "naira_memory.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 3
 
         @Volatile
         private var instance: SqliteMemoryStorage? = null

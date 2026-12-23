@@ -599,6 +599,7 @@ fun SettingsScreen(
         },
         onLogout = { showLogoutConfirmation = true },
         onToggleSensitiveCommand = { enabled -> state.saveSensitiveCommandAllowed(enabled) },
+        onToggleLongTermMemory = { enabled -> state.saveLongTermMemoryEnabled(enabled) },
     )
     val root = buildTree(pageContext)
     val current = resolveCategory(root, pathIds)

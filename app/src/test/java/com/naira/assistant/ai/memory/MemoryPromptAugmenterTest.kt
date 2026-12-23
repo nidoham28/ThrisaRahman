@@ -103,4 +103,28 @@ class MemoryPromptAugmenterTest {
         val block = (augmented.messages.first() as Message.System).parts.last().text
         assertTrue(block.length <= MemoryPromptAugmenter.MAX_CONTEXT_CHARS + 200)
     }
+
+    @Test
+    fun `deduplicates near-identical retrieved memories`() {
+        val augmented = MemoryPromptAugmenter().augment(
+            prompt,
+            listOf(
+                result("I'm from Bogura Bangladesh"),
+                result("Remember that I'm from Bogura Bangladesh"),
+            ),
+        )
+
+        val block = (augmented.messages.first() as Message.System).parts.last().text
+        assertEquals(1, block.lines().count { it.startsWith("- ") })
+    }
+
+    @Test
+    fun `keeps each memory snippet compact`() {
+        val longNote = result("x".repeat(MemoryPromptAugmenter.MAX_CONTEXT_CHARS))
+        val augmented = MemoryPromptAugmenter().augment(prompt, listOf(longNote))
+
+        val block = (augmented.messages.first() as Message.System).parts.last().text
+        val bullet = block.lines().first { it.startsWith("- ") }
+        assertTrue(bullet.length <= 220)
+    }
 }

@@ -40,4 +40,4 @@ internal fun FunctionalAIAgent.FeatureContext.installConversationMemory(memory: 
     }
 }
 
-private const val RETRIEVAL_TOP_K = 6
+private const val RETRIEVAL_TOP_K = 4

@@ -31,7 +31,7 @@ class ConversationMemoryExtractorTest {
     )
 
     @Test
-    fun `extracts user and assistant text as records with stable ids`() = runTest {
+    fun `stores user statements only and skips assistant acknowledgements`() = runTest {
         val extractor = ConversationMemoryExtractor()
 
         val records = extractor.extract(
@@ -41,10 +41,41 @@ class ConversationMemoryExtractorTest {
             ),
         )
 
-        assertEquals(2, records.size)
-        assertEquals("user", records[0].metadata[ConversationMemoryExtractor.METADATA_ROLE])
-        assertEquals("assistant", records[1].metadata[ConversationMemoryExtractor.METADATA_ROLE])
-        assertTrue(records.all { !it.id.isNullOrBlank() })
+        assertEquals(1, records.size)
+        assertEquals("user", records.single().metadata[ConversationMemoryExtractor.METADATA_ROLE])
+        assertTrue(!records.single().id.isNullOrBlank())
+    }
+
+    @Test
+    fun `strips remember that directive prefix`() = runTest {
+        val extractor = ConversationMemoryExtractor()
+
+        val records = extractor.extract(
+            listOf(userMessage("Remember that I'm from Bogura Bangladesh")),
+        )
+
+        assertEquals(1, records.size)
+        assertEquals("I'm from Bogura Bangladesh", records.single().content)
+    }
+
+    @Test
+    fun `strips polite directive prefixes`() {
+        assertEquals(
+            "my favorite number is 4",
+            ConversationMemoryExtractor.normalizeContent("Please remember that my favorite number is 4."),
+        )
+        assertEquals(
+            "I use dark mode",
+            ConversationMemoryExtractor.normalizeContent("Can you keep in mind that I use dark mode?"),
+        )
+        assertEquals(
+            "I work night shifts",
+            ConversationMemoryExtractor.normalizeContent("Don't forget that I work night shifts"),
+        )
+        assertEquals(
+            "I prefer short answers",
+            ConversationMemoryExtractor.normalizeContent("Note: I prefer short answers"),
+        )
     }
 
     @Test
@@ -88,7 +119,7 @@ class ConversationMemoryExtractorTest {
         )
 
         assertEquals(1, records.size)
-        assertEquals("Remember that my favorite color is blue.", records.single().content)
+        assertEquals("my favorite color is blue", records.single().content)
     }
 
     @Test

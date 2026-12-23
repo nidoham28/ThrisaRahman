@@ -514,9 +514,10 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `ai/model/ModelsDevCatalog.kt` | `ModelInfo`, `ModelsDevCatalog`, provider/model/modality/limit/votes DTOs | Parses models.dev catalog and indexes models under multiple provider id spellings | Rich model data with alias-aware lookup |
 | `ai/memory/StoredMemory.kt` | `StoredMemory` | Persisted long-term memory row shown in the Memories screen | Typed UI/listing model for the memory store |
 | `ai/memory/MemorySearchRanker.kt` | `MemorySearchRanker` (`rank`, `rankScored`) | BM25 keyword ranking of stored memories against a query | Deterministic relevance without on-device embeddings |
-| `ai/memory/ConversationMemoryExtractor.kt` | `ConversationMemoryExtractor` (`DocumentExtractor`) | Converts Koog session messages into content-hashed memory records, skipping system/short turns | Idempotent ingestion of repeating conversation history |
-| `ai/memory/SqliteMemoryStorage.kt` | `SqliteMemoryStorage` (`getInstance`, `namespaceFor`, `list`, `count`, `clear`) | SQLite store implementing Koog `SearchStorage`/`WriteStorage`/`LookupStorage`/`DeletionStorage` with per-user namespaces and record caps | Device-local persistence behind Koog `LongTermMemory` |
-| `ai/memory/MemoryPromptAugmenter.kt` | `MemoryPromptAugmenter` (`PromptAugmenter`) | Injects one idempotent `<long_term_memory>` block into the system message, replacing its previous block | Prevents memory context stacking across multi-step agent runs |
+| `ai/memory/ConversationMemoryExtractor.kt` | `ConversationMemoryExtractor` (`DocumentExtractor`, `normalizeContent`) | Converts Koog session messages into concise content-hashed memory records: user statements only, directive prefixes ("Remember that…") and questions stripped | Idempotent, compact ingestion without assistant-acknowledgement duplicates |
+| `ai/memory/MemoryDuplicateDetector.kt` | `MemoryDuplicateDetector` (`normalize`, `tokens`, `isDuplicate`) | Stop-word-aware Jaccard/subset comparison of memory text | Suppresses near-duplicate memories from restated facts |
+| `ai/memory/SqliteMemoryStorage.kt` | `SqliteMemoryStorage` (`getInstance`, `namespaceFor`, `list`, `count`, `clear`) | SQLite store implementing Koog `SearchStorage`/`WriteStorage`/`LookupStorage`/`DeletionStorage` with per-user namespaces, record caps and legacy-duplicate/prefix cleanup migrations | Device-local persistence behind Koog `LongTermMemory` |
+| `ai/memory/MemoryPromptAugmenter.kt` | `MemoryPromptAugmenter` (`PromptAugmenter`) | Injects one idempotent, deduplicated and size-capped `<long_term_memory>` block into the system message, replacing its previous block | Prevents memory context stacking and keeps prompt context small |
 | `ai/memory/ConversationMemory.kt` | `KoogMemoryRequest`, `installConversationMemory` | Wires Koog `LongTermMemory` retrieval/ingestion settings onto the functional assistant agent | Single integration point for the Koog memory feature |
 | `ai/util/ErrorParser.kt` | `HttpException` and error parsing helpers | Extracts status/message from provider HTTP error bodies | Consistent, user-readable error mapping |
 | `ai/util/FileEncoder.kt` | `EncodedImage`, `ExifTransformType` | Decodes, EXIF-rotates, downscales and JPEG-encodes images for model input | Correct orientation and smaller uploads |
@@ -729,7 +730,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `presentation/main/pages/TermuxPage.kt` | `TermuxPage` | Hosts the full-screen `TerminalScreen` as the Termux destination | Terminal-first UI with no profile or AI-control panels |
 | `features/editor/screen/EditorScreen.kt` | `EditorScreen` | Independent full-screen monospace text editor destination for a Termux workspace file with save, unsaved-change guard and capacity/read errors | Lets users open, edit and save workspace files safely outside the workspace list |
 | `presentation/main/pages/WorkspacePage.kt` | `WorkspacePage`, `WorkspaceToolbar` | Browses Termux workspace folders and files level by level, with parent navigation, refresh, recursive delete and file opening into `EditorScreen` | Lets users inspect and manage all AI- and terminal-created workspace content |
-| `presentation/memories/MemoriesScreen.kt` | `MemoriesScreen` | Full-screen long-term memory browser with on/off toggle, search, delete confirmation and empty state | Users can inspect and forget stored memories |
+| `presentation/memories/MemoriesScreen.kt` | `MemoriesScreen` | Full-screen long-term memory browser with search, delete confirmation, empty state and a pointer to the Settings toggle | Users can inspect and forget stored memories |
 | `presentation/plugins/DescriptionScreen.kt` | `DescriptionScreen` | Detailed description page for a plugin | Explains plugin capabilities before setup |
 | `presentation/plugins/PluginsScreen.kt` | `PluginsScreen`, `MarketPlugin`, `ConfigurablePlugins` | Plugin marketplace/configuration UI; stores and syncs plugin API keys | Enables optional Weather/Cricket plugins safely |
 | `presentation/schedule/ScheduleScreen.kt` | `ScheduleScreen`, `ReminderCard` | Reminder schedule list with status pills and localized trigger formatting | Manage upcoming and completed reminders |
@@ -746,7 +747,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `presentation/settings/page/category/AiProvidersSettingsPage.kt` | `AiProvidersSettingsPage` | Provider cards and per-provider model ID editing | Central AI provider configuration |
 | `presentation/settings/page/category/AssistantSettingsPage.kt` | `AssistantSettingsPage` | Assistant name, character, voice, language and live model settings | Assistant behavior/persona configuration |
 | `presentation/settings/page/category/EmailSettingsPage.kt` | `EmailSettingsPage` | Saved email contacts management | Contact book used by compose tools |
-| `presentation/settings/page/category/PermissionsSettingsPage.kt` | `PermissionsSettingsPage` | Runtime permission overview and request actions | Transparent permission management |
+| `presentation/settings/page/category/PermissionsSettingsPage.kt` | `PermissionsSettingsPage` | Runtime permission overview, request actions and device-local toggles (wake word, sensitive command, remember conversations) | Transparent permission management |
 | `presentation/settings/page/category/ProfileSettingsPage.kt` | `ProfileSettingsPage` | Username, email, phone and gender profile fields | Settings profile data editing |
 | `presentation/settings/page/category/WhatsAppSettingsPage.kt` | `WhatsAppSettingsPage` | Phone number association for messaging | Messaging setup entry in settings |
 | `presentation/settings/permission/SettingsPermissions.kt` | `PermissionStatus`, `PermissionActions`, `MediaAccessLevel`, `PermissionRequestOutcome` | Permission snapshot/request helpers and accessibility enablement checks | Reliable permission state and request outcomes |
@@ -962,6 +963,7 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `core/tools/executor/ToolArgumentParsingTest.kt` | Tag argument parsing |
 | `core/tools/executor/WikipediaToolExecutorTest.kt` | Wikipedia tool handling |
 | `ai/memory/ConversationMemoryExtractorTest.kt` | Memory record extraction, content-hash ids and filtering |
+| `ai/memory/MemoryDuplicateDetectorTest.kt` | Near-duplicate memory detection (user fact vs assistant acknowledgement) |
 | `ai/memory/MemoryPromptAugmenterTest.kt` | Idempotent `<long_term_memory>` prompt augmentation |
 | `ai/memory/MemorySearchRankerTest.kt` | BM25 keyword ranking for memory retrieval |
 | `core/tools/skill/SkillCatalogTest.kt` | Skill catalog validation/search |
