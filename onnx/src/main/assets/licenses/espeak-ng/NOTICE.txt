@@ -1,0 +1,14 @@
+eSpeak NG
+=========
+
+The prebuilt `libttsespeak.so` binaries in `jniLibs/` bundle eSpeak NG
+(https://github.com/espeak-ng/espeak-ng), used here only to convert text to
+IPA phonemes for the Mithi Tiny offline voice.
+
+eSpeak NG is distributed under the GNU General Public License v3 (or later).
+License: https://www.gnu.org/licenses/gpl-3.0.html
+
+Source code: https://github.com/espeak-ng/espeak-ng
+
+The phoneme data files under `assets/espeak-ng-data/` are derived from the
+eSpeak NG data distribution and carry the same license.

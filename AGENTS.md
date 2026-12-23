@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-feat: add Koog long-term memory system with device-local persistence, retrieval and Memories screen
+feat: add offline Neko Speak TTS engine with Mithi Tiny Charvi voice
 
 # AGENTS.md — Naira Assistant
 
@@ -889,6 +889,18 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `com/k2fsa/sherpa/onnx/Vad.kt` | `SileroVadModelConfig`, `TenVadModelConfig`, `VadModelConfig`, `SpeechSegment`, `Vad` | Voice-activity detection and speech segmentation | Endpointing and efficient audio processing |
 | `com/k2fsa/sherpa/onnx/VersionInfo.kt` | `VersionInfo` | Exposes native sherpa-onnx runtime version | Diagnostics and compatibility checks |
 | `com/k2fsa/sherpa/onnx/WaveReader.kt` | `WaveData`, `WaveReader` | Reads WAV files/assets into sample buffers | Consistent input for offline inference APIs |
+| `com/k2fsa/sherpa/onnx/mithi/MithiEngine.kt` | `MithiEngine` (`initialize`, `synthesize`, `stop`, `release`, `ensureAssets`, `SAMPLE_RATE`, `LANGUAGES`, `DEFAULT_VOICE`) | Runs the bundled offline Mithi Tiny (Oomni, Apache-2.0) graph pipeline with the female Charvi voice: text → eSpeak IPA → ONNX reader/writer/decoder → 24 kHz float audio | Zero-network neural TTS for English and 10 Indian languages, including Bengali, without any cloud key |
+| `com/k2fsa/sherpa/onnx/mithi/MithiDepth.kt` | `MithiDepth` (`sampleCodes`, `prosody`) | Per-row quantized depth-head sampler and f0/energy interpolation from `depth.bin`/`depth.json` | Faithful Mithi prosody without a second runtime |
+| `com/k2fsa/sherpa/onnx/mithi/MithiPhonemizer.kt` | `MithiPhonemizer`, `EspeakMapping` (`english`, `generic`, `protectPunctuation`, `withClausePunctuation`, `restoreParens`) | Splits text into Latin runs and native-script runs, phonemizes via eSpeak NG and maps IPA into the Kokoro/Misaki inventory | Correct mixed-language pronunciation matching the Mithi reference frontend |
+| `com/k2fsa/sherpa/onnx/mithi/MithiNative.kt` | `MithiNative` (`nativeEspeakInit`, `nativeEspeakPhonemize`, `nativeCreateSession`, `nativeReleaseSession`, `nativeRun`) | JNI surface for eSpeak NG phonemization and the bundled ONNX Runtime C API | Reuses the existing `libonnxruntime.so`; no extra Java runtime dependency |
+| `com/k2fsa/sherpa/onnx/mithi/MithiJson.kt` | `MithiJson`, JSON accessor helpers | Shared JSON parsing for `config.json`, `mithi.json`, `voices.json`, `depth.json` | Small dependency-free model metadata reader |
+| `onnx/src/main/cpp/CMakeLists.txt` | `mithi_jni` target linking `onnxruntime` and `espeak-ng` | Builds the JNI bridge for all four ABIs | Reproducible native bridge build |
+| `onnx/src/main/cpp/mithi_jni.c` | eSpeak init/phonemize, ORT session create/release/run | Native implementation of `MithiNative` | Thread-safe phonemization and generic named-tensor inference |
+| `onnx/src/main/cpp/include/` | `onnxruntime_c_api.h`, `onnxruntime_ep_c_api.h`, `onnxruntime_error_code.h`, `espeak-ng/speak_lib.h` | ORT 1.28.2 C API and eSpeak NG headers | Compiles the bridge without external includes |
+| `onnx/src/main/assets/mithi_tiny/` | `config.json`, `mithi.json`, `voices.json`, `depth.json`, `*.onnx.gz`, `depth.bin.gz` | Bundled Mithi Tiny model, Charvi voice bank and depth sampler | Offline Charvi voice with no download step |
+| `onnx/src/main/assets/espeak-ng-data/` | `phondata`, `phontab`, `phonindex`, `intonations`, language dictionaries and `lang/`/`voices/` trees | Trimmed eSpeak NG data for the Mithi languages | IPA phonemization on-device |
+| `onnx/src/main/assets/licenses/mithi/` | `mithi-tiny-LICENSE`, `mithi-tiny-README.md` | Mithi Apache-2.0 license and attribution | License compliance |
+| `onnx/src/main/jniLibs/{armeabi-v7a,arm64-v8a,x86,x86_64}/libttsespeak.so` | Prebuilt eSpeak NG (GPLv3) | Provides eSpeak C API for phonemization | Phonemization without compiling eSpeak NG |
 
 ### 14.11 Module build files for speech
 
@@ -1009,6 +1021,7 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `terminal/src/test/java/com/nidoham/terminal/TermuxCommandPolicyTest.kt` | Command blocking/sanitization rules |
 | `terminal/src/test/java/com/nidoham/terminal/TermuxWorkspaceTest.kt` | Workspace path/file validation |
 | `onnx/src/test/java/com/k2fsa/sherpa/onnx/ExampleUnitTest.kt` | ONNX module sanity test |
+| `onnx/src/test/java/com/k2fsa/sherpa/onnx/mithi/MithiMappingTest.kt` | eSpeak→Kokoro phoneme mapping and Mithi JSON helper contracts |
 
 Instrumented tests (Compose/Android stubs): `app/src/androidTest/java/com/naira/assistant/ExampleInstrumentedTest.kt`, `speech/src/androidTest/java/me/rerere/tts/ExampleInstrumentedTest.kt`, `speech/src/androidTest/java/me/rerere/common/ExampleInstrumentedTest.kt`, `terminal/src/androidTest/java/com/nidoham/terminal/ExampleInstrumentedTest.kt`, `onnx/src/androidTest/java/com/k2fsa/sherpa/onnx/ExampleInstrumentedTest.kt`.
 

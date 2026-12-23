@@ -17,6 +17,7 @@ import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.CharacterVoice
 import com.naira.assistant.domain.settings.AssistantVoice
 import com.naira.assistant.domain.settings.SpeechSettingsStorage
+import com.k2fsa.sherpa.onnx.mithi.MithiEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +33,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import me.rerere.tts.controller.AudioPlayer
 import me.rerere.tts.model.AudioFormat as TtsAudioFormat
 import me.rerere.tts.model.TTSResponse
@@ -45,7 +48,8 @@ import kotlin.coroutines.coroutineContext
 enum class SpeechEngine(val label: String, val description: String) {
     SYSTEM("System", "Local Device TTS"),
     ADVANCED("Advanced", "Gemini TTS"),
-    CUSTOM("Custom", "Custom TTS Provider")
+    CUSTOM("Custom", "Custom TTS Provider"),
+    NEKO("Neko", "Offline Neko Speak (Charvi)")
 }
 
 /**
@@ -77,6 +81,11 @@ class TextToSpeech(
     // Reused system engine (null = not created / init failed and was dropped).
     private var systemEngine: AndroidTextToSpeech? = null
     private var systemEngineReady: CompletableDeferred<Result<AndroidTextToSpeech>>? = null
+
+    // Offline Mithi Tiny (Neko Speak "Charvi") engine, created lazily on first use.
+    private var mithiEngine: MithiEngine? = null
+    private val mithiLock = Any()
+    private val mithiSynthLock = Mutex()
 
     /**
      * Locale/voice selection is applied once per engine instead of once per
@@ -133,6 +142,13 @@ class TextToSpeech(
                     check(!closed) { "TTS has already been closed" }
                     playCustomAudio(audio, onPlaybackStarted)
                 }
+                SpeechEngine.NEKO -> {
+                    val prefetchedSpeech = takePrefetch(text, prefetchVoiceKey(SpeechEngine.NEKO, ""))
+                    val pcm = prefetchedSpeech?.audio ?: generateMithiSpeech(text.trim())
+                    coroutineContext.ensureActive()
+                    check(!closed) { "TTS has already been closed" }
+                    playPcm(pcm, onPlaybackStarted)
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -186,6 +202,10 @@ class TextToSpeech(
                         audio = generateCustomSpeechAudio(trimmed),
                         format = PrefetchedSpeech.Format.MP3,
                     )
+                    SpeechEngine.NEKO -> PrefetchedSpeech(
+                        audio = generateMithiSpeech(trimmed),
+                        format = PrefetchedSpeech.Format.PCM,
+                    )
                     SpeechEngine.SYSTEM -> error("The system engine is not prefetched.")
                 }
             }
@@ -207,6 +227,7 @@ class TextToSpeech(
             prefetched = null
         }
         systemEngine?.stop()
+        mithiEngine?.stop()
     }
 
     override fun close() {
@@ -218,6 +239,10 @@ class TextToSpeech(
             systemEngine?.shutdown()
             systemEngine = null
             systemEngineReady = null
+        }
+        synchronized(mithiLock) {
+            mithiEngine?.release()
+            mithiEngine = null
         }
         customAudioPlayer?.let { player ->
             Handler(Looper.getMainLooper()).post { runCatching { player.stop(); player.clear(); player.release() } }
@@ -405,6 +430,46 @@ class TextToSpeech(
         }
     }
 
+    // ------------------------------------------------------------------ Neko (Mithi Tiny)
+
+    /**
+     * Runs the bundled offline Mithi Tiny model with the female Charvi voice and
+     * returns 24 kHz mono 16-bit PCM, the same format [playPcm] consumes.
+     */
+    private suspend fun generateMithiSpeech(text: String): ByteArray =
+        withContext(Dispatchers.IO) {
+            // The engine is single-threaded (shared stop flag + session handles), and
+            // prefetch may overlap with speak, so serialize synthesis.
+            mithiSynthLock.withLock {
+                val engine = synchronized(mithiLock) {
+                    mithiEngine ?: MithiEngine(appContext).also { mithiEngine = it }
+                }
+                val samples = engine.synthesize(
+                    text = text,
+                    language = mithiLanguageCode(language),
+                    voice = MithiEngine.DEFAULT_VOICE,
+                )
+                check(samples.isNotEmpty()) { "Neko Speak returned no audio." }
+                floatToPcm16(samples)
+            }
+        }
+
+    private fun mithiLanguageCode(tag: String): String {
+        val primary = tag.substringBefore('-').lowercase(Locale.ROOT)
+        return if (primary in MithiEngine.LANGUAGES) primary else MithiEngine.DEFAULT_LANGUAGE
+    }
+
+    private fun floatToPcm16(samples: FloatArray): ByteArray {
+        val bytes = ByteArray(samples.size * 2)
+        for (i in samples.indices) {
+            val clamped = samples[i].coerceIn(-1f, 1f)
+            val value = (clamped * 32767f).toInt().coerceIn(-32768, 32767)
+            bytes[i * 2] = (value and 0xFF).toByte()
+            bytes[i * 2 + 1] = ((value shr 8) and 0xFF).toByte()
+        }
+        return bytes
+    }
+
     /**
      * Cache key for a prefetched utterance. It covers the engine plus every
      * setting the generated audio depends on, so a settings change between the
@@ -416,6 +481,7 @@ class TextToSpeech(
         SpeechEngine.CUSTOM ->
             "${engine.name}|${speechSettings.getCustomTtsBaseUrl()}|" +
                 "${speechSettings.getCustomTtsModel()}|${speechSettings.getCustomTtsVoice()}"
+        SpeechEngine.NEKO -> "${engine.name}|${mithiLanguageCode(language)}"
         SpeechEngine.SYSTEM -> engine.name
     }
 

@@ -533,6 +533,7 @@ internal class SupabaseCloudSettingsRemoteStore : CloudSettingsRemoteStore {
             speechEngine = when (settings.string("speech_engine")?.lowercase()) {
                 "gemini", "advanced" -> SpeechEngine.ADVANCED
                 "custom" -> SpeechEngine.CUSTOM
+                "neko" -> SpeechEngine.NEKO
                 else -> SpeechEngine.SYSTEM
             },
             activeProvider = AssistantProvider.fromStorageValue(settings.string("active_provider")),
@@ -606,6 +607,7 @@ internal class SupabaseCloudSettingsRemoteStore : CloudSettingsRemoteStore {
         "speech_engine" to when (speechEngine) {
             SpeechEngine.ADVANCED -> "gemini"
             SpeechEngine.CUSTOM -> "custom"
+            SpeechEngine.NEKO -> "neko"
             SpeechEngine.SYSTEM -> "system"
         },
         "active_provider" to activeProvider.name.lowercase(),

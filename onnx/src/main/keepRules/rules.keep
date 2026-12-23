@@ -10,3 +10,6 @@
 #-keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #   public *;
 #}
+
+# JNI entry points for the offline Mithi Tiny TTS bridge.
+-keep class com.k2fsa.sherpa.onnx.mithi.MithiNative { *; }
