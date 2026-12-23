@@ -27,7 +27,7 @@ Use the publishable/anon key only. Do not put a `service_role` key in the app.
 The app uses Supabase Auth and Postgres at runtime. Existing Firebase Realtime Database data requires an explicit export/import:
 
 - Export Firebase Authentication users and import them with generated password-reset or temporary-password handling.
-- Export Realtime Database nodes `users`, `assistants`, `user_settings`, `memories`, `reminders`, and `users/{uid}/providerKeys`.
+- Export Realtime Database nodes `users`, `assistants`, `user_settings`, `reminders`, and `users/{uid}/providerKeys`.
 - Insert them into the corresponding Supabase tables using the IDs and field names in `docs/supabase-schema.sql`.
 - Provider API keys are sensitive: migrate them in a secure, authorized server-side process and never log/export plaintext.
 

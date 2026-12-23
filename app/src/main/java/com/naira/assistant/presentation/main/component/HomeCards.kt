@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -98,7 +99,7 @@ fun InfoCard(
 ) {
     GlassCard(
         modifier = modifier
-            .fillMaxWidth()
+            .wrapContentWidth()
             .heightIn(min = Dim.InfoCard),
     ) {
         // Column fills the Surface's min height (Surface propagates min

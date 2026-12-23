@@ -25,6 +25,8 @@ import com.naira.assistant.ai.AgentFinishReason
 import com.naira.assistant.ai.AssistantGenerationParams
 import com.naira.assistant.ai.RetryPolicy
 import com.naira.assistant.ai.withRetry
+import com.naira.assistant.ai.memory.KoogMemoryRequest
+import com.naira.assistant.ai.memory.installConversationMemory
 import com.naira.assistant.ai.chat.StreamChunkHandler
 import com.naira.assistant.ai.chat.ToolApprovalState
 import com.naira.assistant.ai.chat.UIMessage
@@ -79,6 +81,7 @@ internal data class KoogAgentRequest(
     val toolTimeoutMillis: Long,
     val retryPolicy: RetryPolicy = RetryPolicy.NETWORK,
     val googleThoughtSignatures: GoogleThoughtSignatureStore? = null,
+    val memory: KoogMemoryRequest? = null,
 )
 
 internal suspend fun runKoogAgent(
@@ -107,6 +110,9 @@ internal suspend fun runKoogAgent(
         ),
         strategy = strategy,
         toolRegistry = request.toolRegistry,
+        installFeatures = {
+            request.memory?.let { memory -> installConversationMemory(memory) }
+        },
     )
     try {
         agent.run("run")

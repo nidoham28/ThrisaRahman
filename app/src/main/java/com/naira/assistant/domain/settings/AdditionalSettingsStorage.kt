@@ -57,6 +57,23 @@ class InterfaceSettingsStorage(context: Context) {
     }
 }
 
+/** Device-local switch for the Koog long-term memory system. */
+class LongTermMemorySettingsStorage(context: Context) {
+    private val prefs = context.applicationContext
+        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun isEnabled(): Boolean = prefs.getBoolean(KEY_ENABLED, true)
+
+    fun setEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean(KEY_ENABLED, enabled) }
+    }
+
+    private companion object {
+        const val PREFS_NAME = "long_term_memory"
+        const val KEY_ENABLED = "enabled"
+    }
+}
+
 /** Network identity preferences for browser-style extractor requests. */
 class NetworkSettingsStorage(context: Context) {
     private val prefs = context.applicationContext

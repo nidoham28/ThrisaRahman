@@ -4,12 +4,10 @@ import android.content.Context
 import com.naira.assistant.ai.AssistantToolResult
 import com.naira.assistant.ai.DELEGATE_TOOL_NAME
 import com.naira.assistant.core.database.alarm.SqliteAlarmDatabase
-import com.naira.assistant.core.database.memory.MemoryRepository
 import com.naira.assistant.core.database.note.SqliteNoteDatabase
 import com.naira.assistant.core.database.reminder.ReminderRepository
 import com.naira.assistant.core.database.todo.SqliteTodoDatabase
 import com.naira.assistant.core.service.SupabaseAuthService
-import com.naira.assistant.core.sync.SupabaseMemoryRepository
 import com.naira.assistant.core.sync.SupabaseReminderRepository
 import com.naira.assistant.core.tools.executor.AppToolExecutor.executeCheckAppInstalled
 import com.naira.assistant.core.tools.executor.AppToolExecutor.executeListInstalledApps
@@ -47,7 +45,6 @@ import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.EmailContactStorage
 import com.naira.assistant.tool.builtin.AlarmManagementArgs
 import com.naira.assistant.tool.builtin.CalendarManagementArgs
-import com.naira.assistant.tool.builtin.MemoryManagementArgs
 import com.naira.assistant.tool.builtin.NotesManagementArgs
 import com.naira.assistant.tool.builtin.ReminderManagementArgs
 import com.naira.assistant.tool.builtin.TERMUX_COMMAND_TOOL_NAME
@@ -55,12 +52,10 @@ import com.naira.assistant.tool.builtin.TodoManagementArgs
 import com.naira.assistant.tool.builtin.WEB_BROWSER_TOOL_NAME
 import com.naira.assistant.tool.builtin.executeAlarmManagement
 import com.naira.assistant.tool.builtin.executeCalendarManagement
-import com.naira.assistant.tool.builtin.executeMemoryManagement
 import com.naira.assistant.tool.builtin.executeNotesManagement
 import com.naira.assistant.tool.builtin.executeReminderManagement
 import com.naira.assistant.tool.builtin.executeTodoManagement
 import com.naira.assistant.tool.domain.ToolBlueprint
-import com.naira.assistant.tool.database.SupabaseMemoryStore
 import com.naira.assistant.tool.database.AndroidCalendarStore
 import com.naira.assistant.tool.database.SqliteTodoStore
 import com.naira.assistant.tool.database.SqliteNotesStore
@@ -235,7 +230,6 @@ class ToolCallDispatcher(
             "device_management",
             // NewPipeExtractor performs blocking network I/O.
             "multimedia_management",
-            "memory_management",
         )
         val screenPhoneActions = setOf(
             "tap",
@@ -619,13 +613,9 @@ object CommandExecution {
 
         val cricketToolExecutor = CricketToolExecutor(appContext)
 
-        val memoryRepo: MemoryRepository by lazy {
-            SupabaseMemoryRepository.getInstance()
-        }
         val reminderRepo: ReminderRepository by lazy {
             SupabaseReminderRepository.getInstance()
         }
-        val memoryStore by lazy { SupabaseMemoryStore(memoryRepo) }
         val notesStore by lazy { SqliteNotesStore(noteRepo) }
         val todoStore by lazy { SqliteTodoStore(todoRepo) }
         val calendarStore by lazy { AndroidCalendarStore(appContext) }
@@ -699,13 +689,6 @@ object CommandExecution {
                     "alarm_management" ->
                         executeManagementCall(call, AlarmManagementArgs.serializer()) { args ->
                             executeAlarmManagement(args, alarmStore)
-                        }
-
-                    // ── Long-term Memory ───────────────────────────
-
-                    "memory_management" ->
-                        executeManagementCall(call, MemoryManagementArgs.serializer()) { args ->
-                            executeMemoryManagement(args, memoryStore)
                         }
 
                     // ── Reminders ──────────────────────────────────

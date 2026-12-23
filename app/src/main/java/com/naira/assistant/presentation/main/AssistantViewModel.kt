@@ -12,14 +12,13 @@ import com.naira.assistant.core.prompt.Instructions
 import com.naira.assistant.core.database.chat.ChatAuthor
 import com.naira.assistant.core.database.chat.ChatMessage
 import com.naira.assistant.core.database.chat.SqliteChatDatabase
-import com.naira.assistant.core.database.memory.MemoryItem
 import com.naira.assistant.core.sync.SupabaseChatHistoryStore
-import com.naira.assistant.core.sync.SupabaseMemoryRepository
 import com.naira.assistant.core.prompt.character.util.Character
 import com.naira.assistant.core.prompt.character.util.CharacterGender
 import com.naira.assistant.core.prompt.user.User
 import com.naira.assistant.core.service.image.InlineImage
 import com.naira.assistant.core.service.SupabaseAuthService
+import com.naira.assistant.ai.memory.SqliteMemoryStorage
 import com.naira.assistant.core.sync.SupabaseApiKeyStore
 import com.naira.assistant.tool.CommandExecution
 import com.naira.assistant.tool.ToolCallDispatcher
@@ -32,11 +31,11 @@ import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.AssistantProviderBaseUrlPolicy
 import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.domain.settings.SensitiveContentSettingsStorage
+import com.naira.assistant.domain.settings.LongTermMemorySettingsStorage
 import com.naira.assistant.domain.settings.AccountSettingsStorage
 import com.naira.assistant.domain.settings.AssistantLanguage
 import com.naira.assistant.domain.settings.AssistantSettingsStorage
 import com.naira.assistant.domain.settings.Gender
-import com.naira.assistant.domain.settings.UserSettingsStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -115,6 +114,7 @@ private data class AgentRunContext(
     val requestGeneration: Long,
     val attachedImage: InlineImage.Loaded?,
     val resolvedRequest: ResolvedRequest? = null,
+    val memoryNamespace: String? = null,
     var generatedImageUri: String? = null,
     var generatedImageSavedTo: String? = null,
 )
@@ -276,10 +276,9 @@ class AssistantViewModel(
     private val assistantApi = AssistantApiService(appContext)
     private val chatHistory = SqliteChatDatabase.getInstance(appContext)
     private val chatHistorySync = SupabaseChatHistoryStore()
-    private val memoryRepository = SupabaseMemoryRepository.getInstance()
-    private val userSettingsStorage = UserSettingsStorage()
     private val apiKeyStorage = ApiKeyStorage(appContext)
     private val sensitiveContentSettingsStorage = SensitiveContentSettingsStorage(appContext)
+    private val longTermMemorySettings = LongTermMemorySettingsStorage(appContext)
     private val authService = SupabaseAuthService()
     private val apiKeySync = SupabaseApiKeyStore()
     private val modelHistory = mutableListOf<AgentMessage>()
@@ -367,7 +366,6 @@ class AssistantViewModel(
             language = activeLanguage.label,
             relationship = "${configuredRelationship.title}: ${configuredRelationship.description}",
             moodLabels = assistantMoods,
-            memories = loadMemoriesForPrompt(),
             skills = loadSkillsForPrompt(),
         ).build()
     }
@@ -396,26 +394,6 @@ class AssistantViewModel(
         } catch (t: Exception) {
             Log.w(TAG, "Couldn't load authored skills for the system prompt", t)
             SkillCatalog.refreshAuthored(emptyList())
-            emptyList()
-        }
-    }
-
-    /**
-     * Saved memories inlined into the system prompt.
-     *
-     * Returns an empty list when the user has turned memory storage off, and on any read
-     * failure: a prompt without memories is a smaller problem than a prompt that never
-     * builds. The tool path (`memory_management` action `list_memories`) still resolves everything beyond the
-     * prompt's inline cap.
-     */
-    private suspend fun loadMemoriesForPrompt(): List<MemoryItem> {
-        if (!userSettingsStorage.getStoredMemories()) return emptyList()
-        return try {
-            memoryRepository.getAll(limit = INLINE_MEMORY_LIMIT)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Exception) {
-            Log.w(TAG, "Couldn't load memories for the system prompt", t)
             emptyList()
         }
     }
@@ -711,6 +689,11 @@ class AssistantViewModel(
                             current = message,
                             previousUserTurn = lastUserText(modelHistory),
                         ),
+                        memoryNamespace = if (longTermMemorySettings.isEnabled()) {
+                            SqliteMemoryStorage.namespaceFor(accountUserId)
+                        } else {
+                            null
+                        },
                     )
                 )
             } catch (e: CancellationException) {
@@ -1012,6 +995,7 @@ class AssistantViewModel(
             reasoningLevel = context.reasoningLevel,
             providerBaseUrl = context.providerBaseUrl,
             resolvedRequest = context.resolvedRequest,
+            memoryNamespace = context.memoryNamespace,
         ).collect { event ->
             val assistantMessage = when (event) {
                 is AgentEvent.MessageUpdated -> event.message
@@ -1175,14 +1159,5 @@ class AssistantViewModel(
 
     private companion object {
         const val TAG = "AssistantViewModel"
-
-        /**
-         * Upper bound on memories inlined into one system prompt.
-         *
-         * The prompt is rebuilt for every turn (and every agent step), so this bounds the
-         * cost paid per request on a device that has saved a large number of memories.
-         * `memory_management` action `list_memories` still reaches everything past the cap.
-         */
-        const val INLINE_MEMORY_LIMIT = 100
     }
 }

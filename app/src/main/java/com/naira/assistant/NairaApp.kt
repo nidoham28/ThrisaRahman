@@ -89,11 +89,8 @@ class NairaApp : Application(), ViewModelStoreOwner {
                     Log.d(TAG, "Legacy settings cleanup completed")
                 }
             } catch (cancellation: CancellationException) {
-                // Cooperative cancellation must propagate, never be swallowed.
                 throw cancellation
             } catch (error: Throwable) {
-                // Log in release too: a silent failure is undebuggable in the wild.
-                // TODO: forward to Crashlytics/Sentry once integrated.
                 Log.e(TAG, "Legacy settings cleanup failed", error)
             }
         }

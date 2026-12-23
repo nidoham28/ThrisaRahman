@@ -184,6 +184,8 @@ fun HomePage(
                             tint = Lilac,
                             modifier = Modifier.size(SmallIconSize),
                         )
+
+                        Spacer(Modifier.weight(1f))
                     },
                 ) {
                     Text(

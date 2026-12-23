@@ -26,25 +26,10 @@ create table if not exists public.user_settings (
   theme text not null default 'system',
   font_size text not null default 'medium',
   stored_history boolean not null default true,
-  stored_memories boolean not null default true,
   voice_output_enabled boolean not null default true,
   open_router_model_id text not null default '',
   asr_provider text not null default 'SYSTEM',
   updated_at bigint not null default (extract(epoch from now()) * 1000)::bigint
-);
-
-create table if not exists public.memories (
-  user_id uuid not null references auth.users(id) on delete cascade,
-  uuid text not null,
-  compatibility_id bigint not null,
-  content text not null,
-  category text not null default 'general',
-  importance integer not null default 3 check (importance between 1 and 5),
-  tags jsonb not null default '[]'::jsonb,
-  created_at bigint not null,
-  updated_at bigint not null,
-  source text not null default 'ai_tool',
-  primary key (user_id, uuid)
 );
 
 create table if not exists public.reminders (
@@ -75,8 +60,6 @@ create table if not exists public.provider_keys (
   primary key (user_id, provider)
 );
 
-create index if not exists memories_user_updated_at_idx
-  on public.memories (user_id, updated_at desc);
 create index if not exists reminders_user_next_trigger_idx
   on public.reminders (user_id, next_trigger_ms);
 create index if not exists reminders_user_status_next_trigger_idx
@@ -85,7 +68,6 @@ create index if not exists reminders_user_status_next_trigger_idx
 alter table public.profiles enable row level security;
 alter table public.assistants enable row level security;
 alter table public.user_settings enable row level security;
-alter table public.memories enable row level security;
 alter table public.reminders enable row level security;
 alter table public.provider_keys enable row level security;
 
@@ -93,7 +75,6 @@ revoke all on table
   public.profiles,
   public.assistants,
   public.user_settings,
-  public.memories,
   public.reminders,
   public.provider_keys
 from anon;
@@ -102,7 +83,6 @@ grant select, insert, update, delete on table
   public.profiles,
   public.assistants,
   public.user_settings,
-  public.memories,
   public.reminders,
   public.provider_keys
 to authenticated;
@@ -121,12 +101,6 @@ create policy "Users manage own assistants" on public.assistants
 
 drop policy if exists "Users manage own settings" on public.user_settings;
 create policy "Users manage own settings" on public.user_settings
-  for all to authenticated
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
-
-drop policy if exists "Users manage own memories" on public.memories;
-create policy "Users manage own memories" on public.memories
   for all to authenticated
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);

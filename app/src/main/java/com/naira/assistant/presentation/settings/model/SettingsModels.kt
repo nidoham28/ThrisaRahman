@@ -2,14 +2,11 @@
 
 package com.naira.assistant.presentation.settings.model
 
-import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.naira.assistant.core.theme.Aqua
 import com.naira.assistant.domain.settings.AssistantProvider
-import com.naira.assistant.presentation.settings.component.accent
-import com.naira.assistant.presentation.settings.component.icon
 
 
 /* ------------------------------------------------------------------ */

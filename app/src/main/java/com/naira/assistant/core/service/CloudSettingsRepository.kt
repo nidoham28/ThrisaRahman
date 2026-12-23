@@ -38,7 +38,6 @@ internal data class CloudSettings(
     val theme: String = "system",
     val fontSize: String = "medium",
     val storedHistory: Boolean = true,
-    val storedMemories: Boolean = true,
     val voiceOutputEnabled: Boolean = true,
     val username: String = "",
     val email: String = "",
@@ -58,7 +57,6 @@ internal data class CloudSettingsPatch(
     val theme: String? = null,
     val fontSize: String? = null,
     val storedHistory: Boolean? = null,
-    val storedMemories: Boolean? = null,
     val voiceOutputEnabled: Boolean? = null,
     val username: String? = null,
     val email: String? = null,
@@ -73,7 +71,7 @@ internal data class CloudSettingsPatch(
 ) {
     val isEmpty: Boolean
         get() = speechEngine == null && theme == null && fontSize == null &&
-                storedHistory == null && storedMemories == null && voiceOutputEnabled == null &&
+                storedHistory == null && voiceOutputEnabled == null &&
                 activeProvider == null &&
                 username == null && email == null && phone == null && gender == null &&
                 assistantName == null && assistantLanguage == null && relationship == null &&
@@ -85,7 +83,6 @@ internal data class CloudSettingsPatch(
         theme = override.theme ?: theme,
         fontSize = override.fontSize ?: fontSize,
         storedHistory = override.storedHistory ?: storedHistory,
-        storedMemories = override.storedMemories ?: storedMemories,
         voiceOutputEnabled = override.voiceOutputEnabled ?: voiceOutputEnabled,
         username = override.username ?: username,
         email = override.email ?: email,
@@ -245,7 +242,6 @@ private fun CloudSettingsPatch.matchesLeniently(settings: CloudSettings): Boolea
             (theme == null || theme.trim().equals(settings.theme.trim(), ignoreCase = true)) &&
             (fontSize == null || fontSize.trim().equals(settings.fontSize.trim(), ignoreCase = true)) &&
             (storedHistory == null || storedHistory == settings.storedHistory) &&
-            (storedMemories == null || storedMemories == settings.storedMemories) &&
             (voiceOutputEnabled == null || voiceOutputEnabled == settings.voiceOutputEnabled) &&
             (username == null || username.trim().equals(settings.username.trim(), ignoreCase = true)) &&
             (email == null || email.trim().equals(settings.email.trim(), ignoreCase = true)) &&
@@ -356,7 +352,6 @@ private object CloudPendingPatchStore {
             if (patch.theme == null) userSettingsStorage.setTheme(settings.theme)
             if (patch.fontSize == null) userSettingsStorage.setFontSize(settings.fontSize)
             if (patch.storedHistory == null) userSettingsStorage.setStoredHistory(settings.storedHistory)
-            if (patch.storedMemories == null) userSettingsStorage.setStoredMemories(settings.storedMemories)
             if (patch.voiceOutputEnabled == null) {
                 userSettingsStorage.setVoiceOutputEnabled(settings.voiceOutputEnabled)
             }
@@ -393,7 +388,6 @@ private object CloudPendingPatchStore {
                 theme = current.theme.takeUnless { it == patch.theme },
                 fontSize = current.fontSize.takeUnless { it == patch.fontSize },
                 storedHistory = current.storedHistory.takeUnless { it == patch.storedHistory },
-                storedMemories = current.storedMemories.takeUnless { it == patch.storedMemories },
                 voiceOutputEnabled = current.voiceOutputEnabled.takeUnless { it == patch.voiceOutputEnabled },
                 username = current.username.takeUnless { it == patch.username },
                 email = current.email.takeUnless { it == patch.email },
@@ -441,7 +435,6 @@ private data class PendingPatchDto(
     val theme: String? = null,
     val fontSize: String? = null,
     val storedHistory: Boolean? = null,
-    val storedMemories: Boolean? = null,
     val voiceOutputEnabled: Boolean? = null,
     val username: String? = null,
     val email: String? = null,
@@ -464,7 +457,6 @@ private fun PendingPatchDto.toPatch() = CloudSettingsPatch(
     theme = theme,
     fontSize = fontSize,
     storedHistory = storedHistory,
-    storedMemories = storedMemories,
     voiceOutputEnabled = voiceOutputEnabled,
     username = username,
     email = email,
@@ -486,7 +478,6 @@ private fun CloudSettingsPatch.toDto() = PendingPatchDto(
     theme = theme,
     fontSize = fontSize,
     storedHistory = storedHistory,
-    storedMemories = storedMemories,
     voiceOutputEnabled = voiceOutputEnabled,
     username = username,
     email = email,
@@ -548,7 +539,6 @@ internal class SupabaseCloudSettingsRemoteStore : CloudSettingsRemoteStore {
             theme = settings.string("theme") ?: "system",
             fontSize = settings.string("font_size") ?: "medium",
             storedHistory = settings.boolean("stored_history") ?: true,
-            storedMemories = settings.boolean("stored_memories") ?: true,
             voiceOutputEnabled = settings.boolean("voice_output_enabled") ?: true,
             username = profile.string("username").orEmpty(),
             email = profile.string("email").orEmpty(),
@@ -582,7 +572,6 @@ internal class SupabaseCloudSettingsRemoteStore : CloudSettingsRemoteStore {
             patch.theme?.let { put("theme", it) }
             patch.fontSize?.let { put("font_size", it) }
             patch.storedHistory?.let { put("stored_history", it) }
-            patch.storedMemories?.let { put("stored_memories", it) }
             patch.voiceOutputEnabled?.let { put("voice_output_enabled", it) }
             patch.openRouterModelId?.let { put("open_router_model_id", it.trim()) }
             patch.asrProvider?.let { put("asr_provider", it.name) }
@@ -623,7 +612,6 @@ internal class SupabaseCloudSettingsRemoteStore : CloudSettingsRemoteStore {
         "theme" to theme,
         "font_size" to fontSize,
         "stored_history" to storedHistory,
-        "stored_memories" to storedMemories,
         "voice_output_enabled" to voiceOutputEnabled,
         "open_router_model_id" to openRouterModelId,
         "asr_provider" to asrProvider.name,

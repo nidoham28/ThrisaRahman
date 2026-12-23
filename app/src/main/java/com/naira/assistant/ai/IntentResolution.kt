@@ -161,10 +161,6 @@ private class IntentRule(
                 "save a note", "new note", "write a note", "নোটগুলো", "নোট দেখাও",
                 "নোট কর", "নোট লিখ",
             )),
-            IntentRule("memory_management", "remember something for later", listOf(
-                "remember that", "remember this", "don't forget", "do not forget",
-                "মনে রাখো", "মনে রাখবেন",
-            )),
             IntentRule("live_weather_report", "check the weather", listOf(
                 "weather", "forecast", "rain", "raining", "will it rain",
                 "আবহাওয়া", "বৃষ্টি", "রোদ",

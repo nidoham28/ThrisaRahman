@@ -14,6 +14,8 @@ import com.naira.assistant.ai.koog.toKoogModel
 import com.naira.assistant.ai.model.Model
 import com.naira.assistant.ai.model.ModelAbility
 import com.naira.assistant.ai.model.ModelRegistry
+import com.naira.assistant.ai.memory.KoogMemoryRequest
+import com.naira.assistant.ai.memory.SqliteMemoryStorage
 import com.naira.assistant.ai.util.ImageEncodeCache
 import com.naira.assistant.core.tools.skill.SkillCatalog
 import com.naira.assistant.domain.FunctionCall
@@ -85,6 +87,8 @@ class AssistantApiService(context: Context) : AutoCloseable {
     private val appContext = context.applicationContext
     private val sensitiveCommandSettings = SensitiveCommandSettingsStorage(appContext)
 
+    private val memoryStorage: SqliteMemoryStorage by lazy { SqliteMemoryStorage.getInstance(appContext) }
+
     init {
         ImageEncodeCache.init(appContext.cacheDir)
     }
@@ -117,6 +121,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
         maxSteps: Int = MAX_AGENT_STEPS,
         maxParallelToolCalls: Int = MAX_PARALLEL_TOOL_CALLS,
         toolTimeoutMillis: Long = TOOL_TIMEOUT_MILLIS,
+        memoryNamespace: String? = null,
     ): Flow<AgentEvent> {
         require(apiKey.isNotBlank()) { "${provider.displayName} API key must not be blank" }
         require(modelId.isNotBlank()) { "Model id must not be blank" }
@@ -174,6 +179,9 @@ class AssistantApiService(context: Context) : AutoCloseable {
                     toolTimeoutMillis = toolTimeoutMillis,
                     retryPolicy = RetryPolicy.NETWORK,
                     googleThoughtSignatures = googleThoughtSignatures,
+                    memory = memoryNamespace?.let { namespace ->
+                        KoogMemoryRequest(storage = memoryStorage, namespace = namespace)
+                    },
                 )
                 var finished: AgentEvent.Finished? = null
                 flow<AgentEvent> {

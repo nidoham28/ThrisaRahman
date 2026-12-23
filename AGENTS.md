@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-feat: browse Termux workspace folders and open workspace files in an independent editor screen
+feat: add Koog long-term memory system with device-local persistence, retrieval and Memories screen
 
 # AGENTS.md — Naira Assistant
 
@@ -466,7 +466,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `AGENTS.md` | Instructions and this catalog | Documents engineering workflow, architecture rules and every source file/class | Gives contributors/agents accurate context before editing |
 | `docs/planning/VERSION.md` | 100 sequential version names | Canonical version-name sequence for releases | Prevents name collisions and keeps release naming consistent |
 | `docs/supabase-migration.md` | Supabase setup/migration guide | Instructions for `local.properties` keys, SQL order, auth redirect URL and Firebase migration | Safe repeatable backend setup without committing secrets |
-| `docs/supabase-schema.sql` | `profiles`, `assistants`, `user_settings`, `memories`, `reminders`, etc. + RLS | Core Supabase schema and row-level security | Cloud persistence protected per authenticated user |
+| `docs/supabase-schema.sql` | `profiles`, `assistants`, `user_settings`, `reminders`, etc. + RLS | Core Supabase schema and row-level security | Cloud persistence protected per authenticated user |
 | `docs/conversation.sql` | `conversations` table + index/RLS | One row per user chat session | Stable conversation ownership and listing order |
 | `docs/chat_history.sql` | `chat_history` table + FK/index/RLS | One row per chat message referencing its conversation | Cloud chat history with uniqueness and ownership guarantees |
 | `supabase/migrations/` | Supabase CLI migration directory (`.gitkeep` placeholder) | Holds timestamped SQL migrations for local/remote Supabase workflows | Standard Supabase CLI layout for versioned database changes |
@@ -512,6 +512,12 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `ai/model/ModelDsl.kt` | `ModelSelector`, `ModelDefinition`, `ModelGroup`, builders, `TokenSpec` | Declarative DSL for model groups and token-matching rules | Concise catalog definitions with predictable matching |
 | `ai/model/ModelRegistry.kt` | `ModelData`, `ModelRegistry` | Installs model definitions and overlays models.dev data over rule-based defaults | Rule definitions plus live catalog overrides without code churn |
 | `ai/model/ModelsDevCatalog.kt` | `ModelInfo`, `ModelsDevCatalog`, provider/model/modality/limit/votes DTOs | Parses models.dev catalog and indexes models under multiple provider id spellings | Rich model data with alias-aware lookup |
+| `ai/memory/StoredMemory.kt` | `StoredMemory` | Persisted long-term memory row shown in the Memories screen | Typed UI/listing model for the memory store |
+| `ai/memory/MemorySearchRanker.kt` | `MemorySearchRanker` (`rank`, `rankScored`) | BM25 keyword ranking of stored memories against a query | Deterministic relevance without on-device embeddings |
+| `ai/memory/ConversationMemoryExtractor.kt` | `ConversationMemoryExtractor` (`DocumentExtractor`) | Converts Koog session messages into content-hashed memory records, skipping system/short turns | Idempotent ingestion of repeating conversation history |
+| `ai/memory/SqliteMemoryStorage.kt` | `SqliteMemoryStorage` (`getInstance`, `namespaceFor`, `list`, `count`, `clear`) | SQLite store implementing Koog `SearchStorage`/`WriteStorage`/`LookupStorage`/`DeletionStorage` with per-user namespaces and record caps | Device-local persistence behind Koog `LongTermMemory` |
+| `ai/memory/MemoryPromptAugmenter.kt` | `MemoryPromptAugmenter` (`PromptAugmenter`) | Injects one idempotent `<long_term_memory>` block into the system message, replacing its previous block | Prevents memory context stacking across multi-step agent runs |
+| `ai/memory/ConversationMemory.kt` | `KoogMemoryRequest`, `installConversationMemory` | Wires Koog `LongTermMemory` retrieval/ingestion settings onto the functional assistant agent | Single integration point for the Koog memory feature |
 | `ai/util/ErrorParser.kt` | `HttpException` and error parsing helpers | Extracts status/message from provider HTTP error bodies | Consistent, user-readable error mapping |
 | `ai/util/FileEncoder.kt` | `EncodedImage`, `ExifTransformType` | Decodes, EXIF-rotates, downscales and JPEG-encodes images for model input | Correct orientation and smaller uploads |
 | `ai/util/ImageEncodeCache.kt` | `ImageEncodeCache` | Disk cache of compressed history images | Avoids repeated decode/encode on every request round |
@@ -531,10 +537,6 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/database/chat/ChatMessage.kt` | `ChatAuthor`, `ChatMessage`, `ChatSession` | Persisted chat message and session models; author stored by name | Stable Recent chat history and future-proof enum persistence |
 | `core/database/chat/ChatRepository.kt` | `ChatRepository` | Interface to append/read/delete/clear sessions and observe session list | Decouples Recent UI and ViewModel from SQLite |
 | `core/database/chat/SqliteChatDatabase.kt` | `SqliteChatDatabase`, `String.toSingleLineLabel` | WAL-enabled SQLite chat store with mutex, per-session history limit and label helper | Local source of truth for Recent chats; labels for list items |
-| `core/database/memory/MemoryCategory.kt` | `MemoryCategory` | Standard memory categories with ids/titles | Consistent memory classification across prompts and tools |
-| `core/database/memory/MemoryItem.kt` | `MemoryItem` | Persistent memory model (numeric id, uuid, content, category, importance, tags, timestamps, source) | Compatible with tool APIs and Supabase sync keys |
-| `core/database/memory/MemoryRepository.kt` | `MemoryRepository` | Storage-agnostic memory insert/update/remove/merge/search interface | Production implementation is cloud-only (`SupabaseMemoryRepository`) |
-| `core/database/memory/MemoryTagging.kt` | `MemoryTagging` | Normalizes tags, enriches content metadata and scores relevance | Improves retrieval without relying on exact-phrase matching |
 | `core/database/note/NoteItem.kt` | `NoteItem` | Persisted note model (title, body, tags, timestamps) | Typed notes shared by tools and SQLite store |
 | `core/database/note/NoteRepository.kt` | `NoteRepository` | Note CRUD/search interface | Decouples notes tools from SQLite |
 | `core/database/note/SqliteNoteDatabase.kt` | `SqliteNoteDatabase` | WAL-enabled SQLite notes store with mutex and observable cache | Reliable local note persistence |
@@ -548,7 +550,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/notify/AppVisibilityTracker.kt` | `AppVisibilityTracker` | Lifecycle callbacks tracking whether an app activity is visible | Enables correct toast-vs-notification choice |
 | `core/notify/AssistantNotifier.kt` | `AssistantNotifier`, `Delivery` | Single message-delivery surface: toast while foreground, notification otherwise, channel creation and fallback | Consistent user feedback from tools, background work and UI |
 | `core/notify/MediaNotificationController.kt` | `MediaNotificationController` | Attaches/synchronizes a Media3 media notification for the active player | Lock-screen and system media controls stay in sync with playback |
-| `core/prompt/Instructions.kt` | `Instructions` | Builds the shared XML-tagged system prompt (identity, character, memories, skills, mood, date, rules) for chat and live turns | One source of truth for assistant behavior and prompt ordering |
+| `core/prompt/Instructions.kt` | `Instructions` | Builds the shared XML-tagged system prompt (identity, character, skills, mood, date, rules) for chat and live turns | One source of truth for assistant behavior and prompt ordering |
 | `core/prompt/character/AssistantRegistry.kt` | `Assistant`, `AssistantRegistry` | Catalog of selectable assistant characters | Central character selection and prompt wiring |
 | `core/prompt/character/jervis/JervisPrompt.kt` | `JervisPrompt` | Character definition/prompt for Jervis | Built-in persona support |
 | `core/prompt/character/naira/NairaPrompt.kt` | `NairaPrompt` | Character definition/prompt for Naira | Default built-in persona |
@@ -605,10 +607,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/sound/live/GeminiLiveSession.kt` | `GeminiLiveSession` | One WebSocket session: setup, server events flow, audio/activity/tool-result pushes | Isolated Live transport with narrow responsibilities |
 | `core/sync/SupabaseApiKeyStore.kt` | `SupabaseApiKeyStore` | Persists provider API keys in Supabase per user | Provider keys follow the user across devices |
 | `core/sync/SupabaseChatHistoryStore.kt` | `SupabaseChatHistoryStore` | Mirrors chat sessions/messages to Supabase `conversations` and `chat_history` | Cloud-backed Recent chats |
-| `core/sync/SupabaseMemoryRepository.kt` | `SupabaseMemoryRepository` | Supabase implementation of `MemoryRepository` with StateFlow | Cloud-only memories with reactive UI |
 | `core/sync/SupabaseReminderRepository.kt` | `SupabaseReminderRepository` | Supabase implementation of `ReminderRepository` | Cloud reminders with scheduling state |
-| `core/sync/model/SupabaseMemoryRecord.kt` | `SupabaseMemoryRecord` | Record DTO mapping memory fields to Postgres | Explicit, testable memory wire schema |
-| `core/sync/model/SupabaseProviderKeyRecord.kt` | `SupabaseProviderKeyRecord` | Record DTO for stored provider keys | Explicit provider-key wire schema |
 | `core/sync/model/SupabaseReminderRecord.kt` | `SupabaseReminderRecord` | Record DTO for reminders | Explicit reminder wire schema |
 | `core/tools/executor/AlarmToolExecutor.kt` | `AlarmToolExecutor` | Executes alarm tool actions against the alarm repository/Clock handoff | Backend for the alarm management tool |
 | `core/tools/executor/AppToolExecutor.kt` | `InstalledAppInfo`, `AppToolExecutor`, `AppMatchResult` | Lists installed apps, opens apps and checks installation with fuzzy matching | Reliable app automation and app discovery |
@@ -645,7 +644,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `domain/LoginStateStorage.kt` | `LoginStateStorage` | Stores last server-confirmed sign-in state for offline fallback | Keeps signed-in users usable when the server is unreachable |
 | `domain/NavDestination.kt` | `NavDestination`, `MicIndex` | Framework-free bottom-navigation order: Home, Chat, Speak action, Workspace, Termux | Single source of truth for tabs; icons resolved in presentation |
 | `domain/settings/AccountSettingsStorage.kt` | `Gender`, `LanguageManager`, `AssistantLanguage`, `sttLanguageTag`, `AccountSettingsStorage` | Account/profile preferences (username, gender, language) and language parsing helpers | Local account config with cloud-sync awareness |
-| `domain/settings/AdditionalSettingsStorage.kt` | `BackgroundWakeWordSettingsStorage`, `InterfaceSettingsStorage`, `NetworkSettingsStorage` | Background wake-word toggle, avatar visibility and network preferences | Device-local UX and service preferences |
+| `domain/settings/AdditionalSettingsStorage.kt` | `BackgroundWakeWordSettingsStorage`, `InterfaceSettingsStorage`, `LongTermMemorySettingsStorage`, `NetworkSettingsStorage` | Background wake-word toggle, avatar visibility, long-term memory on/off and network preferences | Device-local UX and service preferences |
 | `domain/settings/ApiKeyStorage.kt` | `AssistantProvider`, `resolveSelectedProvider`, `resolveGeminiModelId`, `ApiKeyStorage` | Provider metadata (defaults/base URLs/API type), selected provider/model resolution, provider and custom-TTS key storage | Central provider configuration and credential persistence |
 | `domain/settings/AsrProviderSettingsStorage.kt` | `AsrProvider`, `AsrProviderSettings`, `AsrProviderSettingsStorage` | ASR provider settings with Keystore-encrypted local credentials | Secure, device-local ASR configuration |
 | `domain/settings/AssistantProviderInfo.kt` | `AssistantProviderApiType`, `AssistantProviderBaseUrlPolicy`, `AssistantProviderInfo` | Typed provider metadata (display name, key placeholder, default model, wire API, base-URL policy) | Keeps provider UI and request code driven by one description |
@@ -656,7 +655,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `domain/settings/SensitiveContentSettings.kt` | `SensitiveContentSettingsStorage` | Per-user reduce-sensitive-content toggle | Safety preference persisted locally |
 | `domain/settings/SensitiveCommandSettingsStorage.kt` | `SensitiveCommandSettingsStorage` | Device-local Sensitive Command permission toggle | Lets sensitive Termux commands skip per-command approval when enabled |
 | `domain/settings/SpeechSettingsStorage.kt` | `AssistantVoice`, `SpeechSettingsStorage` | Speech engine, character voice, Gemini TTS voice, custom TTS and live voice model preferences | Single speech configuration store |
-| `domain/settings/UserSettingsStorage.kt` | `UserSettingsStorage` | In-memory cache for cloud-synchronized non-secret settings (theme, font size, history/memory toggles, voice output) | Fast reads and reactive settings after cloud sync |
+| `domain/settings/UserSettingsStorage.kt` | `UserSettingsStorage` | In-memory cache for cloud-synchronized non-secret settings (theme, font size, history toggle, voice output) | Fast reads and reactive settings after cloud sync |
 | `images/character/CharacterNaira.kt` | `CharacterNaira`, `NairaMood`, `VoiceState.toNairaMood`, `NairaFrames`, `NairaTiming` | Loads Naira avatar layer drawables and maps voice states to moods/timings | Animated personality-aware assistant avatar |
 | `orb/Assistant.kt` | `OrbState`, `OrbPalette`, `OrbColors`, `AiOrb` composable | State-aware assistant orb rendering with aqua/indigo/rose palettes | Visual voice-state feedback on the home/chat UI |
 
@@ -674,7 +673,6 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `tool/builtin/DeviceManagement.kt` | `deviceManagementToolSpec` | Declares `device_management` actions (time, device info, flashlight/Bluetooth/Wi-Fi toggles, app installed check) | Consolidated device capability schema |
 | `tool/builtin/LiveCricketReport.kt` | `liveCricketReportToolSpec` | Declares the gated `live_cricket_report` tool | Cricket report tool definition |
 | `tool/builtin/LiveWeatherReport.kt` | `liveWeatherReportToolSpec` | Declares the gated `live_weather_report` tool | Weather tool definition |
-| `tool/builtin/MemoryManagement.kt` | `createMemoryTool`, `memoryManagementToolSpec` | Declares `memory_management` actions (read/insert/list/search/update/remove/merge) | Memory tool backed by `MemoryStore` |
 | `tool/builtin/MultimediaManagement.kt` | `multimediaManagementToolSpec` | Declares `multimedia_management` actions (playback, volume, media status, stream tools) | Media control tool schema |
 | `tool/builtin/NairaInformation.kt` | `nairaInformationToolSpec` | Declares a tool for Naira's public identity/developer info | Assistant self-knowledge capability |
 | `tool/builtin/NotesManagement.kt` | `createNotesTool`, `notesManagementToolSpec` | Declares and binds `notes_management` actions | Notes tool with store injection |
@@ -689,13 +687,11 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `tool/database/RepositoryReminderStore.kt` | `RepositoryReminderStore : ReminderStore` | Adapts reminder callback to reminder repository/executor | Supabase reminder persistence for the reminder tool |
 | `tool/database/SqliteNotesStore.kt` | `SqliteNotesStore : NotesStore` | Adapts notes callback to `NoteRepository` | Local notes persistence for the notes tool |
 | `tool/database/SqliteTodoStore.kt` | `SqliteTodoStore : TodoStore` | Adapts to-do callback to `TodoRepository` | Local to-do persistence for the todo tool |
-| `tool/database/SupabaseMemoryStore.kt` | `SupabaseMemoryStore : MemoryStore` | Adapts memory callback to `MemoryRepository` | Cloud memory persistence for the memory tool |
 | `tool/domain/Tool.kt` | `Tool`, `tool()`, `ToolAction`, `ActionToolBuilder`, `actionTool()`, `ToolSchema`, `ToolSpec`, `ToolCall` | Core tool interfaces, flat multi-action DSL and ordered JSON Schema builders | Provider-agnostic tool declarations without `oneOf` incompatibilities |
 | `tool/domain/ToolSpecCompat.kt` | `toolSpec`, `JsonValue`/kotlinx-JSON conversion helpers | Builds canonical `ToolSpec` from kotlinx JSON schemas and bridges JSON models | Lets definitions share one schema style |
 | `tool/domain/UniversalToolDescription.kt` | `universalToolDescription` | Formats purpose, trigger, notFor and prerequisite blocks into tool descriptions | Consistent, unambiguous guidance for the model |
 | `tool/domain/callback/AlarmStore.kt` | `AlarmStore` | Callback contract for alarm tool actions | Decouples tool spec from alarm implementation |
 | `tool/domain/callback/CalendarStore.kt` | `CalendarStore` | Callback contract for calendar CRUD | Decouples tool spec from Android Calendar |
-| `tool/domain/callback/MemoryStore.kt` | `MemoryStore` | Callback contract for memory read/insert/list/search/update/remove/merge | Decouples tool spec from storage |
 | `tool/domain/callback/NotesStore.kt` | `NotesStore` | Callback contract for notes CRUD | Decouples tool spec from notes DB |
 | `tool/domain/callback/ReminderStore.kt` | `ReminderStore` | Callback contract for reminder actions | Decouples tool spec from reminder backend |
 | `tool/domain/callback/TodoStore.kt` | `TodoStore` | Callback contract for to-do CRUD | Decouples tool spec from to-do DB |
@@ -733,7 +729,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `presentation/main/pages/TermuxPage.kt` | `TermuxPage` | Hosts the full-screen `TerminalScreen` as the Termux destination | Terminal-first UI with no profile or AI-control panels |
 | `features/editor/screen/EditorScreen.kt` | `EditorScreen` | Independent full-screen monospace text editor destination for a Termux workspace file with save, unsaved-change guard and capacity/read errors | Lets users open, edit and save workspace files safely outside the workspace list |
 | `presentation/main/pages/WorkspacePage.kt` | `WorkspacePage`, `WorkspaceToolbar` | Browses Termux workspace folders and files level by level, with parent navigation, refresh, recursive delete and file opening into `EditorScreen` | Lets users inspect and manage all AI- and terminal-created workspace content |
-| `presentation/memories/MemoriesScreen.kt` | `MemoriesScreen` | Full-screen memory browser with delete confirmation and empty state | Users can inspect and remove stored memories |
+| `presentation/memories/MemoriesScreen.kt` | `MemoriesScreen` | Full-screen long-term memory browser with on/off toggle, search, delete confirmation and empty state | Users can inspect and forget stored memories |
 | `presentation/plugins/DescriptionScreen.kt` | `DescriptionScreen` | Detailed description page for a plugin | Explains plugin capabilities before setup |
 | `presentation/plugins/PluginsScreen.kt` | `PluginsScreen`, `MarketPlugin`, `ConfigurablePlugins` | Plugin marketplace/configuration UI; stores and syncs plugin API keys | Enables optional Weather/Cricket plugins safely |
 | `presentation/schedule/ScheduleScreen.kt` | `ScheduleScreen`, `ReminderCard` | Reminder schedule list with status pills and localized trigger formatting | Manage upcoming and completed reminders |
@@ -965,6 +961,9 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `core/tools/executor/TodoToolExecutorTest.kt` | To-do action behavior |
 | `core/tools/executor/ToolArgumentParsingTest.kt` | Tag argument parsing |
 | `core/tools/executor/WikipediaToolExecutorTest.kt` | Wikipedia tool handling |
+| `ai/memory/ConversationMemoryExtractorTest.kt` | Memory record extraction, content-hash ids and filtering |
+| `ai/memory/MemoryPromptAugmenterTest.kt` | Idempotent `<long_term_memory>` prompt augmentation |
+| `ai/memory/MemorySearchRankerTest.kt` | BM25 keyword ranking for memory retrieval |
 | `core/tools/skill/SkillCatalogTest.kt` | Skill catalog validation/search |
 | `core/tools/skill/SkillStoreRulesTest.kt` | Authored skill validation rules |
 | `core/util/YouTubeLinkFormatTest.kt` | YouTube URL and duration helpers |
@@ -980,7 +979,7 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `presentation/main/AssistantTurnDecodingTest.kt` | Streaming assistant turn decoding |
 | `presentation/settings/permission/PermissionRequestOutcomeTest.kt` | Permission request outcome mapping |
 | `tool/PhoneControlToolSchemaTest.kt` | `phone_control` schema contract |
-| `tool/builtin/MemoryManagementTest.kt` | `memory_management` tool behavior |
+| `tool/domain/callback/` | Tool callback contracts | Callback contracts for alarm, calendar, notes, reminder and to-do tools | Decouples tool specs from storage |
 
 `:speech`, `:terminal` and `:onnx` tests:
 

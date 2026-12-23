@@ -36,6 +36,7 @@ jsoup = "1.24.1"
 appcompat = "1.8.0"
 material = "1.14.0"
 koog = "1.4.0"
+koogLongtermMemory = "1.4.0-beta"
 koogGoogleClient = "1.4.0-beta"
 
 multiplatform-nav3-ui = "1.2.0"
@@ -67,6 +68,7 @@ guava-listenablefuture = { group = "com.google.guava", name = "listenablefuture"
 
 # ai / common modules
 koog-agents = { module = "ai.koog:koog-agents", version.ref = "koog" }
+koog-longterm-memory = { module = "ai.koog:agents-features-longterm-memory-android", version.ref = "koogLongtermMemory" }
 koog-google-client = { module = "ai.koog:prompt-executor-google-client-android", version.ref = "koogGoogleClient" }
 koog-openrouter-client = { module = "ai.koog:prompt-executor-openrouter-client-android", version.ref = "koog" }
 ktor-client-android = { module = "io.ktor:ktor-client-android", version.ref = "ktorClientAndroid" }

@@ -1,7 +1,6 @@
 package com.naira.assistant.tool
 
 import com.naira.assistant.tool.util.ToolSearchEngine
-import com.naira.assistant.tool.builtin.memoryManagementToolBlueprint
 import com.naira.assistant.tool.builtin.notesManagementToolBlueprint
 import com.naira.assistant.tool.builtin.todoManagementToolBlueprint
 import com.naira.assistant.tool.builtin.calendarManagementToolBlueprint
@@ -32,7 +31,6 @@ object ToolRegistry {
     )
 
     val settingsPermissionRequiredNames = setOf(
-        "memory_management",
         "notes_management",
         "todo_management",
         "calendar_management",
@@ -44,7 +42,6 @@ object ToolRegistry {
     )
 
     val definitions: List<ToolBlueprint> = listOf(
-        memoryManagementToolBlueprint(),
         notesManagementToolBlueprint(),
         todoManagementToolBlueprint(),
         calendarManagementToolBlueprint(),

@@ -13,9 +13,6 @@ class UserSettingsStorage {
     fun getStoredHistory(): Boolean = storedHistory
     fun setStoredHistory(value: Boolean) { storedHistory = value }
 
-    fun getStoredMemories(): Boolean = storedMemories
-    fun setStoredMemories(value: Boolean) { storedMemories = value }
-
     fun getVoiceOutputEnabled(): Boolean = voiceOutputEnabled
     fun setVoiceOutputEnabled(value: Boolean) { voiceOutputEnabled = value }
 
@@ -27,9 +24,6 @@ class UserSettingsStorage {
 
         @Volatile
         var storedHistory: Boolean = true
-
-        @Volatile
-        var storedMemories: Boolean = true
 
         @Volatile
         var voiceOutputEnabled: Boolean = true

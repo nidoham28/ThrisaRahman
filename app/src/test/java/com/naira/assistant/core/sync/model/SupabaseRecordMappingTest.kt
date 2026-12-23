@@ -1,6 +1,5 @@
 package com.naira.assistant.core.sync.model
 
-import com.naira.assistant.core.database.memory.MemoryItem
 import com.naira.assistant.core.database.reminder.RecurrenceType
 import com.naira.assistant.core.database.reminder.ReminderItem
 import com.naira.assistant.core.database.reminder.ReminderPriority
@@ -11,24 +10,6 @@ import org.junit.Test
 import java.util.UUID
 
 class SupabaseRecordMappingTest {
-    @Test
-    fun memoryRecord_roundTripsDomainFields() {
-        val uuid = UUID.randomUUID().toString()
-        val memory = MemoryItem(
-            id = uuid.toSupabaseId(),
-            uuid = uuid,
-            content = "Prefers concise answers",
-            category = "preference",
-            importance = 4,
-            tags = listOf("style", "communication"),
-            createdAt = 100L,
-            updatedAt = 200L,
-            source = "user_manual",
-        )
-
-        assertEquals(memory, SupabaseMemoryRecord.fromDomain(memory).toDomain(uuid))
-    }
-
     @Test
     fun reminderRecord_roundTripsEnumValues() {
         val uuid = UUID.randomUUID().toString()

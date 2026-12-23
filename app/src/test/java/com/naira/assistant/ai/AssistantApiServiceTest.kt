@@ -88,7 +88,6 @@ class AssistantApiServiceTest {
 
         assertTrue(prompt.contains("<tools_catalog>"))
         assertTrue(prompt.contains("call the registered tools below directly"))
-        assertTrue(prompt.contains("- memory_management"))
         assertTrue(prompt.contains("- notes_management"))
         assertTrue(prompt.indexOf("- alpha_tool") < prompt.indexOf("- zeta_tool"))
         assertTrue(prompt.contains("</tools_catalog>"))
@@ -298,7 +297,6 @@ class AssistantApiServiceTest {
     fun `registered privacy and destructive tools require settings permission`() {
         val protectedTools = setOf(
             "phone_control",
-            "memory_management",
             "notes_management",
             "todo_management",
             "calendar_management",

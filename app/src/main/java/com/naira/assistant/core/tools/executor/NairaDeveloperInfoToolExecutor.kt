@@ -63,7 +63,7 @@ internal fun executeNairaDeveloperInfo(call: FunctionCall): JsonObject {
             - Voice conversations.
             - General questions and answers.
             - Information assistance.
-            - Personal notes and memory.
+            - Personal notes.
             - Reminders and alarms.
             - To-do and task management.
             - Calendar-related assistance.

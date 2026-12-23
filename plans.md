@@ -9,7 +9,7 @@ Build **Naira Assistant** (`com.naira.assistant`), a private Android AI assistan
 - Multi-provider chat (Gemini, OpenRouter, Tokens BD) through a Koog-based agent runtime.
 - Android device control and automation through a typed tool system (phone UI, apps, media, device toggles, alarms, reminders, notes, to-do lists, calendar, weather, cricket, Wikipedia, communication drafts, Termux).
 - Voice interaction: ASR, TTS, hands-free voice loop, wake-word detection, and optional Gemini Live speech-to-speech.
-- Supabase-backed authentication, cloud settings, provider keys, memories, reminders, and chat history.
+- Supabase-backed authentication, cloud settings, provider keys, reminders, and chat history.
 - An embedded Termux-style terminal workspace exposed through the bottom navigation.
 - A polished Compose UI with local-first settings and synchronized cloud state.
 
@@ -28,11 +28,12 @@ Latest completed workstreams visible in the repository and history:
 
 - Replaced the former `:common` and `:ai` modules with Koog inside `:app`.
 - Added the `:terminal` module (PTY service, Termux bootstrap, command policy, workspace, Compose terminal screen) and exposed it as the bottom-nav Termux destination.
-- Migrated cloud services from Firebase to Supabase Auth/Postgres (schema, RLS policies, settings/keys/memories/reminders/chat history).
+- Migrated cloud services from Firebase to Supabase Auth/Postgres (schema, RLS policies, settings/keys/reminders/chat history).
 - Consolidated the tool framework (`ToolRegistry`, `ToolCallDispatcher`, `actionTool`, per-domain stores) and added a reusable BM25 search engine for tools and skills.
 - Added local + Supabase chat history (Recent screen, `conversations` and `chat_history` tables).
 - Removed the Profile UI/tab and AI contribution panel from the terminal; the bottom nav now exposes Home, Chat, center mic action, Workspace, Termux.
 - Added Notifications page reachable from the main header bell.
+- Added the Koog `LongTermMemory` feature (beta `agents-features-longterm-memory`): device-local SQLite memory store with per-user namespaces, content-hashed idempotent ingestion, BM25 keyword retrieval injected as an idempotent `<long_term_memory>` system-prompt block, a Memories drawer screen with on/off toggle/search/delete, and unit tests.
 - Iterated on settings/provider UI, permissions, skills/knowledge, plugins, and general UI/UX.
 
 ## 3. Version Roadmap

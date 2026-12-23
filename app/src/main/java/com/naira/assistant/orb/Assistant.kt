@@ -5,10 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -20,9 +17,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -90,25 +85,6 @@ private fun lidOpen(t: Float, lag: Float): Float {
     }
 }
 
-/**
- * Particle-sphere assistant orb with an expressive, anatomically-inspired face.
- *
- * Performance:
- *  - 1600 dots batched into 4 native drawPoints calls; remembered buffers + Paint.
- *  - All animation values are read in the draw phase only; no recomposition.
- *  - Paths (clip, eye, lid, brow, mouth, sparkle) are reused; tables hoisted.
- *  - Wobble/shimmer/gaze use integer harmonics of the phase so loops never snap.
- *
- * Face realism:
- *  - Blinks are lid-driven: the iris keeps its size and gets occluded by an
- *    almond-shaped clip whose upper lid sweeps down (no vertical squash).
- *  - Gaze uses saccades (fast jumps + fixations) instead of a sine drift.
- *  - Mouth: closed = soft smile stroke; open = dark cavity + teeth + tongue.
- *
- * @param level optional live audio level from 0f to 1f; null uses procedural
- *              motion for modes without an audio-level source.
- * @param showFace toggle the eyes + mouth overlay.
- */
 @Composable
 fun AiOrb(
     state: OrbState,
@@ -401,25 +377,6 @@ fun AiOrb(
             withTransform({ translate(px, py); scale(s, s, Offset.Zero) }) {
                 drawPath(starPath, sparkleColor.copy(alpha = twinkle * twinkle * 0.9f))
             }
-        }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun AiOrbDemo() {
-    var state by remember { mutableStateOf(OrbState.Idle) }
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        AiOrb(state = state, size = 260.dp)
-        Spacer(Modifier.height(40.dp))
-        Text(state.name)
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OrbState.entries.forEach { s -> Button(onClick = { state = s }) { Text(s.name) } }
         }
     }
 }

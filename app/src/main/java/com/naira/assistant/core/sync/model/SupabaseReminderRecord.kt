@@ -4,6 +4,7 @@ import com.naira.assistant.core.database.reminder.RecurrenceType
 import com.naira.assistant.core.database.reminder.ReminderItem
 import com.naira.assistant.core.database.reminder.ReminderPriority
 import com.naira.assistant.core.database.reminder.ReminderStatus
+import java.util.UUID
 
 data class SupabaseReminderRecord(
     val id: Long = 0,
@@ -64,4 +65,13 @@ data class SupabaseReminderRecord(
             source = item.source,
         )
     }
+}
+
+internal fun String.toSupabaseId(): Long {
+    val parsed = try {
+        UUID.fromString(this).leastSignificantBits and Long.MAX_VALUE
+    } catch (_: IllegalArgumentException) {
+        hashCode().toLong()
+    }
+    return parsed.takeIf { it != 0L } ?: 1L
 }

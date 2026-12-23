@@ -146,6 +146,7 @@ dependencies {
 
     implementation(libs.newpipeextractor)
     implementation(libs.koog.agents)
+    implementation(libs.koog.longterm.memory)
     implementation(libs.koog.google.client)
     implementation(libs.koog.openrouter.client)
     implementation(libs.okhttp)
