@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-feat: add offline Neko Speak TTS engine with Mithi Tiny Charvi voice
+feat: add animated space container backdrop with sparse stars and long-distance comet
 
 # AGENTS.md — Naira Assistant
 
@@ -561,6 +561,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/prompt/user/User.kt` | `User` | User profile/settings data passed into prompts | Personalizes replies using stored user info |
 | `core/theme/Color.kt` | `NairaColors` and color tokens | Brand and semantic colors (Aqua, Night, surfaces, text, danger) | Consistent visual identity across screens |
 | `core/theme/Dim.kt` | `Dim` | Central spacing/size scale (screen padding, nav bar, mic, card sizes) | Consistent layout metrics |
+| `core/theme/SpaceColors.kt` | `SpaceColors`, `DefaultSpaceColors` | Palette for the animated space backdrop derived from Night/Aqua/Lilac/TextHigh | Keeps the space scene inside the existing dark theme tokens |
 | `core/theme/Theme.kt` | `NairaTheme`, `LightColors`, `DarkColors`, `NairaShapes` | Material3 theme wrapper with app color schemes and shapes | App-wide consistent Material3 theming |
 | `core/theme/Type.kt` | `NairaFontFamily`, `NairaTypography` | Typography tokens using the bundled Inter variable font and weight axes | Consistent type scale and font weights on API 26+ |
 | `core/util/DateUtils.kt` | `CurrentDateInfo`, current-date helpers | Bengali-aware current date/time formatting helpers | Accurate date context for prompts and time tools |
@@ -710,7 +711,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `presentation/extensions/DiscoverExtensionsScreen.kt` | `DiscoverExtensionsScreen` | Informational discovery destination for extensions | Placeholder path for future extension catalog |
 | `presentation/main/AssistantMood.kt` | `AssistantResponse`, `assistantMoods`, mood lookup/decoding helpers | Parses mood from model output and maps it to captions/avatar state | Structured emotional presentation of replies |
 | `presentation/main/AssistantViewModel.kt` | `UiMessage`, `UiToolCall`, `AssistantViewModel`, model/error/tool mapping helpers | Owns chat UI state, agent runs, streaming, tool approvals, provider loading, chat persistence/cloud mirroring, voice/Live bridging | Central state holder connecting UI, Koog runtime, tools and storage |
-| `presentation/main/MainScreen.kt` | `MainScreen`, `Tab` | Main scaffold: drawer, header, bottom navigation, Home/Chat/Workspace/Termux pages, notifications/music/customize overlays, cloud settings sync | Single main experience orchestrating navigation and shared state |
+| `presentation/main/MainScreen.kt` | `MainScreen`, `Tab` | Main scaffold: drawer, header, bottom navigation, Home/Chat/Workspace/Termux pages, notifications/music/customize overlays, cloud settings sync; wraps content in `SpaceContainer` as the root animated space backdrop | Single main experience orchestrating navigation and shared state |
 | `presentation/main/VoiceSession.kt` | `VoiceSession` | Holds current `VoiceState` and mic click handler for UI | Decouples voice UI from voice pipeline implementation |
 | `presentation/main/WakeWordForegroundService.kt` | `WakeWordForegroundService` | Foreground service keeping wake-word detection alive with notification | Persistent hands-free listening with clear foreground status |
 | `presentation/main/component/AppDrawer.kt` | `AppBrand`, `DrawerAction`, `AppDrawer` | Modal navigation drawer with Customize, Plugins, Knowledge, Memories, Usage limit, Settings and Log out | Consistent navigation to secondary destinations |
@@ -720,8 +721,10 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `presentation/main/component/HomeCards.kt` | `InfoCard` and gradient/clickable card surfaces | Shared home card container styling and click behavior | Visual consistency and accessible touch targets |
 | `presentation/main/component/ImageViewerDialog.kt` | `ImageViewerDialog` | Fullscreen viewer for screenshots, generated images, tool images and remote URLs | Users can inspect any chat image in-app |
 | `presentation/main/component/MediaScrubber.kt` | `MediaScrubber` | Seek/progress slider with generous gesture area | Accurate media scrubbing with usable touch target |
+| `presentation/main/component/SpaceContainer.kt` | `SpaceContainer`, `SpaceBackground` | Root container that paints the animated space backdrop: sky gradient, drifting teal/violet nebulas, sparse twinkling stars and a rare comet crossing the full diagonal on a 30s cycle | Reusable root background component with `SpaceColors`, minimal overdraw and an `animate` switch for previews |
 | `presentation/main/component/MusicPlayerDialog.kt` | `MusicPlayerDialog` | Fullscreen now-playing surface opened from the Home Music card | Rich playback controls while background playback continues |
 | `presentation/main/component/NavIcons.kt` | `icon` mapping helpers | Maps framework-free `NavDestination` values to Compose icons | Keeps domain enum platform-independent |
+| `presentation/main/component/SpaceScene.kt` | `SpaceStar`, `SpacePoint`, `CometSample`, `generateSpaceStars`, `starAlpha`, `cometSample`, `cometFade`, `cometHead` | Pure deterministic star-field generation, twinkle alpha and comet-cycle sampling math | Unit-testable scene logic decoupled from Canvas drawing |
 | `presentation/main/component/VideoPlayerDialog.kt` | `VideoPlayerDialog` | In-app video playback popup requested by the media tool | Keeps video playback inside the app flow |
 | `presentation/main/pages/ChatPage.kt` | `ChatPage`, markdown parser/render helpers | Chat transcript UI: streaming bubbles, markdown/code blocks, tool-call cards, image attachments and composer | Core conversational interface with transparent tool activity |
 | `presentation/main/pages/CustomizePage.kt` | `CustomizePage`, avatar cards | Customization screen for assistant avatar/appearance | User personalization of the assistant |
@@ -991,6 +994,7 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `presentation/main/AssistantMoodTest.kt` | Mood decoding and canonical lookup |
 | `presentation/main/AssistantToolMappingTest.kt` | Tool calls mapped to UI models |
 | `presentation/main/AssistantTurnDecodingTest.kt` | Streaming assistant turn decoding |
+| `presentation/main/component/SpaceSceneTest.kt` | Sparse deterministic star field, twinkle alpha bounds, comet cycle quiet/travel/fade behavior |
 | `presentation/settings/permission/PermissionRequestOutcomeTest.kt` | Permission request outcome mapping |
 | `tool/PhoneControlToolSchemaTest.kt` | `phone_control` schema contract |
 | `tool/domain/callback/` | Tool callback contracts | Callback contracts for alarm, calendar, notes, reminder and to-do tools | Decouples tool specs from storage |

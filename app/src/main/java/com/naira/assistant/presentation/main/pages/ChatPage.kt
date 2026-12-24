@@ -94,7 +94,6 @@ import com.naira.assistant.core.theme.Aqua
 import com.naira.assistant.core.theme.CardStroke
 import com.naira.assistant.core.theme.ErrorSoft
 import com.naira.assistant.core.theme.FieldSurface
-import com.naira.assistant.core.theme.Night
 import com.naira.assistant.core.theme.OnAqua
 import com.naira.assistant.core.theme.SuccessAccent
 import com.naira.assistant.core.theme.TextHigh
@@ -204,7 +203,7 @@ fun ChatPage(
         attachedImage = null
     }
 
-    BoxWithConstraints(modifier.fillMaxSize().background(Night)) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
         val horizontalPadding = if (maxWidth < 360.dp) 10.dp else 16.dp
         val verticalPadding = if (maxHeight < 480.dp) 8.dp else 16.dp
         Column(

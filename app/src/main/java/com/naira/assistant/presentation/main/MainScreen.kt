@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
@@ -40,7 +41,6 @@ import com.naira.assistant.core.service.SupabaseAuthService
 import com.naira.assistant.core.service.SupabaseCloudSettingsRemoteStore
 import com.naira.assistant.core.service.weather.WeatherService
 import com.naira.assistant.core.sync.SupabaseReminderRepository
-import com.naira.assistant.core.theme.Night
 import com.naira.assistant.core.util.GreetingProvider
 import com.naira.assistant.domain.settings.AccountSettingsStorage
 import com.naira.assistant.domain.settings.ApiKeyStorage
@@ -53,6 +53,7 @@ import com.naira.assistant.presentation.main.component.DrawerAction
 import com.naira.assistant.presentation.main.component.Header
 import com.naira.assistant.presentation.main.component.ImageViewerDialog
 import com.naira.assistant.presentation.main.component.MusicPlayerDialog
+import com.naira.assistant.presentation.main.component.SpaceContainer
 import com.naira.assistant.presentation.main.component.VideoPlayerDialog
 import com.naira.assistant.presentation.main.pages.ChatPage
 import com.naira.assistant.presentation.main.pages.CustomizePage
@@ -252,81 +253,83 @@ fun MainScreen(
             )
         },
     ) {
-        Scaffold(
-            containerColor = Night,
-            bottomBar = {
-                if (!isImeVisible && !showCustomize && !showNotifications) {
-                    AssistantNavigation(
-                        selectedTab,
-                        voice.state,
-                        onSelect = { selectedTab = it },
-                        onMicClick = { voice.onMicClick() },
-                    )
-                }
-            },
-        ) { innerPadding ->
-            Box(
-                Modifier.fillMaxSize().padding(innerPadding),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                Column(
-                    Modifier
-                        .widthIn(max = 1000.dp)
-                        .fillMaxWidth()
-                        .fillMaxHeight(),
+        SpaceContainer(Modifier.fillMaxSize()) {
+            Scaffold(
+                containerColor = Color.Transparent,
+                bottomBar = {
+                    if (!isImeVisible && !showCustomize && !showNotifications) {
+                        AssistantNavigation(
+                            selectedTab,
+                            voice.state,
+                            onSelect = { selectedTab = it },
+                            onMicClick = { voice.onMicClick() },
+                        )
+                    }
+                },
+            ) { innerPadding ->
+                Box(
+                    Modifier.fillMaxSize().padding(innerPadding),
+                    contentAlignment = Alignment.TopCenter,
                 ) {
-                    Header(
-                        onMenuClick = { scope.launch { drawerState.open() } },
-                        onNotificationsClick = { showNotifications = true },
-                        notificationCount = upcomingReminders.size,
-                    )
-                    if (showNotifications) {
-                        NotificationsPage(
-                            reminders = upcomingReminders,
-                            onBack = { showNotifications = false },
-                            onOpenSchedule = {
-                                showNotifications = false
-                                onOpenSchedule()
-                            },
+                    Column(
+                        Modifier
+                            .widthIn(max = 1000.dp)
+                            .fillMaxWidth()
+                            .fillMaxHeight(),
+                    ) {
+                        Header(
+                            onMenuClick = { scope.launch { drawerState.open() } },
+                            onNotificationsClick = { showNotifications = true },
+                            notificationCount = upcomingReminders.size,
                         )
-                    } else if (showCustomize) {
-                        CustomizePage(
-                            avatarType = assistantAvatarType,
-                            avatarImageUri = assistantAvatarImageUri,
-                            onSelectType = { type ->
-                                assistantAvatarType = type
-                                interfaceSettingsStorage.setAssistantAvatarType(type)
-                            },
-                            onImageSelected = { uri ->
-                                assistantAvatarImageUri = uri
-                                interfaceSettingsStorage.setAssistantAvatarImageUri(uri)
-                            },
-                            onBack = { showCustomize = false },
-                        )
-                    } else when (selectedTab) {
-                        Tab.CHAT -> ChatPage(
-                            messages = messages,
-                            busyStatus = chatBusyStatus,
-                            awaitingApproval = chatAwaitingApproval,
-                            onSend = { text, imageUri -> viewModel.sendMessageStream(text, imageUri) },
-                            onOpenImage = { imageUri -> viewedImage = imageUri },
-                            onResolveTool = viewModel::resolveToolApproval,
-                            onClearChat = viewModel::newChat,
-                            onStop = viewModel::cancelCurrent,
-                        )
-                        Tab.WORKSPACE -> WorkspacePage(onOpenFile = onOpenEditor)
-                        Tab.TERMUX -> TermuxPage()
-                        // HOME, plus defensively any unexpected index (2 = mic slot).
-                        else -> HomePage(
-                            voice = voice.state,
-                            displayName = displayName,
-                            weather = weather,
-                            weatherStatus = weatherStatus,
-                            mood = currentSessionMood,
-                            onMusicClick = { showMusicPlayer = true },
-                            avatarType = assistantAvatarType,
-                            avatarImageUri = assistantAvatarImageUri,
-                        )
+                        if (showNotifications) {
+                            NotificationsPage(
+                                reminders = upcomingReminders,
+                                onBack = { showNotifications = false },
+                                onOpenSchedule = {
+                                    showNotifications = false
+                                    onOpenSchedule()
+                                },
+                            )
+                        } else if (showCustomize) {
+                            CustomizePage(
+                                avatarType = assistantAvatarType,
+                                avatarImageUri = assistantAvatarImageUri,
+                                onSelectType = { type ->
+                                    assistantAvatarType = type
+                                    interfaceSettingsStorage.setAssistantAvatarType(type)
+                                },
+                                onImageSelected = { uri ->
+                                    assistantAvatarImageUri = uri
+                                    interfaceSettingsStorage.setAssistantAvatarImageUri(uri)
+                                },
+                                onBack = { showCustomize = false },
+                            )
+                        } else when (selectedTab) {
+                            Tab.CHAT -> ChatPage(
+                                messages = messages,
+                                busyStatus = chatBusyStatus,
+                                awaitingApproval = chatAwaitingApproval,
+                                onSend = { text, imageUri -> viewModel.sendMessageStream(text, imageUri) },
+                                onOpenImage = { imageUri -> viewedImage = imageUri },
+                                onResolveTool = viewModel::resolveToolApproval,
+                                onClearChat = viewModel::newChat,
+                                onStop = viewModel::cancelCurrent,
+                            )
+                            Tab.WORKSPACE -> WorkspacePage(onOpenFile = onOpenEditor)
+                            Tab.TERMUX -> TermuxPage()
+                            // HOME, plus defensively any unexpected index (2 = mic slot).
+                            else -> HomePage(
+                                voice = voice.state,
+                                displayName = displayName,
+                                weather = weather,
+                                weatherStatus = weatherStatus,
+                                mood = currentSessionMood,
+                                onMusicClick = { showMusicPlayer = true },
+                                avatarType = assistantAvatarType,
+                                avatarImageUri = assistantAvatarImageUri,
+                            )
+                        }
                     }
                 }
             }

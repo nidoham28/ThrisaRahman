@@ -43,7 +43,6 @@ import com.naira.assistant.core.database.reminder.ReminderStatus
 import com.naira.assistant.core.theme.Aqua
 import com.naira.assistant.core.theme.CardStroke
 import com.naira.assistant.core.theme.Danger
-import com.naira.assistant.core.theme.Night
 import com.naira.assistant.core.theme.TextHigh
 import com.naira.assistant.core.theme.TextSoft
 import com.naira.assistant.core.theme.WarningAccent
@@ -69,8 +68,7 @@ fun NotificationsPage(
 ) {
     Column(
         modifier
-            .fillMaxSize()
-            .background(Night),
+            .fillMaxSize(),
     ) {
         Row(
             Modifier
