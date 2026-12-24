@@ -31,6 +31,8 @@ import androidx.compose.ui.semantics.semantics
 import coil3.compose.AsyncImage
 import com.naira.assistant.R
 import com.naira.assistant.core.sound.VoiceState
+import com.naira.assistant.core.sound.VoiceVisualState
+import com.naira.assistant.core.sound.visualState
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
@@ -218,15 +220,11 @@ class CharacterNaira(
 
 enum class NairaMood { Idle, Listening, Thinking, Speaking }
 
-fun VoiceState.toNairaMood(): NairaMood = when (this) {
-    is VoiceState.Preparing -> NairaMood.Thinking
-    is VoiceState.WakeWordListening -> NairaMood.Listening
-    is VoiceState.Listening -> NairaMood.Listening
-    is VoiceState.Transcribing -> NairaMood.Thinking
-    is VoiceState.Thinking -> NairaMood.Thinking
-    is VoiceState.Speaking -> NairaMood.Speaking
-    is VoiceState.Idle,
-    is VoiceState.Error -> NairaMood.Idle
+fun VoiceState.toNairaMood(): NairaMood = when (visualState) {
+    VoiceVisualState.Idle -> NairaMood.Idle
+    VoiceVisualState.Listening -> NairaMood.Listening
+    VoiceVisualState.Thinking -> NairaMood.Thinking
+    VoiceVisualState.Speaking -> NairaMood.Speaking
 }
 
 data class NairaFrames(

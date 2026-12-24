@@ -103,6 +103,7 @@ class WakeWordForegroundService : Service() {
             }
             voiceConversation.state.first { it == VoiceState.Idle || it is VoiceState.Error }
             conversationActive = false
+            publishState(VoiceState.Idle)
             if (_isMonitoring.value) {
                 voiceConversation.close()
                 if (conversation === voiceConversation) conversation = null
@@ -406,7 +407,9 @@ class WakeWordForegroundService : Service() {
 
         voiceStateJob = serviceScope.launch {
             voiceConversation.state.collect { voiceState ->
-                if (conversationActive && voiceState != VoiceState.Idle) {
+                if (conversationActive) {
+                    // Publish Idle too: otherwise the last active state (Speaking,
+                    // Listening, Thinking) would stay on screen after the turn ends.
                     publishState(voiceState)
                 }
             }
@@ -447,6 +450,10 @@ class WakeWordForegroundService : Service() {
                     if (finished is VoiceState.Error) {
                         publishState(finished)
                         delay(ERROR_DISPLAY_MILLIS)
+                    } else {
+                        // Return to the idle/wake state immediately so the last
+                        // Speaking/Thinking animation stops with the audio.
+                        publishState(VoiceState.Idle)
                     }
                 }
             } catch (cancellation: CancellationException) {

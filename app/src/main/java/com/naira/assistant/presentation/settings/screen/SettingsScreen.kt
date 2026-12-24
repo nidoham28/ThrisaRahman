@@ -119,7 +119,6 @@ fun SettingsScreen(
         AssistantProvider.entries.firstOrNull { it.name == name }
     }
     var editingCricketApiKey by rememberSaveable { mutableStateOf(false) }
-    var editingCustomTtsApiKey by rememberSaveable { mutableStateOf(false) }
     var editingWeatherApiKey by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(initialIntegration) {
         when (initialIntegration) {
@@ -280,20 +279,6 @@ fun SettingsScreen(
             syncServiceApiKey("weatherapi", key)
         } catch (e: Exception) {
             Toast.makeText(context, e.message ?: "Couldn't save the WeatherAPI key.", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    fun saveCustomTtsCredential(key: String) {
-        if (userId == null) {
-            Toast.makeText(context, "Sign in before saving an API key.", Toast.LENGTH_LONG).show()
-            return
-        }
-        try {
-            state.saveCustomTtsApiKey(key)
-            editingCustomTtsApiKey = false
-            syncServiceApiKey("custom_tts", key)
-        } catch (e: Exception) {
-            Toast.makeText(context, e.message ?: "Couldn't save the Custom TTS key.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -526,7 +511,6 @@ fun SettingsScreen(
         permissionActions = permissionActions,
         onSaveActiveProvider = ::chooseActiveProvider,
         onEditKey = { editingProviderName = it.name },
-        onEditCustomTtsApiKey = { editingCustomTtsApiKey = true },
         onEditField = { editingFieldName = it.name },
         onEditEmailContact = ::editEmailContact,
         onSaveGender = { value ->
@@ -669,18 +653,6 @@ fun SettingsScreen(
         )
     }
 
-    if (editingCustomTtsApiKey) {
-        ApiKeyDialog(
-            title = "Custom TTS API Key",
-            placeholder = "Enter your TTS provider API key",
-            description = "Stored on this device for your signed-in account and synced with your service keys.",
-            initialKey = state.customTtsApiKey,
-            onSave = ::saveCustomTtsCredential,
-            onRemove = { saveCustomTtsCredential("") },
-            onDismiss = { editingCustomTtsApiKey = false },
-        )
-    }
-
     editingField?.let { field ->
         val initialValue = when (field) {
             EditField.USERNAME -> state.username
@@ -688,9 +660,6 @@ fun SettingsScreen(
             EditField.PHONE -> state.phone
             EditField.CUSTOM_USER_AGENT -> state.customUserAgent
             EditField.GEMINI_MODEL -> state.geminiModelId
-            EditField.CUSTOM_TTS_VOICE -> state.customTtsVoice
-            EditField.CUSTOM_TTS_MODEL -> state.customTtsModel
-            EditField.CUSTOM_TTS_BASE_URL -> state.customTtsBaseUrl
             EditField.OPENROUTER_MODEL -> state.openRouterModelId
             EditField.TOKENS_BD_MODEL -> state.tokensBdModelId
             EditField.OPENROUTER_BASE_URL -> state.openRouterBaseUrl
@@ -704,15 +673,6 @@ fun SettingsScreen(
                 when (field) {
                     EditField.GEMINI_MODEL -> {
                         state.saveGeminiModelId(value)
-                    }
-                    EditField.CUSTOM_TTS_VOICE -> {
-                        state.saveCustomTtsVoice(value)
-                    }
-                    EditField.CUSTOM_TTS_MODEL -> {
-                        state.saveCustomTtsModel(value)
-                    }
-                    EditField.CUSTOM_TTS_BASE_URL -> {
-                        state.saveCustomTtsBaseUrl(value)
                     }
                     EditField.OPENROUTER_MODEL -> {
                         state.saveOpenRouterModelId(value)
@@ -744,9 +704,6 @@ fun SettingsScreen(
                             EditField.PHONE -> CloudSettingsPatch(phone = state.phone)
                             EditField.CUSTOM_USER_AGENT -> CloudSettingsPatch()
                             EditField.GEMINI_MODEL -> CloudSettingsPatch()
-                            EditField.CUSTOM_TTS_VOICE -> CloudSettingsPatch()
-                            EditField.CUSTOM_TTS_MODEL -> CloudSettingsPatch()
-                            EditField.CUSTOM_TTS_BASE_URL -> CloudSettingsPatch()
                             EditField.OPENROUTER_MODEL -> CloudSettingsPatch()
                             EditField.OPENROUTER_BASE_URL -> CloudSettingsPatch()
                             EditField.TOKENS_BD_MODEL -> CloudSettingsPatch()

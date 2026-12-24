@@ -221,7 +221,7 @@ internal class CloudSettingsRepository(
 }
 
 private fun defaultCloudSettings(): CloudSettings = CloudSettings(
-    speechEngine = SpeechEngine.SYSTEM,
+    speechEngine = SpeechEngine.NEKO,
 )
 
 /**
@@ -532,9 +532,7 @@ internal class SupabaseCloudSettingsRemoteStore : CloudSettingsRemoteStore {
         return CloudSettings(
             speechEngine = when (settings.string("speech_engine")?.lowercase()) {
                 "gemini", "advanced" -> SpeechEngine.ADVANCED
-                "custom" -> SpeechEngine.CUSTOM
-                "neko" -> SpeechEngine.NEKO
-                else -> SpeechEngine.SYSTEM
+                else -> SpeechEngine.NEKO
             },
             activeProvider = AssistantProvider.fromStorageValue(settings.string("active_provider")),
             theme = settings.string("theme") ?: "system",
@@ -606,9 +604,7 @@ internal class SupabaseCloudSettingsRemoteStore : CloudSettingsRemoteStore {
     private fun CloudSettings.toSupabaseMap(): Map<String, Any> = mapOf(
         "speech_engine" to when (speechEngine) {
             SpeechEngine.ADVANCED -> "gemini"
-            SpeechEngine.CUSTOM -> "custom"
             SpeechEngine.NEKO -> "neko"
-            SpeechEngine.SYSTEM -> "system"
         },
         "active_provider" to activeProvider.name.lowercase(),
         "theme" to theme,

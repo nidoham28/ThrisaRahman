@@ -369,7 +369,15 @@ class GeminiLiveConversation(
             GeminiLiveFunctionResponse(id = call.id, name = call.name, response = payload)
         }
         live.sendToolResponses(responses)
-        if (_state.value is VoiceState.Thinking) _state.value = VoiceState.Listening()
+        // The model may already be speaking again by the time the tool finishes;
+        // only fall back to Listening when no audio is playing.
+        if (_state.value is VoiceState.Thinking) {
+            _state.value = if (output?.isSpeaking() == true) {
+                VoiceState.Speaking
+            } else {
+                VoiceState.Listening()
+            }
+        }
     }
 
     private fun nextCallId(): String = "live-call-${callIds.incrementAndGet()}"

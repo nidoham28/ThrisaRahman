@@ -14,14 +14,12 @@ import me.rerere.tts.provider.providers.MiniMaxTTSProvider
 import me.rerere.tts.provider.providers.OpenAITTSProvider
 import me.rerere.tts.provider.providers.QwenTTSProvider
 import me.rerere.tts.provider.providers.StepTTSProvider
-import me.rerere.tts.provider.providers.SystemTTSProvider
 import me.rerere.tts.provider.providers.VolcengineTTSProvider
 import me.rerere.tts.provider.providers.XAITTSProvider
 
 class TTSManager(private val context: Context) {
     private val openAIProvider = OpenAITTSProvider()
     private val geminiProvider = GeminiTTSProvider()
-    private val systemProvider = SystemTTSProvider()
     private val miniMaxProvider = MiniMaxTTSProvider()
     private val qwenProvider = QwenTTSProvider()
     private val groqProvider = GroqTTSProvider()
@@ -40,7 +38,6 @@ class TTSManager(private val context: Context) {
         return when (providerSetting) {
             is TTSProviderSetting.OpenAI -> openAIProvider.generateSpeech(context, providerSetting, request)
             is TTSProviderSetting.Gemini -> geminiProvider.generateSpeech(context, providerSetting, request)
-            is TTSProviderSetting.SystemTTS -> systemProvider.generateSpeech(context, providerSetting, request)
             is TTSProviderSetting.MiniMax -> miniMaxProvider.generateSpeech(context, providerSetting, request)
             is TTSProviderSetting.Qwen -> qwenProvider.generateSpeech(context, providerSetting, request)
             is TTSProviderSetting.Groq -> groqProvider.generateSpeech(context, providerSetting, request)
@@ -62,7 +59,6 @@ class TTSManager(private val context: Context) {
         return when (providerSetting) {
             is TTSProviderSetting.OpenAI -> openAIProvider.promptGuidance
             is TTSProviderSetting.Gemini -> geminiProvider.promptGuidance
-            is TTSProviderSetting.SystemTTS -> systemProvider.promptGuidance
             is TTSProviderSetting.MiniMax -> miniMaxProvider.promptGuidance
             is TTSProviderSetting.Qwen -> qwenProvider.promptGuidance
             is TTSProviderSetting.Groq -> groqProvider.promptGuidance

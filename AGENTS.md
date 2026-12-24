@@ -597,7 +597,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/sound/ModuleSpeechToText.kt` | `ModuleSpeechToText` | Connects `:speech` ASR controllers to the app voice loop | Bridges module ASR providers into app voice sessions |
 | `core/sound/SpeechToText.kt` | `SpeechToText`, `SpeechToTextFactory`, `SystemSpeechToText` | Cold-flow speech recognition wrapper and engine selection | Provider-agnostic ASR interface for voice and chat input |
 | `core/sound/SpokenSpeechTracker.kt` | `SpokenSpeechTracker` | Determines which complete sentence of a streaming reply to speak next | Smooth, low-latency TTS while text streams in |
-| `core/sound/TextToSpeech.kt` | `SpeechEngine`, `TextToSpeech` | Speaks with the selected local or Gemini TTS engine and reuses the engine instance | Lower utterance latency and consistent voice selection |
+| `core/sound/TextToSpeech.kt` | `SpeechEngine`, `TextToSpeech` | Speaks with the selected offline Mithi (Neko Speak) or Gemini TTS engine and reuses engine state | Lower utterance latency and consistent voice selection |
 | `core/sound/VideoPlaybackController.kt` | `VideoPlaybackController` | Hand-off seam between the video tool and the in-app video popup | Lets background tool code request UI playback safely |
 | `core/sound/VoiceChatController.kt` | `AssistantReply`, `VoiceChatController` | Contract between the voice loop and chat state | Keeps voice orchestration decoupled from chat UI |
 | `core/sound/VoiceConversation.kt` | `VoiceState`, `VoiceConversation` | Listen → model → speak loop with streaming sentence chunks | Core local voice assistant pipeline |
@@ -833,7 +833,6 @@ All paths are relative to `speech/src/main/java/` (packages `me.rerere.*`).
 | `me/rerere/tts/provider/providers/OpenAITTSProvider.kt` | `OpenAITTSProvider` | OpenAI `/v1/audio/speech` TTS adapter | OpenAI voice support |
 | `me/rerere/tts/provider/providers/QwenTTSProvider.kt` | `QwenTTSProvider` | Qwen TTS adapter | Qwen voice support |
 | `me/rerere/tts/provider/providers/StepTTSProvider.kt` | `StepTTSProvider` | StepFun non-streaming `/v1/audio/speech` TTS adapter returning complete audio | Step voice support |
-| `me/rerere/tts/provider/providers/SystemTTSProvider.kt` | `SystemTTSProvider` | Android system TTS engine adapter | Offline/on-device speech |
 | `me/rerere/tts/provider/providers/VolcengineTTSProvider.kt` | `VolcengineTTSProvider`, `VolcengineTTSStreamProcessor` | Volcengine streaming TTS adapter with stream processor | Volcengine voice support |
 | `me/rerere/tts/provider/providers/XAITTSProvider.kt` | `XAITTSProvider` | xAI TTS adapter | xAI voice support |
 

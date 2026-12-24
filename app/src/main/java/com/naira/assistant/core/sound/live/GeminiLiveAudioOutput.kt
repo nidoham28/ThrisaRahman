@@ -23,6 +23,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.Closeable
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 private const val WRITE_CHUNK_BYTES = 8_192
 
@@ -47,15 +48,19 @@ internal class GeminiLiveAudioOutput(
 
     private var track: AudioTrack? = null
     private var focusRequest: AudioFocusRequest? = null
+    @Volatile
     private var drainJob: Job? = null
 
     private val lock = Any()
     private val pendingFrames = ArrayDeque<ByteArray>()
     private val closed = AtomicBoolean(false)
 
+    /** Frames written to the current track; reset whenever a new track is opened. */
+    private val framesWritten = AtomicLong(0)
+
     private val _speaking = MutableStateFlow(false)
 
-    /** True while audio is queued or still playing. */
+    /** True while audio is queued, being written, or still draining from the track. */
     val speaking: StateFlow<Boolean> = _speaking.asStateFlow()
 
     /** Queues one base64 PCM16 chunk from the model. */
@@ -74,13 +79,48 @@ internal class GeminiLiveAudioOutput(
         if (drainJob?.isActive == true) return
         drainJob = scope.launch(Dispatchers.IO) {
             try {
+                var lastHead = -1
+                var stalledSince = 0L
                 while (isActive && !closed.get()) {
                     val frame = synchronized(lock) {
                         if (pendingFrames.isEmpty()) null else pendingFrames.removeFirst()
-                    } ?: break
-                    val sink = ensureTrack() ?: return@launch
-                    writeFully(sink, frame)
-                    _speaking.value = true
+                    }
+                    if (frame != null) {
+                        stalledSince = 0L
+                        lastHead = -1
+                        val sink = ensureTrack() ?: return@launch
+                        writeFully(sink, frame)
+                        _speaking.value = true
+                        continue
+                    }
+                    // Queue is empty, but the AudioTrack's hardware buffer may still
+                    // hold frames that have not been heard yet. Keep `speaking` true
+                    // until the playback head reaches what was written, so the UI
+                    // never goes idle while the tail of the reply is still audible.
+                    val total = framesWritten.get()
+                    val sink = synchronized(lock) { track }
+                    if (sink == null || total <= 0L) {
+                        _speaking.value = false
+                        return@launch
+                    }
+                    val head = runCatching { sink.playbackHeadPosition }.getOrDefault(total.toInt())
+                    if (head >= total) {
+                        _speaking.value = false
+                        return@launch
+                    }
+                    // A stalled head (e.g. focus lost / audio route change) must not
+                    // pin the UI in Speaking forever.
+                    if (head == lastHead) {
+                        if (stalledSince == 0L) stalledSince = System.currentTimeMillis()
+                        if (System.currentTimeMillis() - stalledSince > STALL_TIMEOUT_MILLIS) {
+                            _speaking.value = false
+                            return@launch
+                        }
+                    } else {
+                        lastHead = head
+                        stalledSince = 0L
+                    }
+                    delay(15)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -88,6 +128,12 @@ internal class GeminiLiveAudioOutput(
                 Log.e(TAG, "Gemini Live playback failed", failure)
             } finally {
                 if (!closed.get()) _speaking.value = false
+                drainJob = null
+                // A chunk may have been enqueued while this loop was finishing; make
+                // sure it cannot be stranded in the queue with no drain job running.
+                if (!closed.get() && synchronized(lock) { pendingFrames.isNotEmpty() }) {
+                    ensureDrainLoop()
+                }
             }
         }
     }
@@ -104,7 +150,11 @@ internal class GeminiLiveAudioOutput(
             when {
                 written < 0 -> error("Gemini Live playback failed (code $written).")
                 written == 0 -> delay(5)
-                else -> offset += written
+                else -> {
+                    offset += written
+                    // 16-bit mono: 2 bytes per frame.
+                    framesWritten.addAndGet((written / 2).toLong())
+                }
             }
         }
     }
@@ -187,6 +237,7 @@ internal class GeminiLiveAudioOutput(
     }
 
     private fun releaseTrackLocked() {
+        framesWritten.set(0L)
         val existing = track ?: return
         track = null
         runCatching { existing.pause() }
@@ -196,12 +247,8 @@ internal class GeminiLiveAudioOutput(
     }
 
     /** True while chunks are queued or the track is still playing. */
-    fun isSpeaking(): Boolean {
-        val queued = synchronized(lock) { pendingFrames.isNotEmpty() }
-        if (queued) return true
-        val playedFrames = track?.playbackHeadPosition ?: 0
-        return playedFrames > 0
-    }
+    fun isSpeaking(): Boolean = _speaking.value ||
+        synchronized(lock) { pendingFrames.isNotEmpty() }
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
@@ -221,5 +268,8 @@ internal class GeminiLiveAudioOutput(
 
         /** ~2 s of audio at 24 kHz mono PCM16: enough to ride out a jitter spike. */
         const val MAX_PENDING_FRAMES = 40
+
+        /** If the playback head stops moving for this long, stop reporting speaking. */
+        const val STALL_TIMEOUT_MILLIS = 2_000L
     }
 }

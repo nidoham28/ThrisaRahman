@@ -66,9 +66,6 @@ internal enum class EditField(
         "https://api.example.com/v1/",
         requiresNonBlank = true,
     ),
-    CUSTOM_TTS_MODEL("Custom TTS model", "Model ID supported by your TTS endpoint.", "gpt-4o-mini-tts", requiresNonBlank = true),
-    CUSTOM_TTS_BASE_URL("Custom TTS API base URL", "OpenAI-compatible TTS endpoint base URL.", "https://api.example.com/v1", requiresNonBlank = true),
-    CUSTOM_TTS_VOICE("Custom TTS voice", "Voice name supported by your TTS endpoint.", "alloy", requiresNonBlank = true),
 }
 
 /* ------------------------------------------------------------------ */

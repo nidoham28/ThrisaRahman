@@ -19,7 +19,6 @@ internal data class SettingsPageContext(
     val permissionActions: PermissionActions,
     val onSaveActiveProvider: (AssistantProvider) -> Unit,
     val onEditKey: (AssistantProvider) -> Unit,
-    val onEditCustomTtsApiKey: () -> Unit,
     val onEditField: (EditField) -> Unit,
     val onEditEmailContact: (EmailContact?) -> Unit,
     val onSaveGender: (Gender) -> Unit,

@@ -57,25 +57,6 @@ sealed class TTSProviderSetting {
     }
 
     @Serializable
-    @SerialName("system")
-    data class SystemTTS(
-        override var id: Uuid = Uuid.random(),
-        override var name: String = "System TTS",
-        val speechRate: Float = 1.0f,
-        val pitch: Float = 1.0f,
-    ) : TTSProviderSetting() {
-        override fun copyProvider(
-            id: Uuid,
-            name: String,
-        ): TTSProviderSetting {
-            return this.copy(
-                id = id,
-                name = name,
-            )
-        }
-    }
-
-    @Serializable
     @SerialName("minimax")
     data class MiniMax(
         override var id: Uuid = Uuid.random(),
@@ -323,7 +304,6 @@ sealed class TTSProviderSetting {
             listOf(
                 OpenAI::class,
                 Gemini::class,
-                SystemTTS::class,
                 MiniMax::class,
                 Qwen::class,
                 Groq::class,

@@ -59,7 +59,6 @@ internal class SettingsState(
     private var customProviderKey by mutableStateOf(
         currentUserId()?.let { storage.getApiKey(AssistantProvider.CUSTOM.name, it) }.orEmpty()
     )
-    var customTtsApiKey by mutableStateOf(currentUserId()?.let(storage::getCustomTtsApiKey).orEmpty())
     var cricketApiKey by mutableStateOf(
         currentUserId()?.let(storage::getCricApiKey).orEmpty()
     )
@@ -74,8 +73,6 @@ internal class SettingsState(
     var customProviderBaseUrl by mutableStateOf(storage.getCustomProviderBaseUrl())
     var emailContacts by mutableStateOf(emailContactStorage.getContacts(currentUserId()))
         private set
-    var customTtsModel by mutableStateOf(speechStorage.getCustomTtsModel())
-    var customTtsBaseUrl by mutableStateOf(speechStorage.getCustomTtsBaseUrl())
     private val accountStorage = AccountSettingsStorage(context)
     private val assistantStorage = AssistantSettingsStorage(context)
     private val interfaceSettingsStorage = InterfaceSettingsStorage(context)
@@ -96,14 +93,13 @@ internal class SettingsState(
     var customUserAgent by mutableStateOf(networkSettingsStorage.getCustomUserAgent())
     var speechEngine by mutableStateOf(
         runCatching { SpeechEngine.valueOf(speechStorage.getEngine()) }
-            .getOrDefault(SpeechEngine.SYSTEM)
+            .getOrDefault(SpeechEngine.NEKO)
     )
     var wakeWordServiceEnabled by mutableStateOf(backgroundWakeWordSettingsStorage.isServiceEnabled())
     var sensitiveCommandAllowed by mutableStateOf(sensitiveCommandSettingsStorage.isAllowed())
     var longTermMemoryEnabled by mutableStateOf(longTermMemorySettingsStorage.isEnabled())
     var liveModel by mutableStateOf(speechStorage.getLiveModel())
     var geminiTtsVoice by mutableStateOf(speechStorage.getGeminiTtsVoice(assistantStorage.getCharacter()))
-    var customTtsVoice by mutableStateOf(speechStorage.getCustomTtsVoice())
 
     fun saveLiveModel(value: String) {
         speechStorage.setLiveModel(value)
@@ -117,11 +113,6 @@ internal class SettingsState(
 
     fun refreshGeminiTtsVoice() {
         geminiTtsVoice = speechStorage.getGeminiTtsVoice(assistantStorage.getCharacter())
-    }
-
-    fun saveCustomTtsVoice(value: String) {
-        speechStorage.setCustomTtsVoice(value)
-        customTtsVoice = speechStorage.getCustomTtsVoice()
     }
 
     fun saveWakeWordServiceEnabled(enabled: Boolean) {
@@ -253,22 +244,6 @@ internal class SettingsState(
         emailContacts = emailContactStorage.getContacts(currentUserId())
     }
 
-    fun saveCustomTtsApiKey(value: String) {
-        val cleaned = value.trim()
-        customTtsApiKey = cleaned
-        currentUserId()?.let { storage.saveCustomTtsApiKey(it, cleaned) }
-    }
-
-    fun saveCustomTtsModel(value: String) {
-        speechStorage.setCustomTtsModel(value)
-        customTtsModel = speechStorage.getCustomTtsModel()
-    }
-
-    fun saveCustomTtsBaseUrl(value: String) {
-        speechStorage.setCustomTtsBaseUrl(value)
-        customTtsBaseUrl = speechStorage.getCustomTtsBaseUrl()
-    }
-
     fun saveSpeechEngine(engine: SpeechEngine) {
         speechEngine = engine
         speechStorage.setEngine(engine.name)
@@ -377,7 +352,7 @@ internal class SettingsState(
         assistantLanguage = assistantStorage.getLanguage()
         assistantThinkingMode = assistantStorage.getThinkingMode()
         speechEngine = runCatching { SpeechEngine.valueOf(speechStorage.getEngine()) }
-            .getOrDefault(SpeechEngine.SYSTEM)
+            .getOrDefault(SpeechEngine.NEKO)
         username = accountStorage.getUserName()
         email = accountStorage.getEmail()
         phone = accountStorage.getPhoneNumber()

@@ -21,7 +21,7 @@ create table if not exists public.assistants (
 
 create table if not exists public.user_settings (
   user_id uuid primary key references auth.users(id) on delete cascade,
-  speech_engine text not null default 'system',
+  speech_engine text not null default 'neko',
   active_provider text not null default 'gemini',
   theme text not null default 'system',
   font_size text not null default 'medium',

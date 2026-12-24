@@ -42,6 +42,23 @@ val VoiceState.isActive: Boolean
             this is VoiceState.Listening || this is VoiceState.Transcribing ||
             this is VoiceState.Thinking || this is VoiceState.Speaking
 
+/** The visual phase every assistant avatar (orb, character) renders. */
+enum class VoiceVisualState { Idle, Listening, Thinking, Speaking }
+
+/**
+ * Single source of truth mapping an audio [VoiceState] to the visual phase shown by
+ * the UI. Both avatar renderers read this, so the orb and the character can never
+ * disagree with the real audio state or with each other.
+ */
+val VoiceState.visualState: VoiceVisualState
+    get() = when (this) {
+        is VoiceState.Idle, is VoiceState.Error -> VoiceVisualState.Idle
+        is VoiceState.Preparing, is VoiceState.Transcribing, is VoiceState.Thinking ->
+            VoiceVisualState.Thinking
+        is VoiceState.WakeWordListening, is VoiceState.Listening -> VoiceVisualState.Listening
+        is VoiceState.Speaking -> VoiceVisualState.Speaking
+    }
+
 // ───────────────────────── Controller ─────────────────────────
 
 /**
@@ -253,6 +270,9 @@ class VoiceConversation(
             chat.send(question)
 
             if (!speakReply(previousReplyId)) return
+            // Playback is over. Leave Speaking before the settle delay so the avatar
+            // stops the speaking animation in the same moment the audio ends.
+            if (!interrupted) _state.value = VoiceState.Preparing
             delay(200) // let audio focus / recognizer settle
         }
     }
@@ -366,6 +386,11 @@ class VoiceConversation(
     /**
      * Runs TTS in a child job: [TextToSpeech.stop] cancels the *calling* job, and we only want
      * that to cancel the speech, not the whole conversation loop.
+     *
+     * The UI enters [VoiceState.Speaking] the moment audio playback actually starts (not
+     * after a delay), and the looping turn returns to [VoiceState.Listening] only after
+     * [TextToSpeech.speak] completes - i.e. after the AudioTrack has finished playing the
+     * last queued frame - so the animation never outlives the audio.
      */
     private suspend fun speak(text: String): Boolean = coroutineScope {
         var result: Result<Unit>? = null
@@ -377,11 +402,16 @@ class VoiceConversation(
         }
         val speakingStatusJob = launch {
             playbackStarted.await()
-            delay(SPEAKING_STATUS_DELAY_MILLIS)
             if (job.isActive && !interrupted) _state.value = VoiceState.Speaking
         }
         job.join()
         speakingStatusJob.cancel()
+        // Playback for this chunk has finished. If the reply continues, the next
+        // sentence may still need synthesizing — show Thinking instead of leaving
+        // the speaking animation running over silence.
+        if (!interrupted && _state.value is VoiceState.Speaking) {
+            _state.value = VoiceState.Thinking
+        }
         val r = result
         if (r != null && r.isFailure && !interrupted) {
             reportError("Couldn't play the reply: ${r.exceptionOrNull()?.message}")
@@ -424,7 +454,6 @@ class VoiceConversation(
             "Going to sleep now. Say Hey Assistant, Hello Assistant, or Wakeup Assistant to wake me."
         const val BANGLA_SLEEP_COMMAND_ACKNOWLEDGEMENT =
             "আমি এখন ঘুমিয়ে থাকছি। আবার ডাকতে Hey Assistant, Hello Assistant, বা Wakeup Assistant বলুন।"
-        const val SPEAKING_STATUS_DELAY_MILLIS = 250L
         val CODE_FENCE = Regex("```[\\s\\S]*?```")
         val MD_LINK = Regex("\\[([^\\]]*)]\\([^)]*\\)")
         val MD_SYMBOLS = Regex("[*_`#>~|]+")

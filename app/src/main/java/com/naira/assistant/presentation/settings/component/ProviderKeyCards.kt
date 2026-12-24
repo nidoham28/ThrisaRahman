@@ -127,10 +127,6 @@ internal fun ProviderCardsPage(
         }
         SettingsSectionTag("Voice")
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            SystemVoiceCard(
-                active = state.speechEngine == SpeechEngine.SYSTEM,
-                onSelect = { context.onSaveSpeechEngine(SpeechEngine.SYSTEM) },
-            )
             NekoVoiceCard(
                 active = state.speechEngine == SpeechEngine.NEKO,
                 onSelect = { context.onSaveSpeechEngine(SpeechEngine.NEKO) },
@@ -345,69 +341,6 @@ private fun ProviderKeyCard(
                     contentDescription = null,
                     tint = Aqua,
                     modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SystemVoiceCard(
-    active: Boolean,
-    onSelect: () -> Unit,
-) {
-    val statusLabel = if (active) "Active" else "Inactive"
-    val statusColor = if (active) SuccessAccent else WarningAccent
-    val statusIcon = if (active) Icons.Outlined.CheckCircle else Icons.Outlined.WarningAmber
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(RowSurface)
-            .border(
-                width = if (active) 1.5.dp else 1.dp,
-                color = if (active) Aqua.copy(alpha = 0.7f) else CardStroke.copy(alpha = 0.8f),
-                shape = RoundedCornerShape(22.dp),
-            )
-            .padding(horizontal = 18.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().clickable(onClick = onSelect),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = "Voice - System",
-                    color = if (active) Aqua else TextHigh,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = "Speaks replies with your device's built-in text-to-speech.",
-                    color = TextSoft,
-                    fontSize = 13.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = statusIcon,
-                    contentDescription = null,
-                    tint = statusColor,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = statusLabel,
-                    color = statusColor,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
                 )
             }
         }

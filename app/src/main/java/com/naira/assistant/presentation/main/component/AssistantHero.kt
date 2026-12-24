@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.remember
 import com.naira.assistant.core.sound.VoiceState
+import com.naira.assistant.core.sound.VoiceVisualState
+import com.naira.assistant.core.sound.visualState
 import com.naira.assistant.core.theme.Aqua
 import com.naira.assistant.core.theme.ErrorSoft
 import com.naira.assistant.core.theme.HeroBrush
@@ -170,15 +172,11 @@ private fun StatusChip(label: String) {
     }
 }
 
-private fun VoiceState.toOrbState(): OrbState = when (this) {
-    is VoiceState.Preparing -> OrbState.Thinking
-    is VoiceState.WakeWordListening -> OrbState.Listening
-    is VoiceState.Listening -> OrbState.Listening
-    is VoiceState.Transcribing -> OrbState.Thinking
-    is VoiceState.Thinking -> OrbState.Thinking
-    is VoiceState.Speaking -> OrbState.Speaking
-    is VoiceState.Idle,
-    is VoiceState.Error -> OrbState.Idle
+private fun VoiceState.toOrbState(): OrbState = when (visualState) {
+    VoiceVisualState.Idle -> OrbState.Idle
+    VoiceVisualState.Listening -> OrbState.Listening
+    VoiceVisualState.Thinking -> OrbState.Thinking
+    VoiceVisualState.Speaking -> OrbState.Speaking
 }
 
 @Composable

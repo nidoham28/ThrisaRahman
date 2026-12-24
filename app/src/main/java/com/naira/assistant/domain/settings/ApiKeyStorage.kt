@@ -111,17 +111,6 @@ class ApiKeyStorage(context: Context) {
         }
     }
 
-    fun getCustomTtsApiKey(userId: String): String? =
-        prefs.getString(customTtsApiKeyKey(userId), null)?.takeIf(String::isNotBlank)
-
-    fun saveCustomTtsApiKey(userId: String, key: String) {
-        val cleaned = key.trim()
-        prefs.edit {
-            if (cleaned.isBlank()) remove(customTtsApiKeyKey(userId))
-            else putString(customTtsApiKeyKey(userId), cleaned)
-        }
-    }
-
     fun getCricApiKey(userId: String): String? =
         prefs.getString(cricApiKeyKey(userId), null)?.takeIf(String::isNotBlank)
 
@@ -254,8 +243,6 @@ class ApiKeyStorage(context: Context) {
         const val CUSTOM_PROVIDER_MODEL_KEY = "custom_provider_model"
         const val CUSTOM_PROVIDER_BASE_URL_KEY = "custom_provider_base_url"
         val SERVICE_PLUGIN_IDS = setOf("weather", "cricket")
-
-        private fun customTtsApiKeyKey(userId: String) = "custom_tts_api_key_${userId.lowercase(Locale.ROOT)}"
 
         fun selectedProviderKey(userId: String?) =
             userId?.let { "selected_provider_${it.lowercase(Locale.ROOT)}" }
