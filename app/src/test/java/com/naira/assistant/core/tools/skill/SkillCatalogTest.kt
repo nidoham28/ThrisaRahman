@@ -228,6 +228,18 @@ class SkillCatalogTest {
     }
 
     @Test
+    fun `tag search falls back to wording matches when a guessed tag misses`() {
+        val byTag = SkillCatalog.search("make a picture", limit = 3, tags = listOf("image create"))
+        val byMiss = SkillCatalog.search("run a command in Termux", limit = 3, tags = listOf("no_such_tag"))
+
+        assertTrue(byTag.any { it.id == "create_image_with_chatgpt" })
+        assertTrue(
+            "A guessed tag must not hide a wording match.",
+            byMiss.any { it.id == "use_termux_terminal" },
+        )
+    }
+
+    @Test
     fun `step state reports availability and permission requirements`() {
         val skill = SkillCatalog.skillsUsing("multimedia_management").first()
         val step = skill.steps.first { it.tool == "multimedia_management" }

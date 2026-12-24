@@ -136,7 +136,9 @@ object SkillCatalog {
      * Returns the skills whose wording best matches [query], highest score first.
      *
      * A request for [limit] at or above the catalog size means "show me everything", so an
-     * unmatched query still surfaces every skill rather than returning nothing.
+     * unmatched query still surfaces every skill rather than returning nothing. Tags narrow the
+     * candidates when any skill carries them; a guessed tag that matches nothing falls back to
+     * the whole catalog instead of returning an empty result.
      */
     fun search(
         query: String,
@@ -146,23 +148,88 @@ object SkillCatalog {
         if (limit <= 0) return emptyList()
         val skills = all
         if (skills.isEmpty()) return emptyList()
-        val normalizedTags = tags.map { it.trim().lowercase() }.filter(String::isNotEmpty)
+        val normalizedTags = normalizeTags(tags)
         val tagged = if (normalizedTags.isEmpty()) {
             skills
         } else {
-            skills.filter { skill ->
-                val skillTags = skill.tags.map { it.trim().lowercase() }.toSet()
-                normalizedTags.any { requested -> requested in skillTags ||
-                    skillTags.any { available -> available.contains(requested) } }
-            }
+            skills.filter { skill -> normalizedTags.any { tag -> skill.matchesTag(tag) } }
+                .ifEmpty { skills }
         }
-        if (tagged.isEmpty()) return emptyList()
         if (limit >= tagged.size) return tagged
         val combinedQuery = buildList {
             add(query)
             addAll(normalizedTags)
         }.joinToString(" ").trim()
-        return SkillSearchIndex(tagged).search(combinedQuery.ifBlank { query }, limit)
+        val candidateIds = tagged.mapTo(HashSet(tagged.size)) { it.id }
+        val scores = activeIndex().scores(combinedQuery.ifBlank { query })
+        return skills.mapIndexed { position, skill -> Triple(skill, scores[position], position) }
+            .asSequence()
+            .filter { it.first.id in candidateIds && it.second > 0.0 }
+            .sortedWith(
+                compareByDescending<Triple<SkillDefinition, Double, Int>> { it.second }
+                    .thenBy { it.third },
+            )
+            .take(limit)
+            .map { it.first }
+            .toList()
+    }
+
+    /**
+     * Ranks the best skills for one user turn using both free-text wording and hints.
+     *
+     * Unlike [search], tags do not exclude candidates: they boost skills whose tags overlap the
+     * hinted tool or topic, while keyword relevance still decides the rest. This is the retrieval
+     * behind the per-turn shortlist, so a guessed hint can never hide a relevant skill and a
+     * loosely worded request can still surface guidance by tag.
+     */
+    fun retrieve(
+        query: String,
+        tags: List<String> = emptyList(),
+        limit: Int = DEFAULT_SEARCH_LIMIT,
+    ): List<SkillDefinition> {
+        if (limit <= 0) return emptyList()
+        val skills = all
+        if (skills.isEmpty()) return emptyList()
+        if (limit >= skills.size) return skills
+        val normalizedTags = normalizeTags(tags)
+        val terms = buildList {
+            addAll(searchTerms(query))
+            normalizedTags.forEach { tag -> addAll(tagTerms(tag)) }
+        }.distinct()
+        if (terms.isEmpty()) return emptyList()
+        val scores = activeIndex().scores(terms.joinToString(" "))
+        return skills.mapIndexed { position, skill ->
+            val tagBoost = normalizedTags.count { tag -> skill.matchesTag(tag) } * TAG_BOOST
+            Triple(skill, scores[position] + tagBoost, position)
+        }.asSequence()
+            .filter { it.second > 0.0 }
+            .sortedWith(
+                compareByDescending<Triple<SkillDefinition, Double, Int>> { it.second }
+                    .thenBy { it.third },
+            )
+            .take(limit)
+            .map { it.first }
+            .toList()
+    }
+
+    private fun normalizeTags(tags: List<String>): List<String> =
+        tags.mapNotNull { it.trim().lowercase().takeIf(String::isNotEmpty) }.distinct()
+
+    /** Tool names arrive with underscores; skill tags are written with spaces. */
+    private fun tagTerms(tag: String): List<String> =
+        Bm25Index.tokenize(tag.replace('_', ' '))
+
+    /** True when a requested tag names this skill's tags, by phrase or by shared content word. */
+    private fun SkillDefinition.matchesTag(requested: String): Boolean {
+        val phrase = requested.replace('_', ' ').trim()
+        val requestedTokens = tagTerms(phrase).filter { it.length > 2 }
+        return tags.any { rawTag ->
+            val tag = rawTag.trim().lowercase()
+            if (tag.isEmpty()) return@any false
+            if (tag == phrase || tag.contains(phrase) || phrase.contains(tag)) return@any true
+            val tagTokens = tagTerms(tag).filter { it.length > 2 }
+            requestedTokens.any { token -> token in tagTokens }
+        }
     }
 
     /**
@@ -184,11 +251,12 @@ object SkillCatalog {
     fun skillsUsing(toolName: String): List<SkillDefinition> =
         all.filter { toolName in it.requiredTools }
 
-    private fun index(skills: List<SkillDefinition>): SkillSearchIndex {
+    /** Reuses the cached index until the authored skill set is replaced. */
+    private fun activeIndex(): SkillSearchIndex {
         val authored = authoredSkills.get()
         val cached = activeIndex.get()
         if (cached != null && indexedAuthored.get() === authored) return cached
-        return SkillSearchIndex(skills).also {
+        return SkillSearchIndex(builtInSkills + authored).also {
             indexedAuthored.set(authored)
             activeIndex.set(it)
         }
@@ -209,6 +277,9 @@ object SkillCatalog {
             available = toolName in availableTools,
         )
     }
+
+    /** Weight added per matching tag in [retrieve]; keyword relevance still decides close calls. */
+    private const val TAG_BOOST = 1.5
 }
 
 /** Availability of one skill step's tool at the moment the skill is read. */
@@ -241,7 +312,7 @@ internal class SkillSearchIndex(private val skills: List<SkillDefinition>) {
     fun search(query: String, limit: Int): List<SkillDefinition> {
         if (limit <= 0 || index.isEmpty) return emptyList()
         if (limit >= skills.size) return skills
-        val scores = index.scores(SkillCatalog.searchTerms(query))
+        val scores = scores(query)
         return skills.mapIndexed { position, skill -> Triple(skill, scores[position], position) }
             .asSequence()
             .filter { it.second > 0.0 }
@@ -253,4 +324,7 @@ internal class SkillSearchIndex(private val skills: List<SkillDefinition>) {
             .map { it.first }
             .toList()
     }
+
+    /** Exposes one BM25 score per skill, in the index order of the catalog. */
+    fun scores(query: String): List<Double> = index.scores(SkillCatalog.searchTerms(query))
 }

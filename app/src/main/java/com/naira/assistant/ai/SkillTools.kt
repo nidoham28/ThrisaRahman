@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
 data class FindSkillsArgs(
-    @property:LLMDescription("The user's goal or topic in plain words, such as \"set an alarm for 6am\", \"how should I word a refund email\", or \"my invoice rules\". Describe the outcome, not a tool name.")
+    @property:LLMDescription("The user's goal or topic in plain words. Describe the outcome, not a tool name.")
     val query: String,
     @property:LLMDescription("Top number of matching skill files to return. Omit for the default.")
     val limit: Int? = null,
@@ -62,11 +62,10 @@ internal object SkillTools {
         return listOf(
             directToolBlueprint<FindSkillsArgs>(
                 name = FIND_SKILLS,
-                description = "SKILL DISCOVERY (guidance, not capabilities). For every actionable " +
-                    "user request, infer useful tags and return the top matching skill files. " +
-                    "Then read the chosen skill fully with get_skill before calling any other tool. " +
-                    "If no skill matches, continue directly with the required registered tools. " +
-                    "Do not use for greetings or ordinary chat.",
+                description = "SKILL SEARCH (guidance, not capabilities). Fallback when no " +
+                    "skill listed in <skills> fits: pass the user's goal and optional tags to " +
+                    "get matching skill ids. Read a chosen id fully with get_skill before " +
+                    "following it. Skip for greetings and ordinary chat.",
             ) { args ->
                 val rawQuery = args.query.trim()
                 val limit = (args.limit ?: SkillCatalog.DEFAULT_SEARCH_LIMIT).coerceAtLeast(1)
@@ -90,10 +89,9 @@ internal object SkillTools {
             },
             directToolBlueprint<GetSkillArgs>(
                 name = GET_SKILL,
-                description = "Read one skill in full by its exact id from find_skills: the " +
-                    "selection rules, ordered steps with their tool arguments, free-form " +
-                    "knowledge, pitfalls, and success criteria. Returns guidance only; call " +
-                    "each named registered tool directly with the step's arguments.",
+                description = "Read the full playbook for one skill id from <skills> or " +
+                    "find_skills: selection rules, ordered steps with tool arguments, knowledge " +
+                    "and pitfalls. Guidance only; call each named registered tool directly.",
             ) { args ->
                 AgentToolResult(
                     getSkillResult(args.skill_id.trim(), availableToolNames).toString(),
@@ -148,9 +146,6 @@ internal object SkillTools {
         put("title", title)
         put("summary", summary)
         put("origin", origin.name.lowercase())
-        if (tags.isNotEmpty()) {
-            put("tags", JsonArray(tags.map(::JsonPrimitive)))
-        }
         if (tags.isNotEmpty()) {
             put("tags", JsonArray(tags.map(::JsonPrimitive)))
         }

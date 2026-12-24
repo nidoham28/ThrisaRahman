@@ -56,8 +56,8 @@ class SkillToolsTest {
         val findSkills = blueprints().single { it.name == "find_skills" }
         val getSkill = blueprints().single { it.name == "get_skill" }
 
-        assertTrue(findSkills.description.startsWith("SKILL DISCOVERY"))
-        assertTrue(findSkills.description.contains("read the chosen skill fully"))
+        assertTrue(findSkills.description.startsWith("SKILL SEARCH"))
+        assertTrue(findSkills.description.contains("get_skill"))
         assertTrue(getSkill.description.contains("call each named registered tool directly"))
         assertFalse(findSkills.description.contains("discover_tools"))
         assertFalse(getSkill.description.contains("execute_tool"))

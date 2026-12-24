@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-feat: add animated space container backdrop with sparse stars and long-distance comet
+feat: add per-turn skill shortlist retrieval and slim system prompt for faster tool and skill selection
 
 # AGENTS.md — Naira Assistant
 
@@ -489,7 +489,8 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `ai/ConversationHistory.kt` | `compactConversationHistory`, `takeWithinHistoryBudget` | Trims conversation history to a character budget while preserving recent context | Avoids context-window overflows and reduces token cost |
 | `ai/IntentResolution.kt` | `ResolvedRequest`, `IntentResolver`, `IntentRule` | Rule-based reading of the latest user message (including Bangla/indirect phrasing) to infer tool signals | Short messages still reach the right tool without an extra model round trip |
 | `ai/Notices.kt` | `List<UIMessage>.expandNotices()` | Splits runtime notices into standalone synthetic user messages | Keeps provider payloads valid and notices visible in history |
-| `ai/SkillTools.kt` | `SkillTools` (`find_skills`, `get_skill`) | Agent tools for searching/reading procedural skill guidance | Model retrieves playbooks on demand instead of inflating every prompt |
+| `ai/SkillTools.kt` | `SkillTools` (`find_skills`, `get_skill`) | Fallback skill search/read tools for procedural guidance | Model retrieves playbooks on demand instead of inflating every prompt |
+| `ai/SkillRetrieval.kt` | `skillShortlist`, `withSkillShortlist`, `escapeSkillText`, `SKILL_SHORTLIST_LIMIT` | Selects a compact top-N skill shortlist per turn from wording and inferred tool tags and renders the `<skills>` prompt block | Model reads only the relevant skill, cutting prompt size and extra search rounds |
 | `ai/chat/Image.kt` | `ImageGenerationItem`, `ImageGenSize` | Image generation request item and allowed size enum | Typed image-generation options for tools/providers |
 | `ai/chat/Message.kt` | `UIMessage`, `ModelSnapshot` | Canonical conversation message with parts, annotations, metadata, timestamps, model snapshot, visibility/synthetic flags | Serializable provider-neutral chat model used across UI, persistence and Koog mapping |
 | `ai/chat/MessageMetadata.kt` | `PartMetadata`, `ClaudeReasoningMetadata`, `OpenAIReasoningMetadata`, `ServerToolProtocol`, `ServerToolMetadata`, `OpenRouterReasoningMetadata`, `GoogleThoughtMetadata`, `GoogleInteractionsMetadata` | Typed schema for provider-specific part metadata | Provider reasoning/tool metadata survives round trips without core-model coupling |
@@ -926,6 +927,7 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `ai/ConversationHistoryTest.kt` | History compaction and character budget behavior |
 | `ai/IntentResolverTest.kt` | Rule-based intent detection including Bangla phrasing |
 | `ai/SkillToolsTest.kt` | `find_skills` / `get_skill` behavior |
+| `ai/SkillRetrievalTest.kt` | Per-turn skill shortlist retrieval and tag boosting |
 | `ai/chat/MessageContextLimitTest.kt` | Context-limit handling |
 | `ai/chat/MessageMetadataTest.kt` | Provider metadata schema round trips |
 | `ai/chat/MessageNoticeTest.kt` | Notice message behavior and extraction |

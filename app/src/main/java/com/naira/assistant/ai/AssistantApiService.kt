@@ -2,6 +2,7 @@ package com.naira.assistant.ai
 
 import android.content.Context
 import com.naira.assistant.ai.chat.UIMessage
+import com.naira.assistant.ai.core.MessageRole
 import com.naira.assistant.ai.core.ReasoningLevel
 import com.naira.assistant.ai.koog.GoogleThoughtSignatureStore
 import com.naira.assistant.ai.koog.KoogAgentRequest
@@ -52,7 +53,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONObject
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -142,13 +142,27 @@ class AssistantApiService(context: Context) : AutoCloseable {
             null
         }
         val toolRegistry = koogToolRegistry ?: KoogToolRegistry.EMPTY
-        val currentToolIds = if (supportsTools) allTools.map(ToolBlueprint::name) else emptyList()
+        // The declared tool descriptors already carry each tool's name, description and schema,
+        // so the prompt only adds the per-turn skill shortlist instead of repeating the catalog.
+        val shortlist = if (supportsTools) {
+            val query = resolvedRequest?.searchQuery
+                ?.takeIf(String::isNotBlank)
+                ?: messages.lastOrNull { it.role == MessageRole.USER }
+                    ?.toText()
+                    .orEmpty()
+            skillShortlist(
+                query = query,
+                tags = resolvedRequest?.inferredTools.orEmpty(),
+                limit = SKILL_SHORTLIST_LIMIT,
+            )
+        } else {
+            emptyList()
+        }
         val baseMessages = listOf(
             UIMessage.system(
                 systemPrompt
                     .withToolCapabilityNotice(supportsTools)
-                    .withSkillWorkflow(skillsAvailable = skillTools.any { it.name == SkillTools.FIND_SKILLS })
-                    .withAvailableToolCatalog(currentToolIds)
+                    .withSkillShortlist(shortlist, availableToolNames)
                     .let { prompt ->
                         resolvedRequest?.interpretation
                             ?.let { prompt.withRequestInterpretation(it) }
@@ -454,28 +468,6 @@ internal fun shouldContinueAgentRun(
         continuationsUsed < MAX_AGENT_CONTINUATIONS &&
         nextPartCount > previousPartCount
 
-internal fun String.withAvailableToolCatalog(toolIds: List<String>): String {
-    val sortedToolIds = toolIds.distinct()
-        .sortedWith(compareBy<String> { it.lowercase(Locale.ROOT) }.thenBy { it })
-    if (sortedToolIds.isEmpty()) return this
-
-    return buildString {
-        append(this@withAvailableToolCatalog)
-        append(
-            "\n\n<tools_catalog>\n" +
-                "You can call the registered tools below directly with their declared arguments.\n",
-        )
-        sortedToolIds.forEach { toolId ->
-            append("- ")
-            append(toolId)
-            append('\n')
-        }
-        append(
-            "Permission-gated tools still require their normal app permission or setting.\n</tools_catalog>",
-        )
-    }
-}
-
 internal fun String.withRequestInterpretation(interpretation: String): String {
     val reading = interpretation.trim()
     if (reading.isEmpty()) return this
@@ -495,20 +487,6 @@ internal fun String.withToolCapabilityNotice(supportsTools: Boolean): String =
     } else {
         "$this\n\n<tool_capability>\nThis model cannot call tools. Do not claim any device or data\n" +
             "action; say that a tool-capable model is needed instead.\n</tool_capability>"
-    }
-
-internal fun String.withSkillWorkflow(skillsAvailable: Boolean): String =
-    if (!skillsAvailable) {
-        this
-    } else {
-        "$this\n\n<skill_playbooks>\n" +
-            "For every actionable request, infer discovery tags (for example \"image create\", " +
-            "\"phone control\", \"calendar\", or \"weather\") and call find_skills with the user's " +
-            "goal, tags, and a top-N limit. Read the top matching skill file in full with get_skill " +
-            "before calling any non-skill tool; if no skill applies, use the narrowest registered " +
-            "tools directly. A skill is guidance, not an action. It never returns tools or schemas; " +
-            "call the named registered tool directly with the step's arguments.\n" +
-            "</skill_playbooks>"
     }
 
 internal fun validateHttpsBaseUrl(rawBaseUrl: String, providerName: String): String =
