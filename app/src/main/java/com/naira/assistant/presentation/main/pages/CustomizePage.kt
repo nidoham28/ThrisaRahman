@@ -3,8 +3,6 @@ package com.naira.assistant.presentation.main.pages
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,13 +12,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,8 +29,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -85,32 +85,22 @@ fun CustomizePage(
             selected = avatarType == InterfaceSettingsStorage.AVATAR_TYPE_ORB,
             onClick = { onSelectType(InterfaceSettingsStorage.AVATAR_TYPE_ORB) },
         )
-        Spacer(Modifier.height(12.dp))
-        AvatarTypeCard(
-            title = stringResource(R.string.customize_avatar_female_1),
-            description = stringResource(R.string.customize_avatar_female_1_description),
-            selected = avatarType == InterfaceSettingsStorage.AVATAR_TYPE_FEMALE_1,
-            onClick = { onSelectType(InterfaceSettingsStorage.AVATAR_TYPE_FEMALE_1) },
+        Spacer(Modifier.height(16.dp))
+        Text(
+            stringResource(if (avatarImageUri == null) R.string.customize_avatar_choose_face else R.string.customize_avatar_image_selected),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-
-        if (avatarType == InterfaceSettingsStorage.AVATAR_TYPE_FEMALE_1) {
-            Spacer(Modifier.height(16.dp))
-            Text(
-                stringResource(if (avatarImageUri == null) R.string.customize_avatar_choose_face else R.string.customize_avatar_image_selected),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-            if (avatarImageUri == null) {
-                Button(onClick = { imagePicker.launch(arrayOf("image/*")) }) {
-                    Icon(Icons.Outlined.Image, contentDescription = null)
-                    Text("  ${stringResource(R.string.customize_avatar_choose_image)}")
-                }
-            } else {
-                OutlinedButton(onClick = { imagePicker.launch(arrayOf("image/*")) }) {
-                    Icon(Icons.Outlined.Image, contentDescription = null)
-                    Text("  ${stringResource(R.string.customize_avatar_change_image)}")
-                }
+        Spacer(Modifier.height(8.dp))
+        if (avatarImageUri == null) {
+            Button(onClick = { imagePicker.launch(arrayOf("image/*")) }) {
+                Icon(Icons.Outlined.Image, contentDescription = null)
+                Text("  ${stringResource(R.string.customize_avatar_choose_image)}")
+            }
+        } else {
+            OutlinedButton(onClick = { imagePicker.launch(arrayOf("image/*")) }) {
+                Icon(Icons.Outlined.Image, contentDescription = null)
+                Text("  ${stringResource(R.string.customize_avatar_change_image)}")
             }
         }
     }

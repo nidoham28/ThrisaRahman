@@ -26,7 +26,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.remember
 import com.naira.assistant.core.sound.VoiceState
 import com.naira.assistant.core.sound.VoiceVisualState
 import com.naira.assistant.core.sound.visualState
@@ -37,8 +36,6 @@ import com.naira.assistant.core.theme.HeroShape
 import com.naira.assistant.core.theme.HeroStroke
 import com.naira.assistant.core.theme.TextHigh
 import com.naira.assistant.domain.settings.InterfaceSettingsStorage
-import com.naira.assistant.images.character.CharacterNaira
-import com.naira.assistant.images.character.toNairaMood
 import com.naira.assistant.orb.AiOrb
 import com.naira.assistant.orb.OrbState
 
@@ -52,8 +49,6 @@ fun HeroCard(
     avatarType: String = InterfaceSettingsStorage.AVATAR_TYPE_ORB,
     avatarImageUri: String? = null,
 ) {
-    val isCharacterAvatar = avatarType == InterfaceSettingsStorage.AVATAR_TYPE_FEMALE_1
-
     Column(
         modifier
             .fillMaxSize()
@@ -65,8 +60,8 @@ fun HeroCard(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .then(if (isCharacterAvatar) Modifier else Modifier.padding(vertical = 8.dp)),
-            contentAlignment = if (isCharacterAvatar) Alignment.BottomCenter else Alignment.Center,
+                .padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center,
         ) {
             AssistantAvatar(
                 voice = voice,
@@ -75,30 +70,16 @@ fun HeroCard(
                 avatarType = avatarType,
                 avatarImageUri = avatarImageUri,
             )
-            if (isCharacterAvatar && voice !is VoiceState.Idle) {
-                Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .background(Color.Black.copy(alpha = 0.42f), RoundedCornerShape(16.dp))
-                        .padding(12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    StatusLabel(voice)
-                }
-            }
         }
 
-        if (!isCharacterAvatar) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                StatusLabel(voice)
-            }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            StatusLabel(voice)
         }
     }
 }
@@ -187,24 +168,14 @@ fun AssistantAvatar(
     avatarType: String = InterfaceSettingsStorage.AVATAR_TYPE_ORB,
     avatarImageUri: String? = null,
 ) {
-    val naira = remember { CharacterNaira() }
-
     Box(
         modifier = modifier,
         contentAlignment = Alignment.BottomCenter,
     ) {
-        if (avatarType == InterfaceSettingsStorage.AVATAR_TYPE_FEMALE_1) {
-            naira.Content(
-                mood = voice.toNairaMood(),
-                level = level,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            AiOrb(
-                state = voice.toOrbState(),
-                modifier = Modifier.fillMaxSize(),
-                level = level,
-            )
-        }
+        AiOrb(
+            state = voice.toOrbState(),
+            modifier = Modifier.fillMaxSize(),
+            level = level,
+        )
     }
 }

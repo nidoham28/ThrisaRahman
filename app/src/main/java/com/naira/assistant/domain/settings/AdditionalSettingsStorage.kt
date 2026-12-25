@@ -49,8 +49,7 @@ class InterfaceSettingsStorage(context: Context) {
         private const val KEY_ASSISTANT_AVATAR_TYPE = "assistant_avatar_type"
         private const val KEY_ASSISTANT_AVATAR_IMAGE_URI = "assistant_avatar_image_uri"
         const val AVATAR_TYPE_ORB = "orb"
-        const val AVATAR_TYPE_FEMALE_1 = "female_1"
-        private val SUPPORTED_AVATAR_TYPES = setOf(AVATAR_TYPE_ORB, AVATAR_TYPE_FEMALE_1)
+        private val SUPPORTED_AVATAR_TYPES = setOf(AVATAR_TYPE_ORB)
         private const val KEY_WORD_WRAP = "code_word_wrap"
         private const val KEY_COLLAPSE_CODE = "collapse_code_blocks"
         private const val KEY_LINE_NUMBERS = "show_code_line_numbers"
