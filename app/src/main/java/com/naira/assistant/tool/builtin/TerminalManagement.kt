@@ -1,16 +1,24 @@
 package com.naira.assistant.tool.builtin
 
 import ai.koog.agents.core.tools.annotations.LLMDescription
+import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.tool.domain.ToolBlueprint
 import com.naira.assistant.tool.domain.toolBlueprint
 import com.naira.assistant.tool.domain.universalToolDescription
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 const val TERMINAL_MANAGEMENT_TOOL_NAME = "terminal_management"
 
 /** Runtime budget for one terminal tool call; job waits clamp below this so results can return. */
 const val TERMINAL_MANAGEMENT_TOOL_TIMEOUT_MILLIS = 330_000L
+
+/** Wait budget used when the model omits `timeout_ms` for `shell_exec` or `shell_job_wait`. */
+const val TERMINAL_DEFAULT_WAIT_MILLIS = 30_000
+
+/** Where the Linux environment is installed; surfaced by the tool when the sandbox is not ready. */
+const val TERMINAL_SETUP_PATH = "Settings → Terminal → Manage Terminal → Install"
 
 @Suppress("EnumEntryName")
 @Serializable
@@ -31,6 +39,64 @@ enum class TerminalAction {
     @SerialName("file_glob") file_glob,
     @SerialName("file_grep") file_grep,
 }
+
+/** The action name exactly as the model sends and receives it. */
+val TerminalAction.wireName: String
+    get() = when (this) {
+        TerminalAction.shell_list -> "shell_list"
+        TerminalAction.shell_exec -> "shell_exec"
+        TerminalAction.shell_job_list -> "shell_job_list"
+        TerminalAction.shell_job_get -> "shell_job_get"
+        TerminalAction.shell_job_wait -> "shell_job_wait"
+        TerminalAction.shell_job_stop -> "shell_job_stop"
+        TerminalAction.file_read -> "file_read"
+        TerminalAction.file_write -> "file_write"
+        TerminalAction.file_edit -> "file_edit"
+        TerminalAction.file_multi_edit -> "file_multi_edit"
+        TerminalAction.file_glob -> "file_glob"
+        TerminalAction.file_grep -> "file_grep"
+    }
+
+/**
+ * Actions that run commands or change sandbox files. Each needs the user's on-screen approval
+ * before it runs; the remaining actions only read.
+ *
+ * This is the single source of truth for the chat agent's approval prompt and for callers that
+ * cannot ask the user, so the two can never disagree about what is gated.
+ */
+val TerminalAction.needsUserApproval: Boolean
+    get() = when (this) {
+        TerminalAction.shell_exec,
+        TerminalAction.file_write,
+        TerminalAction.file_edit,
+        TerminalAction.file_multi_edit,
+        TerminalAction.shell_job_stop -> true
+
+        TerminalAction.shell_list,
+        TerminalAction.shell_job_list,
+        TerminalAction.shell_job_get,
+        TerminalAction.shell_job_wait,
+        TerminalAction.file_read,
+        TerminalAction.file_glob,
+        TerminalAction.file_grep -> false
+    }
+
+/**
+ * The wire name of the terminal action in [call] that must be approved on screen, or null when
+ * [call] is not a terminal call or only reads.
+ *
+ * Arguments that do not decode count as needing approval: a command that cannot be inspected is
+ * never run unchecked.
+ */
+fun terminalApprovalRequired(call: FunctionCall): String? {
+    if (call.name != TERMINAL_MANAGEMENT_TOOL_NAME) return null
+    val args = runCatching {
+        terminalJson.decodeFromJsonElement(TerminalManagementArgs.serializer(), call.args)
+    }.getOrNull() ?: return "action"
+    return args.action.wireName.takeIf { args.action.needsUserApproval }
+}
+
+private val terminalJson = Json { ignoreUnknownKeys = true }
 
 @Serializable
 data class TerminalFileEditArgs(
@@ -53,7 +119,7 @@ data class TerminalManagementArgs(
     val command: String? = null,
     @property:LLMDescription("Optional working directory inside the sandbox; defaults to /home/naira.")
     val workdir: String? = null,
-    @property:LLMDescription("For shell_exec/shell_job_wait: wait budget in milliseconds. For background shell_exec: total runtime cap.")
+    @property:LLMDescription("For shell_exec/shell_job_wait: wait budget in milliseconds (default 30000, max 295000). For background shell_exec: total runtime cap.")
     val timeout_ms: Int? = null,
     @property:LLMDescription("For shell_exec: start a durable background job and return its job_id immediately.")
     val background: Boolean? = null,
@@ -109,27 +175,13 @@ fun terminalManagementToolBlueprint(): ToolBlueprint = toolBlueprint<TerminalMan
         notFor = "Do not use for ordinary notes, calendar, reminders, or phone UI actions, and never for Android root " +
             "or system changes. Do not re-run a command that was started as a durable job; inspect it with shell_job_get " +
             "or shell_job_wait instead. Never claim work succeeded unless the result shows it.",
-        prerequisite = "The Local Terminal must be enabled and its Linux environment installed in Settings → Terminal. " +
-            "Start with `action=shell_list` when unsure. Valid actions: shell_list, shell_exec, shell_job_list, " +
-            "shell_job_get, shell_job_wait, shell_job_stop, file_read, file_write, file_edit, file_multi_edit, " +
-            "file_glob, file_grep. Sandbox paths are absolute guest paths such as /home/naira.",
+        prerequisite = "Start with `action=shell_list` when unsure: it reports whether the Linux environment is " +
+            "installed. If it is not, or a result says the terminal is not installed, tell the user to install it at " +
+            "$TERMINAL_SETUP_PATH and stop; retrying other actions cannot work before that. Valid actions: " +
+            "shell_list, shell_exec, shell_job_list, shell_job_get, shell_job_wait, shell_job_stop, file_read, " +
+            "file_write, file_edit, file_multi_edit, file_glob, file_grep. Sandbox paths are absolute guest paths " +
+            "such as /home/naira.",
     ),
     timeoutMillis = TERMINAL_MANAGEMENT_TOOL_TIMEOUT_MILLIS,
-    approval = { args ->
-        when (args.action) {
-            TerminalAction.shell_exec,
-            TerminalAction.file_write,
-            TerminalAction.file_edit,
-            TerminalAction.file_multi_edit,
-            TerminalAction.shell_job_stop -> true
-
-            TerminalAction.shell_list,
-            TerminalAction.shell_job_list,
-            TerminalAction.shell_job_get,
-            TerminalAction.shell_job_wait,
-            TerminalAction.file_read,
-            TerminalAction.file_glob,
-            TerminalAction.file_grep -> false
-        }
-    },
+    approval = { args -> args.action.needsUserApproval },
 )

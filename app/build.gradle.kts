@@ -43,7 +43,10 @@ android {
     defaultConfig {
         applicationId = "com.naira.assistant"
         minSdk = 26
-        targetSdk = 37
+        // Android 10+ forbids execve() on files in the app's home directory once an app targets
+        // API 29+, and the PRoot terminal executes its Linux rootfs from filesDir/<distro>-rootfs.
+        // Raising this silently breaks every shell command, apk and apt call in the sandbox.
+        targetSdk = 28
         versionCode = 10011
         versionName = "0.0.11-shagor"
 

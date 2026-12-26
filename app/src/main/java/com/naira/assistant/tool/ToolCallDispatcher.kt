@@ -7,6 +7,7 @@ import com.naira.assistant.core.database.alarm.SqliteAlarmDatabase
 import com.naira.assistant.core.database.note.SqliteNoteDatabase
 import com.naira.assistant.core.database.reminder.ReminderRepository
 import com.naira.assistant.core.database.todo.SqliteTodoDatabase
+import com.naira.assistant.core.sandbox.SandboxNativeBinaries
 import com.naira.assistant.core.service.SupabaseAuthService
 import com.naira.assistant.core.sync.SupabaseReminderRepository
 import com.naira.assistant.core.tools.executor.AppToolExecutor.executeCheckAppInstalled
@@ -54,6 +55,8 @@ import com.naira.assistant.tool.builtin.executeNotesManagement
 import com.naira.assistant.tool.builtin.executeReminderManagement
 import com.naira.assistant.tool.builtin.executeTodoManagement
 import com.naira.assistant.tool.builtin.TERMINAL_MANAGEMENT_TOOL_NAME
+import com.naira.assistant.tool.builtin.TERMINAL_SETUP_PATH
+import com.naira.assistant.tool.builtin.terminalApprovalRequired
 import com.naira.assistant.tool.domain.ToolBlueprint
 import com.naira.assistant.tool.database.AndroidCalendarStore
 import com.naira.assistant.tool.database.SqliteTodoStore
@@ -119,6 +122,11 @@ class ToolCallDispatcher(
     context: Context,
     private val executeRegisteredTool: suspend (FunctionCall) -> JsonObject,
     private val executeSpecialists: suspend (FunctionCall) -> AssistantToolResult,
+    /**
+     * Whether the caller can pause a tool call for the user's on-screen approval. The chat agent
+     * runner can; the Live voice session cannot, so it must be refused actions that need one.
+     */
+    private val approvalsEnabled: Boolean = true,
 ) {
     private val appContext = context.applicationContext
 
@@ -135,6 +143,12 @@ class ToolCallDispatcher(
         if (call.name == DELEGATE_TOOL_NAME) return executeSpecialists(call)
 
         if (!CommandExecution.isToolAvailable(appContext, call.name)) {
+            if (call.name == TERMINAL_MANAGEMENT_TOOL_NAME) {
+                val guidance = CommandExecution.terminalUnavailableGuidance(appContext)
+                if (guidance != null) {
+                    return AssistantToolResult(error("The local terminal is unavailable. $guidance"))
+                }
+            }
             return AssistantToolResult(error("This plugin is not installed. Set it up in Plugins before using it."))
         }
 
@@ -161,6 +175,18 @@ class ToolCallDispatcher(
     }
 
     private suspend fun executeTerminalManagementTool(call: FunctionCall): AssistantToolResult {
+        // Approval is enforced by the chat agent runner before a call reaches this dispatcher.
+        // A caller without that step must refuse gated actions rather than run them unapproved.
+        if (!approvalsEnabled) {
+            terminalApprovalRequired(call)?.let { action ->
+                return AssistantToolResult(
+                    error(
+                        "'$action' needs the user's approval on screen before it can run, and this session " +
+                            "cannot ask for it. Ask the user to request it in the chat and confirm it there.",
+                    ),
+                )
+            }
+        }
         val outcome = try {
             withContext(Dispatchers.IO) { TerminalToolExecutor.execute(call, appContext) }
         } catch (cancelled: CancellationException) {
@@ -576,21 +602,53 @@ object CommandExecution {
 
     fun definitionsFor(context: Context): List<ToolBlueprint> {
         val enabled = ToolRegistry.definitionsForInstalledCustomPlugins(installedCustomPluginIds(context))
-        return if (isTerminalEnabled(context)) {
-            enabled
-        } else {
-            enabled.filterNot { it.name == TERMINAL_MANAGEMENT_TOOL_NAME }
+        return when (terminalAvailability(context)) {
+            TerminalAvailability.AVAILABLE -> enabled
+            else -> enabled.filterNot { it.name == TERMINAL_MANAGEMENT_TOOL_NAME }
         }
     }
 
     fun isToolAvailable(context: Context, toolName: String): Boolean {
-        if (toolName == TERMINAL_MANAGEMENT_TOOL_NAME) return isTerminalEnabled(context)
+        if (toolName == TERMINAL_MANAGEMENT_TOOL_NAME) {
+            return terminalAvailability(context) == TerminalAvailability.AVAILABLE
+        }
         val pluginId = ToolRegistry.customPluginForTool(toolName) ?: return true
         return pluginId in installedCustomPluginIds(context)
     }
 
-    private fun isTerminalEnabled(context: Context): Boolean =
-        SandboxSettingsStorage(context.applicationContext).isSandboxEnabled()
+    /**
+     * Whether the terminal tool is offered this turn, and why it is not when it is hidden. A
+     * device that cannot run the bundled PRoot binaries never sees the tool, however the
+     * Local Terminal switch is set.
+     */
+    fun terminalAvailability(context: Context): TerminalAvailability {
+        val appContext = context.applicationContext
+        if (!SandboxNativeBinaries.arePresent(appContext)) return TerminalAvailability.UNSUPPORTED_DEVICE
+        return if (SandboxSettingsStorage(appContext).isSandboxEnabled()) {
+            TerminalAvailability.AVAILABLE
+        } else {
+            TerminalAvailability.DISABLED
+        }
+    }
+
+    /**
+     * What a user who asks for the terminal needs to hear while it is not offered, or null when
+     * it is. The model receives the same text before a turn that asks for the terminal and in the
+     * result of a terminal call that reaches the dispatcher anyway.
+     */
+    fun terminalUnavailableGuidance(context: Context): String? = when (terminalAvailability(context)) {
+        TerminalAvailability.AVAILABLE -> null
+        TerminalAvailability.DISABLED -> "It is switched off. To use it: Settings → Terminal → turn on Local " +
+            "Terminal, then $TERMINAL_SETUP_PATH to download a Linux environment. Nothing was run."
+        TerminalAvailability.UNSUPPORTED_DEVICE -> "This device cannot run it; its Linux binaries need an " +
+            "arm64-v8a device. Nothing was run."
+    }
+
+    /** [terminalUnavailableGuidance] keyed by tool name; empty when the terminal is offered. */
+    fun unavailableToolGuidance(context: Context): Map<String, String> =
+        terminalUnavailableGuidance(context)
+            ?.let { mapOf(TERMINAL_MANAGEMENT_TOOL_NAME to it) }
+            .orEmpty()
 
     private fun installedCustomPluginIds(context: Context): Set<String> {
         val userId = SupabaseAuthService().currentUser()?.uid ?: return emptySet()
@@ -775,4 +833,16 @@ private fun toolFailure(toolName: String, exception: Exception): JsonObject = bu
                             ?: exception::class.simpleName.orEmpty()
                         ),
     )
+}
+
+/** Why the terminal tool is or is not offered to the model on this device. */
+enum class TerminalAvailability {
+    /** Switched on in Settings → Terminal, on a device that can run the bundled PRoot binaries. */
+    AVAILABLE,
+
+    /** Switched off in Settings → Terminal; the tool is hidden so the model never chases it. */
+    DISABLED,
+
+    /** The device cannot run the bundled arm64-v8a PRoot binaries. */
+    UNSUPPORTED_DEVICE,
 }

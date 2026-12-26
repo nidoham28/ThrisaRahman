@@ -24,10 +24,15 @@ import com.naira.assistant.core.sandbox.shellModelText
 import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.tool.builtin.TerminalAction
 import com.naira.assistant.tool.builtin.TerminalManagementArgs
+import com.naira.assistant.tool.builtin.TERMINAL_DEFAULT_WAIT_MILLIS
+import com.naira.assistant.tool.builtin.TERMINAL_SETUP_PATH
+import com.naira.assistant.tool.builtin.wireName
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -54,6 +59,10 @@ object TerminalToolExecutor {
     private const val INITIAL_WAIT_POLL_MS = 500L
     private const val MAX_WAIT_POLL_MS = 5_000L
 
+    private const val NOT_INSTALLED_DETAIL = "Sandbox rootfs not installed"
+    private const val UNSUPPORTED_DEVICE =
+        "This device cannot run it: its Linux binaries need an arm64-v8a device."
+
     private val TERMINAL_JOB_STATES = setOf(
         "succeeded",
         "failed",
@@ -62,12 +71,22 @@ object TerminalToolExecutor {
         "interrupted",
     )
 
+    /** Runs one terminal action against the process-shared sandbox. */
+    suspend fun execute(call: FunctionCall, context: Context): TerminalOutcome =
+        executeWith(call) { managerOrNull(context.applicationContext) }
+
     /**
      * Runs one terminal action and returns both forms of the result:
      * - [TerminalOutcome.envelope] is the structured JSON the UI parses;
      * - [TerminalOutcome.modelText] is the plain-text view the model receives.
+     *
+     * [managerProvider] yields the installed sandbox or null where none can exist; tests inject a
+     * fake manager here instead of the Android-backed one.
      */
-    suspend fun execute(call: FunctionCall, context: Context): TerminalOutcome {
+    internal suspend fun executeWith(
+        call: FunctionCall,
+        managerProvider: () -> SandboxManager?,
+    ): TerminalOutcome {
         val args = try {
             json.decodeFromJsonElement(TerminalManagementArgs.serializer(), call.args)
         } catch (error: Exception) {
@@ -75,18 +94,41 @@ object TerminalToolExecutor {
             return TerminalOutcome(envelope = message, modelText = message)
         }
         val argumentsJson = call.args.toString()
+        val action = args.action.wireName
         val envelope = try {
-            withTimeout(CALL_TIMEOUT_MS) {
-                dispatch(args, call.args, context.applicationContext)
+            terminalCallTimeout(CALL_TIMEOUT_MS, action) {
+                dispatch(args, call.args, managerProvider)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            jsonError(args.action.actionName, error.message ?: "Terminal action failed")
+            jsonError(action, error.message ?: "Terminal action failed")
         }
         return TerminalOutcome(
             envelope = envelope,
-            modelText = shellModelText(args.action.actionName, argumentsJson, envelope),
+            modelText = modelText(action, argumentsJson, envelope),
+        )
+    }
+
+    /**
+     * Runs [block] under the tool's call budget. A budget that runs out is an execution failure
+     * the model can act on, not a cancellation of its caller: the exception a timeout raises is a
+     * CancellationException, and letting it escape silently ends the whole agent turn instead of
+     * returning a result.
+     */
+    internal suspend fun terminalCallTimeout(
+        timeoutMs: Long,
+        action: String,
+        block: suspend () -> String,
+    ): String = try {
+        withTimeout(timeoutMs) { block() }
+    } catch (timedOut: TimeoutCancellationException) {
+        // If the enclosing coroutine is the one being cancelled, the timeout is incidental.
+        if (!currentCoroutineContext().isActive) throw timedOut
+        jsonError(
+            action,
+            "Timed out after ${timeoutMs / 1_000} seconds. A background job may still be " +
+                "holding the terminal: stop it with shell_job_stop, or narrow the request, then retry.",
         )
     }
 
@@ -95,54 +137,61 @@ object TerminalToolExecutor {
         val modelText: String,
     )
 
-    /** The model-facing action name; matches the plain-text formatter keys. */
-    private val TerminalAction.actionName: String
-        get() = when (this) {
-            TerminalAction.shell_list -> "shell_list"
-            TerminalAction.shell_exec -> "shell_exec"
-            TerminalAction.shell_job_list -> "shell_job_list"
-            TerminalAction.shell_job_get -> "shell_job_get"
-            TerminalAction.shell_job_wait -> "shell_job_wait"
-            TerminalAction.shell_job_stop -> "shell_job_stop"
-            TerminalAction.file_read -> "file_read"
-            TerminalAction.file_write -> "file_write"
-            TerminalAction.file_edit -> "file_edit"
-            TerminalAction.file_multi_edit -> "file_multi_edit"
-            TerminalAction.file_glob -> "file_glob"
-            TerminalAction.file_grep -> "file_grep"
-        }
+    /**
+     * The model's view of one envelope. Failures stay as the JSON envelope: the chat UI marks a
+     * result that carries an `error` key as failed, and the message is short enough to read as-is.
+     */
+    private fun modelText(action: String, argumentsJson: String, envelope: String): String {
+        val failed = runCatching { Json.parseToJsonElement(envelope).jsonObject.containsKey("error") }
+            .getOrDefault(false)
+        return if (failed) envelope else shellModelText(action, argumentsJson, envelope)
+    }
 
     private suspend fun dispatch(
         args: TerminalManagementArgs,
         rawArgs: Map<String, JsonElement>,
-        context: Context,
+        managerProvider: () -> SandboxManager?,
     ): String = when (args.action) {
-        TerminalAction.shell_list -> shellList(context)
-        TerminalAction.shell_exec -> shellExec(args, context)
-        TerminalAction.shell_job_list -> withManager("shell_job_list", context) { manager ->
+        TerminalAction.shell_list -> shellList(managerProvider)
+        TerminalAction.shell_exec -> shellExec(args, managerProvider)
+        TerminalAction.shell_job_list -> withManager("shell_job_list", managerProvider) { manager ->
             manager.listJobs((args.offset ?: 0).coerceAtLeast(0), (args.limit ?: 10).coerceIn(1, 100))
         }
         TerminalAction.shell_job_get -> {
             val jobId = args.job_id?.takeIf(String::isNotBlank)
             if (jobId == null) jsonError("shell_job_get", "job_id is required")
-            else withManager("shell_job_get", context) { manager -> manager.getJob(jobId) }
+            else withManager("shell_job_get", managerProvider) { manager -> manager.getJob(jobId) }
         }
-        TerminalAction.shell_job_wait -> shellJobWait(args, context)
+        TerminalAction.shell_job_wait -> shellJobWait(args, managerProvider)
         TerminalAction.shell_job_stop -> {
             val jobId = args.job_id?.takeIf(String::isNotBlank)
             if (jobId == null) jsonError("shell_job_stop", "job_id is required")
-            else withManager("shell_job_stop", context) { manager -> manager.stopJob(jobId) }
+            else withManager("shell_job_stop", managerProvider) { manager -> manager.stopJob(jobId) }
         }
-        TerminalAction.file_read -> fileRead(args, rawArgs, context)
-        TerminalAction.file_write -> fileWrite(args, context)
-        TerminalAction.file_edit -> fileEdit(args, rawArgs, context, multi = false)
-        TerminalAction.file_multi_edit -> fileEdit(args, rawArgs, context, multi = true)
-        TerminalAction.file_glob -> fileGlob(args, context)
-        TerminalAction.file_grep -> fileGrep(args, context)
+        TerminalAction.file_read -> fileRead(args, rawArgs, managerProvider)
+        TerminalAction.file_write -> fileWrite(args, managerProvider)
+        TerminalAction.file_edit -> fileEdit(args, rawArgs, managerProvider, multi = false)
+        TerminalAction.file_multi_edit -> fileEdit(args, rawArgs, managerProvider, multi = true)
+        TerminalAction.file_glob -> fileGlob(args, managerProvider)
+        TerminalAction.file_grep -> fileGrep(args, managerProvider)
     }
 
     private fun managerOrNull(context: Context): SandboxManager? =
         runCatching { SandboxRuntime.manager(context) }.getOrNull()
+
+    /** Says why the sandbox cannot run a command and what the user does about it. */
+    internal fun unavailableMessage(detail: String?): String {
+        val reason = detail?.trim().orEmpty()
+        return when {
+            reason.contains("arm64-v8a", ignoreCase = true) -> UNSUPPORTED_DEVICE
+            reason.isEmpty() || reason == NOT_INSTALLED_DETAIL ->
+                "The Linux environment is not installed yet, so no command can run. To set it up: " +
+                    "$TERMINAL_SETUP_PATH (Alpine is the smallest download), then confirm with shell_list."
+            else ->
+                "The Linux environment is not ready ($reason). Open $TERMINAL_SETUP_PATH, reset the " +
+                    "environment and install it again, then confirm with shell_list."
+        }
+    }
 
     /**
      * Runs [block] against the installed sandbox, converting unavailability and exceptions into
@@ -150,15 +199,13 @@ object TerminalToolExecutor {
      */
     private suspend fun withManager(
         action: String,
-        context: Context,
+        managerProvider: () -> SandboxManager?,
         block: suspend (SandboxManager) -> String,
     ): String {
-        val manager = managerOrNull(context)
-            ?: return jsonError(action, "Local Terminal is unavailable on this device.")
+        val manager = managerProvider()
+            ?: return jsonError(action, "The local terminal is unavailable. $UNSUPPORTED_DEVICE")
         if (!manager.isAvailable()) {
-            val detail = manager.lastError?.takeIf(String::isNotBlank)
-                ?: "Install a Linux environment in Settings → Terminal first."
-            return jsonError(action, "Local Terminal is not installed: $detail")
+            return jsonError(action, unavailableMessage(manager.lastError))
         }
         return try {
             block(manager)
@@ -171,8 +218,8 @@ object TerminalToolExecutor {
 
     // ── shell_list ────────────────────────────────────────────
 
-    private fun shellList(context: Context): String {
-        val manager = managerOrNull(context)
+    private fun shellList(managerProvider: () -> SandboxManager?): String {
+        val manager = managerProvider()
         val available = manager?.isAvailableSync() == true
         val description = manager?.distribution?.value
             ?.let { "${it.displayName} ${it.versionLabel} on-device" }
@@ -192,12 +239,26 @@ object TerminalToolExecutor {
                     )
                 },
             )
+            // The one action that works before setup, so it also tells the model what to do next.
+            if (manager == null) {
+                put("setup", "No terminal can run on this device. $UNSUPPORTED_DEVICE")
+            } else if (!available) {
+                put(
+                    "setup",
+                    "installed is false: no Linux environment is installed, so every other action " +
+                        "fails. Tell the user to install one at $TERMINAL_SETUP_PATH " +
+                        "(Alpine is the smallest download), then run shell_list again.",
+                )
+            }
         }.toString()
     }
 
     // ── shell_exec / jobs ─────────────────────────────────────
 
-    private suspend fun shellExec(args: TerminalManagementArgs, context: Context): String {
+    private suspend fun shellExec(
+        args: TerminalManagementArgs,
+        managerProvider: () -> SandboxManager?,
+    ): String {
         val command = args.command.orEmpty()
         if (command.isBlank()) return jsonError("shell_exec", "command is required")
         if (command.toByteArray(Charsets.UTF_8).size > SHELL_COMMAND_MAX_BYTES) {
@@ -207,14 +268,12 @@ object TerminalToolExecutor {
         if (workdir.toByteArray(Charsets.UTF_8).size > SHELL_WORKDIR_MAX_BYTES) {
             return jsonError("shell_exec", "workdir exceeds 32KB limit")
         }
-        val rawTimeout = args.timeout_ms
-            ?: return jsonError("shell_exec", "timeout_ms is required", command = command)
         val background = args.background == true
         val timeoutMax = if (background) BACKGROUND_JOB_MAX_MS else FOREGROUND_WAIT_MAX_MS
-        val timeoutMs = rawTimeout.coerceIn(MIN_WAIT_JOB_MS, timeoutMax)
+        val timeoutMs = (args.timeout_ms ?: TERMINAL_DEFAULT_WAIT_MILLIS).coerceIn(MIN_WAIT_JOB_MS, timeoutMax)
         val description = args.description.orEmpty()
 
-        return withManager("shell_exec", context) { manager ->
+        return withManager("shell_exec", managerProvider) { manager ->
             if (background) {
                 manager.startJob(command, workdir, timeoutMs, description)
             } else {
@@ -281,13 +340,15 @@ object TerminalToolExecutor {
         }
     }
 
-    private suspend fun shellJobWait(args: TerminalManagementArgs, context: Context): String {
+    private suspend fun shellJobWait(
+        args: TerminalManagementArgs,
+        managerProvider: () -> SandboxManager?,
+    ): String {
         val jobId = args.job_id?.takeIf(String::isNotBlank)
             ?: return jsonError("shell_job_wait", "job_id is required")
-        val rawTimeout = args.timeout_ms
-            ?: return jsonError("shell_job_wait", "timeout_ms is required")
-        val timeoutMs = rawTimeout.coerceIn(MIN_WAIT_JOB_MS, FOREGROUND_WAIT_MAX_MS)
-        return withManager("shell_job_wait", context) { manager ->
+        val timeoutMs = (args.timeout_ms ?: TERMINAL_DEFAULT_WAIT_MILLIS)
+            .coerceIn(MIN_WAIT_JOB_MS, FOREGROUND_WAIT_MAX_MS)
+        return withManager("shell_job_wait", managerProvider) { manager ->
             val startMs = System.currentTimeMillis()
             var pollMs = INITIAL_WAIT_POLL_MS
             var latestSnapshot: String? = null
@@ -347,13 +408,13 @@ object TerminalToolExecutor {
     private suspend fun fileRead(
         args: TerminalManagementArgs,
         rawArgs: Map<String, JsonElement>,
-        context: Context,
+        managerProvider: () -> SandboxManager?,
     ): String {
         val path = args.path?.takeIf(String::isNotBlank)
             ?: return jsonError("file_read", "path is required")
         val (readArgs, argError) = parseFileReadArgs(rawArgs)
         if (readArgs == null) return jsonError("file_read", argError ?: "Invalid arguments")
-        return withManager("file_read", context) { manager ->
+        return withManager("file_read", managerProvider) { manager ->
             try {
                 if (readArgs.lineMode) {
                     lineModeFileReadJson(
@@ -376,7 +437,10 @@ object TerminalToolExecutor {
         }
     }
 
-    private suspend fun fileWrite(args: TerminalManagementArgs, context: Context): String {
+    private suspend fun fileWrite(
+        args: TerminalManagementArgs,
+        managerProvider: () -> SandboxManager?,
+    ): String {
         val path = args.path?.takeIf(String::isNotBlank)
             ?: return jsonError("file_write", "path is required")
         val content = args.content
@@ -384,7 +448,7 @@ object TerminalToolExecutor {
         if (content.toByteArray(Charsets.UTF_8).size > SHELL_FILE_WRITE_MAX_BYTES) {
             return jsonError("file_write", "content exceeds 1MB limit")
         }
-        return withManager("file_write", context) { manager ->
+        return withManager("file_write", managerProvider) { manager ->
             val error = manager.fileWrite(path, content, args.expected_sha256?.trim().orEmpty())
             if (error != null) {
                 jsonError("file_write", error)
@@ -402,7 +466,7 @@ object TerminalToolExecutor {
     private suspend fun fileEdit(
         args: TerminalManagementArgs,
         rawArgs: Map<String, JsonElement>,
-        context: Context,
+        managerProvider: () -> SandboxManager?,
         multi: Boolean,
     ): String {
         val toolName = if (multi) "file_multi_edit" else "file_edit"
@@ -412,17 +476,20 @@ object TerminalToolExecutor {
         val edits: List<ShellFileEdit> = parsed.getOrElse { error ->
             return jsonError(toolName, error.message ?: "invalid edit arguments")
         }
-        return withManager(toolName, context) { manager ->
+        return withManager(toolName, managerProvider) { manager ->
             val result = manager.fileEdit(path, edits, args.expected_sha256?.trim().orEmpty())
             result.error?.let { return@withManager jsonError(toolName, it, server = SERVER_NAME) }
             fileEditSuccessJson(SERVER_NAME, path, result, edits.size)
         }
     }
 
-    private suspend fun fileGlob(args: TerminalManagementArgs, context: Context): String {
+    private suspend fun fileGlob(
+        args: TerminalManagementArgs,
+        managerProvider: () -> SandboxManager?,
+    ): String {
         val pattern = args.pattern?.takeIf(String::isNotBlank)
             ?: return jsonError("file_glob", "pattern is required")
-        return withManager("file_glob", context) { manager ->
+        return withManager("file_glob", managerProvider) { manager ->
             try {
                 val (files, truncated) = manager.fileGlob(pattern, args.path.orEmpty(), args.depth)
                 buildJsonObject {
@@ -443,7 +510,10 @@ object TerminalToolExecutor {
         }
     }
 
-    private suspend fun fileGrep(args: TerminalManagementArgs, context: Context): String {
+    private suspend fun fileGrep(
+        args: TerminalManagementArgs,
+        managerProvider: () -> SandboxManager?,
+    ): String {
         val pattern = args.pattern?.takeIf(String::isNotBlank)
             ?: return jsonError("file_grep", "pattern is required")
         val contextLines = (args.context ?: 0).coerceIn(0, SHELL_FILE_GREP_MAX_CONTEXT_LINES)
@@ -451,7 +521,7 @@ object TerminalToolExecutor {
             caseInsensitive = args.case_insensitive == true,
             context = contextLines,
         )
-        return withManager("file_grep", context) { manager ->
+        return withManager("file_grep", managerProvider) { manager ->
             try {
                 manager.fileGrep(pattern, args.path.orEmpty(), args.glob.orEmpty(), options).fold(
                     onSuccess = { grep -> fileGrepJson(pattern, grep, contextRequested = contextLines > 0) },

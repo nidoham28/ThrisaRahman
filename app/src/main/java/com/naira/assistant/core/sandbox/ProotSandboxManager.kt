@@ -396,7 +396,12 @@ class ProotSandboxManager internal constructor(
         onOutput: ((String) -> Unit)? = null,
     ): SandboxManager.SandboxResult {
         return try {
-            SandboxProcessRunner.execute(runner().builder(command, workdir), timeoutMs, onOutput = onOutput)
+            // Called by package commands that already hold mutationMutex for their whole run.
+            SandboxProcessRunner.execute(
+                builder = { runner().builder(command, workdir) },
+                timeoutMs = timeoutMs,
+                onOutput = onOutput,
+            )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {

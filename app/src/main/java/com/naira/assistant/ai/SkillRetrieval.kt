@@ -16,15 +16,19 @@ private val SKILL_WHITESPACE = Regex("\\s+")
  * turn's wording and inferred capability tags are matched against the cached skill index. The
  * model still decides which listed skill actually applies and reads only that one with
  * `get_skill`.
+ *
+ * Skills that need a tool missing from [availableTools] are never listed: advertising a playbook
+ * the model cannot execute only sends it after a call it cannot make.
  */
 internal fun skillShortlist(
     query: String,
     tags: List<String> = emptyList(),
     limit: Int = SKILL_SHORTLIST_LIMIT,
+    availableTools: Set<String> = emptySet(),
 ): List<SkillDefinition> {
     val text = query.trim()
     if (text.isEmpty()) return emptyList()
-    return SkillCatalog.retrieve(text, tags, limit)
+    return SkillCatalog.retrieve(text, tags, limit, availableTools)
 }
 
 /**

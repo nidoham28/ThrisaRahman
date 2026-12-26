@@ -17,9 +17,15 @@ internal object SandboxNativeBinaries {
         "libtalloc.so",
     )
 
-    fun arePresent(context: Context): Boolean {
-        if (!Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a")) return false
-        val libraryDir = context.applicationInfo.nativeLibraryDir
-        return REQUIRED.all { File(libraryDir, it).isFile }
-    }
+    // The installed ABI and native library directory never change while the app runs, and the
+    // terminal's tool availability consults this on every chat turn, so it is read once.
+    @Volatile
+    private var cached: Boolean? = null
+
+    fun arePresent(context: Context): Boolean =
+        cached ?: check(context.applicationInfo.nativeLibraryDir).also { cached = it }
+
+    private fun check(libraryDir: String): Boolean =
+        Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a") &&
+            REQUIRED.all { File(libraryDir, it).isFile }
 }

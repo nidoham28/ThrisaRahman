@@ -144,16 +144,21 @@ object SkillCatalog {
         query: String,
         limit: Int = DEFAULT_SEARCH_LIMIT,
         tags: List<String> = emptyList(),
+        availableTools: Set<String> = emptySet(),
     ): List<SkillDefinition> {
         if (limit <= 0) return emptyList()
         val skills = all
         if (skills.isEmpty()) return emptyList()
+        // Only the model passes availableTools. The skills browser lists everything, so a user can
+        // still read a playbook for a tool that is switched off.
+        val runnable = skills.filter { isRunnable(it, availableTools) }
+        if (runnable.isEmpty()) return emptyList()
         val normalizedTags = normalizeTags(tags)
         val tagged = if (normalizedTags.isEmpty()) {
-            skills
+            runnable
         } else {
-            skills.filter { skill -> normalizedTags.any { tag -> skill.matchesTag(tag) } }
-                .ifEmpty { skills }
+            runnable.filter { skill -> normalizedTags.any { tag -> skill.matchesTag(tag) } }
+                .ifEmpty { runnable }
         }
         if (limit >= tagged.size) return tagged
         val combinedQuery = buildList {
@@ -181,27 +186,35 @@ object SkillCatalog {
      * hinted tool or topic, while keyword relevance still decides the rest. This is the retrieval
      * behind the per-turn shortlist, so a guessed hint can never hide a relevant skill and a
      * loosely worded request can still surface guidance by tag.
+     *
+     * Skills the model cannot run with [availableTools] are left out before ranking, so an
+     * unusable playbook neither takes a shortlist slot nor earns a tag boost.
      */
     fun retrieve(
         query: String,
         tags: List<String> = emptyList(),
         limit: Int = DEFAULT_SEARCH_LIMIT,
+        availableTools: Set<String> = emptySet(),
     ): List<SkillDefinition> {
         if (limit <= 0) return emptyList()
         val skills = all
         if (skills.isEmpty()) return emptyList()
-        if (limit >= skills.size) return skills
+        val candidates = skills.withIndex().filter { (_, skill) -> isRunnable(skill, availableTools) }
+        if (candidates.isEmpty()) return emptyList()
+        if (limit >= candidates.size) return candidates.map { it.value }
         val normalizedTags = normalizeTags(tags)
         val terms = buildList {
             addAll(searchTerms(query))
             normalizedTags.forEach { tag -> addAll(tagTerms(tag)) }
         }.distinct()
         if (terms.isEmpty()) return emptyList()
+        // Scores are indexed by position in the whole catalog, so each candidate keeps its own.
         val scores = activeIndex().scores(terms.joinToString(" "))
-        return skills.mapIndexed { position, skill ->
-            val tagBoost = normalizedTags.count { tag -> skill.matchesTag(tag) } * TAG_BOOST
-            Triple(skill, scores[position] + tagBoost, position)
-        }.asSequence()
+        return candidates
+            .map { (position, skill) ->
+                val tagBoost = normalizedTags.count { tag -> skill.matchesTag(tag) } * TAG_BOOST
+                Triple(skill, scores[position] + tagBoost, position)
+            }.asSequence()
             .filter { it.second > 0.0 }
             .sortedWith(
                 compareByDescending<Triple<SkillDefinition, Double, Int>> { it.second }
@@ -214,6 +227,14 @@ object SkillCatalog {
 
     private fun normalizeTags(tags: List<String>): List<String> =
         tags.mapNotNull { it.trim().lowercase().takeIf(String::isNotEmpty) }.distinct()
+
+    /**
+     * True when every tool step of [skill] is in [availableTools]. Authored skills carry no steps,
+     * so they always are. An empty set means the caller does not know what is offered and
+     * filters nothing.
+     */
+    fun isRunnable(skill: SkillDefinition, availableTools: Set<String>): Boolean =
+        availableTools.isEmpty() || skill.requiredTools.all { it in availableTools }
 
     /** Tool names arrive with underscores; skill tags are written with spaces. */
     private fun tagTerms(tag: String): List<String> =

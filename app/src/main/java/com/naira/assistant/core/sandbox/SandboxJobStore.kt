@@ -38,6 +38,16 @@ internal class SandboxJobStore(
     private val mutationMutex: Mutex,
     private val processBuilder: (String, String) -> ProcessBuilder,
     private val recoverProcess: suspend (SandboxProcessIdentity) -> Unit = {},
+    /** Runs one started-under-lock process; tests substitute a fake instead of a real process. */
+    private val runProcess: suspend (
+        startLock: Mutex,
+        builder: suspend () -> ProcessBuilder,
+        timeoutMs: Int,
+        onStarted: (SandboxProcessIdentity?) -> Unit,
+        onOutput: ((String) -> Unit)?,
+    ) -> SandboxManager.SandboxResult = { startLock, builder, timeoutMs, onStarted, onOutput ->
+        SandboxProcessRunner.execute(builder, timeoutMs, startLock, onStarted, onOutput)
+    },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lifecycleMutex = Mutex()
@@ -144,19 +154,29 @@ internal class SandboxJobStore(
 
     private suspend fun execute(entry: Entry) {
         try {
-            val result = mutationMutex.withLock {
-                currentCoroutineContext().ensureActive()
-                val record = synchronized(lock) { entry.record }
-                SandboxProcessRunner.execute(processBuilder(record.command, record.workdir), record.timeoutMs,
-                    onStarted = { process -> synchronized(lock) {
-                        entry.record = entry.record.copy(startedAt = now(), process = process)
-                        persist(entry)
-                    } },
-                    onOutput = { text -> synchronized(lock) {
-                        entry.output!!.append(text)
-                        if (System.nanoTime() - entry.checkpointNanos >= 1_000_000_000L) persist(entry)
-                    } })
-            }
+            val timeoutMs = synchronized(lock) { entry.record.timeoutMs }
+            val result = runProcess(
+                // The rootfs mutation lock covers starting the process only. A job may run for
+                // hours, and file edits, package commands and other jobs must not queue behind it
+                // for that long. Rootfs deletion and distribution switches stop live jobs first,
+                // so a running process never outlives the rootfs it was started from.
+                mutationMutex,
+                {
+                    // A cancelled mutation must not start a guest process at all.
+                    currentCoroutineContext().ensureActive()
+                    val record = synchronized(lock) { entry.record }
+                    processBuilder(record.command, record.workdir)
+                },
+                timeoutMs,
+                { process -> synchronized(lock) {
+                    entry.record = entry.record.copy(startedAt = now(), process = process)
+                    persist(entry)
+                } },
+                { text -> synchronized(lock) {
+                    entry.output!!.append(text)
+                    if (System.nanoTime() - entry.checkpointNanos >= 1_000_000_000L) persist(entry)
+                } },
+            )
             synchronized(lock) {
                 entry.record = entry.record.copy(
                     state = if (entry.record.state == "stopping") "stopped" else if (result.exitCode == 0) "succeeded" else "failed",

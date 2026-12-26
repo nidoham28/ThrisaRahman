@@ -15,13 +15,17 @@ class SkillCatalogTest {
     @Test
     fun `built in skills are registered and identify their origin`() {
         assertEquals(
-            listOf("create_image_with_chatgpt"),
+            listOf("create_image_with_chatgpt", "use_local_terminal"),
             Skills.all.map(SkillDefinition::id),
         )
         val imageSkill = SkillCatalog.find("create_image_with_chatgpt")
         assertEquals(SkillOrigin.BUILT_IN, imageSkill?.origin)
         assertTrue(imageSkill?.tags.orEmpty().contains("image create"))
         assertTrue(imageSkill?.requiredTools?.contains("phone_control") == true)
+
+        val terminalSkill = SkillCatalog.find("use_local_terminal")
+        assertEquals(SkillOrigin.BUILT_IN, terminalSkill?.origin)
+        assertEquals(listOf("terminal_management"), terminalSkill?.requiredTools)
     }
 
     /**
@@ -118,7 +122,7 @@ class SkillCatalogTest {
 
         // Sign-out path: no other account's guidance survives a refresh.
         assertEquals(
-            listOf("create_image_with_chatgpt"),
+            listOf("create_image_with_chatgpt", "use_local_terminal"),
             SkillCatalog.all.map(SkillDefinition::id),
         )
         assertTrue(SkillCatalog.authored.isEmpty())
@@ -199,5 +203,32 @@ class SkillCatalogTest {
         val reasoningStep = SkillCatalog.stepState(null, availableTools = emptySet())
         assertTrue("A reasoning-only step is never unavailable.", reasoningStep.available)
         assertFalse(reasoningStep.permissionRequired)
+    }
+
+    @Test
+    fun `a skill is runnable only with every tool it needs`() {
+        val terminal = SkillCatalog.find("use_local_terminal") ?: error("terminal skill missing")
+
+        assertFalse(SkillCatalog.isRunnable(terminal, setOf("phone_control")))
+        assertTrue(SkillCatalog.isRunnable(terminal, setOf("phone_control", "terminal_management")))
+        assertTrue(
+            "An empty tool set means the caller does not know, so nothing is filtered.",
+            SkillCatalog.isRunnable(terminal, emptySet()),
+        )
+    }
+
+    @Test
+    fun `search hides a skill whose tool is not offered only when told what is offered`() {
+        // The skills browser passes no tool set and must keep listing every playbook.
+        assertTrue(SkillCatalog.search("terminal shell command", limit = 5).any { it.id == "use_local_terminal" })
+
+        // The model-facing search must not return a playbook it cannot execute.
+        val offered = SkillCatalog.search(
+            "terminal shell command",
+            limit = 5,
+            availableTools = setOf("phone_control"),
+        )
+        assertFalse(offered.any { it.id == "use_local_terminal" })
+        assertEquals(listOf("create_image_with_chatgpt"), offered.map(SkillDefinition::id))
     }
 }

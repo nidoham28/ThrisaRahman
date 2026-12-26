@@ -57,6 +57,8 @@ internal object SkillTools {
     fun blueprints(
         availableToolNames: Set<String>,
         resolvedRequest: ResolvedRequest? = null,
+        /** Tool name → what to tell a user who asks for it while it is switched off. */
+        unavailableToolGuidance: Map<String, String> = emptyMap(),
     ): List<ToolBlueprint> {
         val cache = ConcurrentHashMap<String, JsonObject>()
         return listOf(
@@ -83,8 +85,9 @@ internal object SkillTools {
                 }
                 val cacheKey = "skill|$limit|${tags.sorted().joinToString("|")}|" +
                     query.lowercase(Locale.ROOT)
-                val result = cache[cacheKey] ?: findSkillsResult(query, limit, tags)
-                    .also { cache[cacheKey] = it }
+                val result = cache[cacheKey]
+                    ?: findSkillsResult(query, limit, tags, availableToolNames, unavailableToolGuidance)
+                        .also { cache[cacheKey] = it }
                 AgentToolResult(result.toString())
             },
             directToolBlueprint<GetSkillArgs>(
@@ -100,17 +103,51 @@ internal object SkillTools {
         )
     }
 
-    /** Builds the `find_skills` response: matching skills as compact summaries. */
-    fun findSkillsResult(query: String, limit: Int, tags: List<String> = emptyList()): JsonObject {
-        val matches = SkillCatalog.search(query, limit, tags)
+    /**
+     * Builds the `find_skills` response: matching skills as compact summaries.
+     *
+     * Skills that need a tool missing from [availableTools] are not returned. One that would have
+     * matched is named under `unavailable` with [unavailableToolGuidance] for its tool, so the
+     * model tells the user what to do instead of reading a playbook it cannot follow.
+     */
+    fun findSkillsResult(
+        query: String,
+        limit: Int,
+        tags: List<String> = emptyList(),
+        availableTools: Set<String> = emptySet(),
+        unavailableToolGuidance: Map<String, String> = emptyMap(),
+    ): JsonObject {
+        val matches = SkillCatalog.search(query, limit, tags, availableTools)
+        val blocked = if (availableTools.isEmpty()) {
+            emptyList()
+        } else {
+            SkillCatalog.search(query, limit, tags).filterNot { SkillCatalog.isRunnable(it, availableTools) }
+        }
         return buildJsonObject {
             put("skills", JsonArray(matches.map { it.toSummaryEntry() }))
+            if (blocked.isNotEmpty()) {
+                put(
+                    "unavailable",
+                    blocked.joinToString("; ") { skill ->
+                        "${skill.id} needs ${skill.requiredTools.joinToString(", ")}, " +
+                            "which is not offered in this session"
+                    },
+                )
+                blocked.firstNotNullOfOrNull { skill ->
+                    skill.requiredTools.firstNotNullOfOrNull { unavailableToolGuidance[it] }
+                }?.let { put("unavailable_guidance", it) }
+            }
             if (matches.isEmpty()) {
                 put(
                     "note",
-                    "No skill matched that goal. Either the request is ordinary conversation, " +
-                        "or it needs an action rather than guidance: choose and call the matching " +
-                            "registered tool directly.",
+                    if (blocked.isEmpty()) {
+                        "No skill matched that goal. Either the request is ordinary conversation, " +
+                            "or it needs an action rather than guidance: choose and call the matching " +
+                            "registered tool directly."
+                    } else {
+                        "The matching skill cannot be followed here. Do not read it with get_skill " +
+                            "or retry; tell the user it is unavailable and pass on unavailable_guidance."
+                    },
                 )
             }
         }

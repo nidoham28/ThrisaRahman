@@ -26,7 +26,8 @@ Build **Naira Assistant** (`com.naira.assistant`), a private Android AI assistan
 Latest completed workstreams visible in the repository and history:
 
 - Replaced the former `:common` and `:ai` modules with Koog inside `:app`.
-- Removed the `:terminal` module together with its terminal tools (`termux_command`, `web_browser`), terminal/web skills, workspace web server, and Sensitive Command setting.
+- Removed the Termux-based `:terminal` module together with its `termux_command` and `web_browser` tools, terminal/web skills, workspace web server, and Sensitive Command setting.
+- Re-added the terminal in a new form: an opt-in on-device PRoot sandbox in `:app` (`core/sandbox/`), reachable by the model through the approval-gated `terminal_management` tool and by the user through Settings → Terminal. See the terminal rules in `AGENTS.md` §4.1; `targetSdk` must stay at 28 for it to run.
 - Migrated cloud services from Firebase to Supabase Auth/Postgres (schema, RLS policies, settings/keys/reminders/chat history).
 - Consolidated the tool framework (`ToolRegistry`, `ToolCallDispatcher`, `actionTool`, per-domain stores) and added a reusable BM25 search engine for tools and skills.
 - Added local + Supabase chat history (Recent screen, `conversations` and `chat_history` tables).
@@ -166,12 +167,13 @@ Feature-to-version assignment is intentionally left open until work starts; assi
 - Keep tool specs and dispatchers in sync (schema validation, action routing, permission gating).
 - Expand knowledge/skill authoring and search while keeping built-in skills tool-validated.
 - Maintain plugin availability gating for Weather and Cricket tools.
+- Keep the terminal's single approval rule (`TerminalAction.needsUserApproval`) shared by the chat prompt and every caller that cannot ask the user, and keep a skill hidden whenever its tool is not offered.
 
 ### UI/UX
 - Continue the profile-free UI direction; keep the bottom navigation limited to Home, Chat, the mic action, Recent and Explore.
-- Keep Settings categories lean (current root categories: Profile, Assistant, AI Providers, Email, WhatsApp, Permissions, About).
+- Keep Settings categories lean (current root categories: Profile, Assistant, AI Providers, Email, WhatsApp, Permissions, Terminal, About).
 - Polish chat rendering, media dialogs, notifications, and accessibility.
-- Avoid reintroducing removed Profile, AI contribution panel, human terminal/Workspace/editor screens, Storage/Preferences settings pages, terminal tools/skills, or deprecated menu entries.
+- Avoid reintroducing removed Profile, AI contribution panel, the old Termux terminal/Workspace/editor screens, Storage/Preferences settings pages, or deprecated menu entries. The PRoot terminal's management screen (Settings → Terminal → Manage Terminal) is the only terminal UI.
 
 ### Cloud and data
 - Maintain Supabase schema/RLS docs (`docs/supabase-schema.sql`, `docs/conversation.sql`, `docs/chat_history.sql`).
@@ -194,3 +196,6 @@ Before closing a planned version:
 2. Compile the app: `./gradlew :app:assembleDebug`.
 3. Confirm `docs/planning/VERSION.md`, `plans.md`, and `app/build.gradle.kts` agree on the current version name/code.
 4. Update the `AGENTS.md` catalog if files, classes, or architecture responsibilities changed.
+
+Known gap on the current baseline: seven `SpokenSpeechTrackerTest` tests fail. They encode sentence-boundary rules (trailing whitespace after a terminator, the Bangla danda `।`) that `SpokenSpeechTracker` does not implement. This predates the terminal work and is unrelated to it, but it should be resolved before a release is signed off.
+The terminal's own behaviour on a real device (PRoot executing the rootfs on Android 10+) is not covered by unit tests; verify it once on hardware after installing an environment.

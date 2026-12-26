@@ -186,6 +186,12 @@ The YouTube content search tool is named `search_stream`; it remains YouTube-onl
 
 Email contact lookup, email drafts, text-message drafts, and text sharing are consolidated under `communicate_management` in `tool/builtin/CommunicateManagement.kt`. Its actions are `find_email_contact`, `compose_email`, `compose_message`, and `share_text`; in particular, use `compose_message` for the SMS draft action. The manager routes to `CommunicationToolExecutor`, and these actions open drafts or a Sharesheet rather than sending messages.
 
+The on-device Linux terminal is `terminal_management` in `tool/builtin/TerminalManagement.kt`: shell commands and durable jobs (`shell_list`, `shell_exec`, `shell_job_list`, `shell_job_get`, `shell_job_wait`, `shell_job_stop`) and sandbox file tools (`file_read`, `file_write`, `file_edit`, `file_multi_edit`, `file_glob`, `file_grep`), all executed by `core/tools/executor/TerminalToolExecutor.kt` against the PRoot sandbox in `core/sandbox/`. Three rules are specific to it:
+
+- **Offered only when usable.** `CommandExecution.definitionsFor` hides the tool until the user turns on Settings → Terminal → Local Terminal, and always hides it on a device without the bundled `arm64-v8a` PRoot binaries (`CommandExecution.terminalAvailability`).
+- **Approval is the tool's contract, not the caller's.** `TerminalAction.needsUserApproval` is the single list of actions that need on-screen approval. The chat agent runner asks before running them; a caller with no approval step must construct `ToolCallDispatcher(approvalsEnabled = false)`, which refuses those actions instead of running them unapproved.
+- **Errors are results.** A tool-side timeout or a sandbox that is not installed comes back as a JSON error envelope the model can act on; `CancellationException` from the caller is still rethrown.
+
 ### Defensive Execution Guarantees
 
 - **Deduplication:** Duplicate tool names are ignored on construction; registration order always wins.

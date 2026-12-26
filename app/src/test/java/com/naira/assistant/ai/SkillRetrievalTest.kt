@@ -4,6 +4,7 @@ import com.naira.assistant.core.tools.skill.SkillCatalog
 import com.naira.assistant.core.tools.skill.SkillDefinition
 import com.naira.assistant.core.tools.skill.SkillOrigin
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -54,5 +55,41 @@ class SkillRetrievalTest {
     fun `blank wording returns no shortlist`() {
         assertTrue(skillShortlist("   ").isEmpty())
         assertTrue(skillShortlist("anything", limit = 0).isEmpty())
+    }
+
+    @Test
+    fun `a skill whose tool is not offered stays out of the shortlist`() {
+        // Advertising a playbook whose tool is hidden sends the model after a call it cannot
+        // make: it reads the skill, finds nothing to run, and the turn dead-ends.
+        val hidden = skillShortlist(
+            query = "run a shell command in the terminal",
+            tags = listOf("terminal_management"),
+            limit = 3,
+            availableTools = setOf("phone_control"),
+        )
+
+        assertFalse(hidden.any { it.id == "use_local_terminal" })
+
+        val offered = skillShortlist(
+            query = "run a shell command in the terminal",
+            tags = listOf("terminal_management"),
+            limit = 3,
+            availableTools = setOf("phone_control", "terminal_management"),
+        )
+
+        assertTrue(offered.any { it.id == "use_local_terminal" })
+    }
+
+    @Test
+    fun `the shortlist names only the skill tools the turn offers`() {
+        val shortlist = listOf(SkillCatalog.find("use_local_terminal") ?: error("missing"))
+
+        val text = "PROMPT".withSkillShortlist(shortlist, availableTools = setOf("phone_control"))
+
+        assertFalse(text.contains("[tools:"))
+        assertTrue(
+            "PROMPT".withSkillShortlist(shortlist, availableTools = setOf("terminal_management"))
+                .contains("[tools: terminal_management]"),
+        )
     }
 }

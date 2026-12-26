@@ -11,6 +11,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
@@ -38,13 +40,26 @@ internal data class SandboxProcessIdentity(val pid: Int, val startTicks: String,
 
 /** Owns process teardown and output draining for both package commands and retained jobs. */
 internal object SandboxProcessRunner {
+    /**
+     * Starts the process from [builder] and drains its merged output until it exits or [timeoutMs]
+     * elapses.
+     *
+     * With [startLock], the lock is held only while [builder] runs and the process starts: process
+     * creation must sit inside the caller's rootfs mutation boundary (staging repairs, rootfs
+     * swaps), but a job that runs for hours must not keep every file edit and package command
+     * waiting on that lock. Without it, the caller already holds the boundary for the whole run.
+     */
     suspend fun execute(
-        builder: ProcessBuilder,
+        builder: suspend () -> ProcessBuilder,
         timeoutMs: Int,
+        startLock: Mutex? = null,
         onStarted: (SandboxProcessIdentity?) -> Unit = {},
         onOutput: ((String) -> Unit)? = null,
     ): SandboxManager.SandboxResult = withContext(Dispatchers.IO) {
-        val process = builder.redirectErrorStream(true).start()
+        // If this throws, nothing was started and there is nothing to clean up. Once the process
+        // exists there is no suspension point before the try/finally below takes ownership of it.
+        suspend fun start(): Process = builder().redirectErrorStream(true).start()
+        val process = if (startLock != null) startLock.withLock { start() } else start()
         try {
             onStarted(SandboxProcessIdentity.of(process))
             process.outputStream.close()

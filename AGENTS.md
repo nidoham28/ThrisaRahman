@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-feat: add per-turn skill shortlist retrieval and slim system prompt; remove terminal module, terminal/web tools, and terminal/web skills
+feat: add per-turn skill shortlist retrieval and slim system prompt; replace the removed Termux terminal with an on-device PRoot terminal (terminal_management tool, Settings → Terminal) and fix its routing, approval gating, job locking and targetSdk
 
 # AGENTS.md — Naira Assistant
 
@@ -36,7 +36,8 @@ The project currently consists of three Gradle modules:
 
 - Do not introduce a `:search` module.
 - Do not restore the removed `:search` module without an explicit requirement.
-- Do not restore the removed `:terminal` module or its terminal tools/skills without an explicit requirement.
+- Do not restore the removed Termux-based `:terminal` module. The terminal now lives inside `:app` as the on-device PRoot sandbox under `core/sandbox/`, exposed to the model by the `terminal_management` tool; extend that implementation instead of reintroducing the old module or its `termux_command`/`web_browser` tools.
+- Keep `targetSdk` at 28 while the PRoot terminal exists: Android 10+ denies `execve()` on files in the app's home directory for apps targeting API 29+, and the sandbox runs its Linux rootfs from `filesDir/<distro>-rootfs`.
 - Keep AI agent and provider code in `:app`; Koog supplies the agent runtime while existing provider adapters remain available.
 - Keep the former shared utility APIs under `:speech` so speech and app code can continue using them without a `:common` module.
 - Preserve the responsibilities of existing modules.
@@ -116,7 +117,8 @@ Responsibilities:
 - ViewModels and application state.
 - Koog agent runtime and existing AI provider integrations.
 - Application and domain integration.
-- AI tool definitions, registration and execution.
+- **AI tool definitions, registration and execution.**
+- The on-device PRoot terminal: rootfs install and package management, durable shell jobs, sandbox file tools and the `terminal_management` tool that exposes them to the model (see `core/sandbox/`).
 - Settings and user preferences.
 - Local and cloud storage integration.
 - Android permissions and system services.
@@ -138,7 +140,20 @@ Provider-specific differences belong in the Koog/provider adapter layer; reuse s
 when providers share its wire format.
 
 Main screens live under `presentation/main/pages/`. The bottom navigation exposes Home, Chat,
-the centre mic action, Recent and Explore. Terminal tooling is not part of the app.
+the centre mic action, Recent and Explore.
+
+The terminal is the opt-in on-device PRoot sandbox in `core/sandbox/` (see 14.3c): the user turns
+it on in Settings → Terminal, installs a Linux environment on `presentation/terminal/TerminalScreen.kt`,
+and the model reaches it through the `terminal_management` tool. Its rules:
+
+- The tool is only offered when the switch is on and the device is `arm64-v8a`
+  (`CommandExecution.terminalAvailability`); a skill whose tool is not offered is never listed
+  for the model.
+- `shell_exec`, `file_write`, `file_edit`, `file_multi_edit` and `shell_job_stop` need the user's
+  on-screen approval (`TerminalAction.needsUserApproval`). Paths that cannot ask, such as the Live
+  voice session, refuse those actions through `ToolCallDispatcher(approvalsEnabled = false)`.
+- The rootfs mutation lock covers starting a process, not its whole run, so file edits and package
+  commands keep working while a background job runs.
 
 ### 4.2 `:speech` — Speech Engine and Shared Runtime Utilities
 
@@ -449,8 +464,9 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `docs/chat_history.sql` | `chat_history` table + FK/index/RLS | One row per chat message referencing its conversation | Cloud chat history with uniqueness and ownership guarantees |
 | `supabase/migrations/` | Supabase CLI migration directory (`.gitkeep` placeholder) | Holds timestamped SQL migrations for local/remote Supabase workflows | Standard Supabase CLI layout for versioned database changes |
 | `supabase/functions/` | Supabase CLI Edge Functions directory (`.gitkeep` placeholder) | Holds Supabase Edge Function sources | Standard Supabase CLI layout for server-side functions |
-| `app/build.gradle.kts` | Android app config, BuildConfig fields, ABI splits, release optimization, dependencies, test asset wiring | Configures `:app`: compileSdk 37, minSdk 26, targetSdk 28, `versionCode = 10011`, `versionName = "0.0.11-shagor"`, Supabase BuildConfig fields, dependencies | Builds the shippable app with correct SDKs, ABI splits, and injectable secrets |
-| `app/src/main/AndroidManifest.xml` | Permissions, `MainActivity`, `NairaApp`, `WakeWordForegroundService`, `NairaAccessibilityService`, `naira://auth-callback` | Declares runtime permissions, components, accessibility binding, deep-link handling | Enables device tools, voice, media, notifications, auth callbacks and accessibility safely |
+| `app/build.gradle.kts` | Android app config, BuildConfig fields, ABI splits, release optimization, dependencies, test asset wiring | Configures `:app`: compileSdk 37, minSdk 26, `targetSdk = 28` (required so the PRoot terminal can `execve` its rootfs from `filesDir`; do not raise it), `useLegacyPackaging` for the extracted PRoot native libraries, `versionCode = 10011`, `versionName = "0.0.11-shagor"`, Supabase BuildConfig fields, dependencies | Builds the shippable app with correct SDKs, ABI splits, and injectable secrets |
+| `app/src/main/AndroidManifest.xml` | Permissions, `MainActivity`, `NairaApp`, `WakeWordForegroundService`, `NairaAccessibilityService`, `SandboxDocumentsProvider`, `naira://auth-callback` | Declares runtime permissions, components, accessibility binding, the sandbox documents provider, deep-link handling | Enables device tools, voice, media, notifications, auth callbacks, terminal file access and accessibility safely |
+| `app/src/main/jniLibs/arm64-v8a/libproot_exec.so`, `libproot_loader.so`, `libtalloc.so` | PRoot binaries named as native libraries | Installed into the app's native library directory, which stays executable, so the sandbox can start PRoot | Runs a Linux userland on-device without root; only `arm64-v8a` is shipped |
 | `app/src/main/keepRules/rules.keep` | R8/ProGuard keep rules | Preserves reflection/serialization-critical classes in release builds | Prevents release-only crashes after shrinking |
 
 ### 14.2 `:app` — Entry and AI layer
@@ -461,14 +477,14 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `NairaApp.kt` | `NairaApp` (`Application`, `ViewModelStoreOwner`) | Process-level initialization: connectivity observer, database migration, notification channels, accessibility lifecycle; has TODO for crash reporting hook | Shared app state and reliable startup sequencing |
 | `ai/AgentContracts.kt` | `AgentEvent`, `AgentFinishReason`, `RetryPolicy`, `RetryAttempt` | Shared contracts for agent run events, completion reasons and retries | Typed lifecycle between runner and ViewModel; predictable retry behavior |
 | `ai/AgentOrchestrator.kt` | `SpecialistRole`, `DelegationMode`, `SpecialistTask`, `DelegationRequest`, `SpecialistOutcome`, `DelegationProgress`, `AgentOrchestrator` | Implements `delegate_to_specialists` (planner/analyst/reviewer, parallel or sequential) with count/length/timeout limits | Bounded, inspectable sub-agent reasoning without unbounded cost |
-| `ai/AssistantApiService.kt` | `AssistantToolResult`, `AssistantApiService` | App-facing chat/voice façade: `streamChat`, `runSpecialists`, `generateSpeech`, custom TTS, prompt augmentation helpers, model/tool adapters, HTTPS base URL validation | One orchestration surface over Koog + speech with validation and approvals |
+| `ai/AssistantApiService.kt` | `AssistantToolResult`, `AssistantApiService`, `unavailableToolGuidanceFor`, `withUnavailableToolGuidance` | App-facing chat/voice façade: `streamChat`, `runSpecialists`, `generateSpeech`, custom TTS, prompt augmentation helpers, model/tool adapters, HTTPS base URL validation; adds one prompt note when a turn asks for a tool that is switched off | One orchestration surface over Koog + speech with validation and approvals |
 | `ai/AssistantGeneration.kt` | `AssistantGenerationParams`, `AssistantGenerationResult` | Provider-neutral request/result models for generation | Decouples callers from provider wire formats |
 | `ai/AssistantSampling.kt` | `AssistantSampling` (fixed temperature/top-p profile) | Internal tuned sampling profile applied to every request | Consistent reply behavior without confusing user-facing knobs |
 | `ai/ConversationHistory.kt` | `compactConversationHistory`, `takeWithinHistoryBudget` | Trims conversation history to a character budget while preserving recent context | Avoids context-window overflows and reduces token cost |
 | `ai/IntentResolution.kt` | `ResolvedRequest`, `IntentResolver`, `IntentRule` | Rule-based reading of the latest user message (including Bangla/indirect phrasing) to infer tool signals | Short messages still reach the right tool without an extra model round trip |
 | `ai/Notices.kt` | `List<UIMessage>.expandNotices()` | Splits runtime notices into standalone synthetic user messages | Keeps provider payloads valid and notices visible in history |
 | `ai/SkillTools.kt` | `SkillTools` (`find_skills`, `get_skill`) | Fallback skill search/read tools for procedural guidance | Model retrieves playbooks on demand instead of inflating every prompt |
-| `ai/SkillRetrieval.kt` | `skillShortlist`, `withSkillShortlist`, `escapeSkillText`, `SKILL_SHORTLIST_LIMIT` | Selects a compact top-N skill shortlist per turn from wording and inferred tool tags and renders the `<skills>` prompt block | Model reads only the relevant skill, cutting prompt size and extra search rounds |
+| `ai/SkillRetrieval.kt` | `skillShortlist`, `withSkillShortlist`, `escapeSkillText`, `SKILL_SHORTLIST_LIMIT` | Selects a compact top-N skill shortlist per turn from wording and inferred tool tags, skipping skills whose tools are not offered, and renders the `<skills>` prompt block | Model reads only a skill it can execute, cutting prompt size and avoiding dead-end searches |
 | `ai/chat/Image.kt` | `ImageGenerationItem`, `ImageGenSize` | Image generation request item and allowed size enum | Typed image-generation options for tools/providers |
 | `ai/chat/Message.kt` | `UIMessage`, `ModelSnapshot` | Canonical conversation message with parts, annotations, metadata, timestamps, model snapshot, visibility/synthetic flags | Serializable provider-neutral chat model used across UI, persistence and Koog mapping |
 | `ai/chat/MessageMetadata.kt` | `PartMetadata`, `ClaudeReasoningMetadata`, `OpenAIReasoningMetadata`, `ServerToolProtocol`, `ServerToolMetadata`, `OpenRouterReasoningMetadata`, `GoogleThoughtMetadata`, `GoogleInteractionsMetadata` | Typed schema for provider-specific part metadata | Provider reasoning/tool metadata survives round trips without core-model coupling |
@@ -525,8 +541,8 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/database/todo/SqliteTodoDatabase.kt` | `SqliteTodoDatabase` | WAL-enabled SQLite to-do store with priority/list/due indexes and observable cache | Fast local to-do persistence |
 | `core/database/todo/TodoItem.kt` | `TodoPriority`, `TodoItem` | To-do task model (title, done, priority, due date, list name, tags) | Typed tasks for UI, tools and DB |
 | `core/database/todo/TodoRepository.kt` | `TodoRepository` | To-do CRUD/markDone/markUndone/query/flow interface | Decouples to-do tools from SQLite |
-| `core/navigation/NairaNavScaffold.kt` | `NairaNavScaffold` | Navigation3 `NavDisplay` host with back-stack handling and root navigation | One place owning app-level navigation transitions |
-| `core/navigation/Routes.kt` | `Screen` (`Splash`, `Login`, `Register`, `ForgotPassword`, `Main`, `Settings`, `SettingsIntegration`, `Schedule`, `Plugins`, `Extensions`, `DiscoverExtensions`, `Memories`) | Serializable type-safe navigation keys | Compile-safe routes with argument support |
+| `ui/navigation/NairaNavScaffold.kt` | `NairaNavScaffold` | Navigation3 `NavDisplay` host with back-stack handling and root navigation | One place owning app-level navigation transitions |
+| `ui/navigation/Routes.kt` | `Screen` (`Splash`, `Login`, `Register`, `ForgotPassword`, `Main`, `Settings`, `SettingsIntegration`, `Schedule`, `Plugins`, `Extensions`, `DiscoverExtensions`, `Memories`, `Terminal`) | Serializable type-safe navigation keys | Compile-safe routes with argument support |
 | `core/notify/AppVisibilityTracker.kt` | `AppVisibilityTracker` | Lifecycle callbacks tracking whether an app activity is visible | Enables correct toast-vs-notification choice |
 | `core/notify/AssistantNotifier.kt` | `AssistantNotifier`, `Delivery` | Single message-delivery surface: toast while foreground, notification otherwise, channel creation and fallback | Consistent user feedback from tools, background work and UI |
 | `core/notify/MediaNotificationController.kt` | `MediaNotificationController` | Attaches/synchronizes a Media3 media notification for the active player | Lock-screen and system media controls stay in sync with playback |
@@ -609,10 +625,51 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/tools/executor/ToolArgumentParsing.kt` | `parseToolTags` | Parses and validates tag array arguments | Shared safe argument parsing for tag-aware tools |
 | `core/tools/executor/WeatherToolExecutor.kt` | `executeWeatherReport` | Handles weather tool calls and returns structured error JSON | Weather tool backend with consistent errors |
 | `core/tools/executor/WikipediaToolExecutor.kt` | `WikipediaToolExecutor` | Handles Wikipedia search/article tool calls | Wikipedia tool backend |
-| `core/tools/skill/SkillCatalog.kt` | `SkillCatalog`, `SkillStepState`, `SkillSearchIndex` | Searchable index over built-in and authored skills with tool validation | Reliable skill discovery and safe built-in playbooks |
+| `core/tools/executor/TerminalToolExecutor.kt` | `TerminalToolExecutor`, `TerminalOutcome`, `terminalCallTimeout`, `unavailableMessage` | Routes `terminal_management` actions into the sandbox: argument decoding, an optional 30 s default wait budget, foreground wait on a durable job, and JSON error envelopes that give the model setup steps; a tool-side timeout becomes an error result instead of cancelling the agent turn | One robust boundary between the tool call and the PRoot sandbox |
+| `core/tools/skill/SkillCatalog.kt` | `SkillCatalog`, `SkillStepState`, `SkillSearchIndex`, `isRunnable` | Searchable index over built-in and authored skills with tool validation; `search`/`retrieve` can drop skills whose tools the model was not offered | Reliable skill discovery and safe built-in playbooks |
 | `core/tools/skill/SkillDefinition.kt` | `SkillOrigin`, `SkillStep`, `SkillDefinition` | Skill model describing origin, triggers, steps and guidance | Typed skill data across prompts, search and UI |
-| `core/tools/skill/Skills.kt` | `Skills` | Built-in procedural playbooks over the app's own tools | Gives the model reusable multi-step workflows |
+| `core/tools/skill/Skills.kt` | `Skills` (`create_image_with_chatgpt`, `use_local_terminal`) | Built-in procedural playbooks over the app's own tools | Gives the model reusable multi-step workflows |
 | `core/tools/skill/SkillStore.kt` | `StoredSkill`, `SkillStore` | Persists user/developer-authored text-only skills on disk | Custom knowledge skills without granting new tools |
+
+### 14.3c `:app` — Terminal sandbox (`core/sandbox/`)
+
+The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) installed under `filesDir`, with durable shell jobs, direct file tools and package management. Ported from Agora's Local Sandbox; `terminal_management` is the only model-facing entry.
+
+| File | Key declarations | Why used | Benefits |
+|---|---|---|---|
+| `core/sandbox/SandboxManager.kt` | `RootfsInstallPhase`, `SandboxManager` (`SandboxResult`, `GrepMatch`, `PackageInfo`) | Interface for the sandbox: distribution, install, jobs, file tools and packages | One contract for the PRoot implementation and test fakes |
+| `core/sandbox/SandboxManagerFactory.kt` | `SandboxManagerFactory` | Factory contract returning the process-shared manager | Flavor-neutral access to the sandbox |
+| `core/sandbox/SandboxRuntime.kt` | `SandboxRuntime` | Process-shared entry point that lazily creates the one manager | Every consumer shares one rootfs mutation lock |
+| `core/sandbox/ProotSandboxManager.kt` | `ProotSandboxManager` | The PRoot sandbox: availability checks and legacy repairs, install/reset, distribution switch, mirrors, package operations, job and file-tool delegation | Single authority over the rootfs and its mutation lock |
+| `core/sandbox/ProotSandboxManagerFactory.kt` | `ProotSandboxManagerFactory` | Keeps one manager for the whole process | Shared scope and lock for all callers |
+| `core/sandbox/ProotProcessRunner.kt` | `ProotProcessRunner` | Builds the `proot` command line (bind mounts, `/home/naira`, environment) and interrupts an orphaned PRoot after verifying its identity | Correct guest paths and environment; safe cleanup after a restart |
+| `core/sandbox/SandboxProcessRunner.kt` | `SandboxProcessIdentity`, `SandboxProcessRunner` | Starts a process under an optional start lock, drains bounded merged output, enforces the runtime cap and tears the process down | One owner of process lifecycle for jobs and package commands |
+| `core/sandbox/SandboxJobStore.kt` | `SandboxJobStore`, `SandboxJobOutput` | Durable shell jobs persisted with a bounded output tail, restart recovery, list/get/stop and admission limits | Long commands outlive a wait and stay inspectable |
+| `core/sandbox/SandboxDistribution.kt` | `SandboxDistribution` | Alpine/Debian/Ubuntu descriptors (id, version, package manager, quick packages) | Typed selectable environments sharing one home |
+| `core/sandbox/SandboxMirror.kt` | `SandboxMirror` | Package-source mirrors (official, Aliyun, Huawei, NJU, TUNA) | Faster downloads; archives stay SHA-256 verified |
+| `core/sandbox/SandboxNativeBinaries.kt` | `SandboxNativeBinaries` | Cached check that the bundled arm64 PRoot binaries are installed | Unsupported devices report the terminal as unavailable |
+| `core/sandbox/SandboxPathResolver.kt` | `ResolvedSandboxPath`, `SandboxPathResolver` | Maps guest paths to host files across the rootfs/home/shared mounts without following links outside them | Path-traversal-safe file tools |
+| `core/sandbox/SandboxVirtualPaths.kt` | `normalizeVirtualPath`, `globMatch` | Guest path normalization and relative glob resolution | Consistent search roots |
+| `core/sandbox/PortableGlobMatcher.kt` | `PortableGlobMatcher` | Glob matcher for `*`, `**`, `?` and character classes | File matching that works on every supported API level |
+| `core/sandbox/SandboxFileOperations.kt` | `SandboxPathResolver.fileRead/fileWrite/fileGlob/fileGrep/fileEdit`, `writeSandboxFileAtomically` | Bounded reads, atomic writes and edits with an optional SHA-256 precondition, glob and grep | Sandbox file tools without spawning a shell |
+| `core/sandbox/SandboxSharedStorageAccess.kt` | `SHARED_STORAGE_SUPPORTED`, `SandboxSharedStorageAccess` | Gate for the optional `/mnt/shared` mount | Shared storage stays off until explicitly enabled |
+| `core/sandbox/SandboxStorageUsage.kt` | `sandboxPrivateUsageBytes` | Counts private rootfs and home usage | Disk usage shown on the terminal screen |
+| `core/sandbox/SandboxTreeDeletion.kt` | `deleteSandboxTree` | Deletes a tree without following links out of its root | Safe reset and cleanup |
+| `core/sandbox/SandboxDocumentsProvider.kt` | `SandboxDocumentsProvider`, `Context.openSandboxRoot` | Exposes the sandbox in the system file picker | Sandbox files reachable from other apps |
+| `core/sandbox/ProotRootfsInstaller.kt` | `ProotRootfsInstaller` | Downloads and SHA-256-verifies a pinned rootfs, then configures repositories and trust anchors | Reproducible, verified environment installs |
+| `core/sandbox/ProotRootfsArchiveExtractor.kt` | `extractTarEntries` | Extracts a rootfs tarball through guest-aware path resolution, copying hard links | Safe extraction that keeps guest links |
+| `core/sandbox/ProotAlpinePackages.kt` | `ProotAlpinePackages` | Alpine installs via the guest's `apk`, with a host-side index fallback | Alpine package management |
+| `core/sandbox/ProotAptPackages.kt` | `ProotAptPackages` | Debian/Ubuntu `apt-get` install, remove and upgrade with base-package protection | apt package management |
+| `core/sandbox/AlpinePackageIndex.kt` | `FullPkgEntry`, `compareAlpineVersions`, `parseFullApkIndex`, `collectAlpinePackageChanges` | Parses `APKINDEX` and resolves Alpine dependency changes | Host-side fallback for Alpine installs and upgrades |
+| `core/sandbox/AlpinePackageMetadataStore.kt` | `AlpinePackageMetadataStore` | Tracks base and explicit Alpine packages and normalizes `world` | Correct upgrades; base packages stay protected |
+| `core/sandbox/AndroidSystemCertificates.kt` | `AndroidSystemCertificates` | Seeds the device's CA bundle into the rootfs | Guest `apt`/`apk` TLS verification works |
+| `core/sandbox/SandboxOutputLines.kt` | `SandboxOutputLines` | Splits package-manager output into whole, bounded lines | Readable live install output |
+| `core/sandbox/ShellContracts.kt` | `ShellGrepMatch`, `ShellFileReadResult`, `ShellFileEditResult`, size limits, `editShellFileContent`, `readBoundedShellOutput` | Limit constants and pure shell/file-tool algorithms | Testable bounded behaviour shared by tools and formatter |
+| `core/sandbox/ShellFileText.kt` | `ShellFileEdit`, `ShellGrepOptions`, `ShellGrepResult`, `decodeUtf8FileSlice`, `grepShellFileText` | Edit/grep models and pure text helpers | Correct line numbers and UTF-8 paging |
+| `core/sandbox/ShellFileEditSnippets.kt` | `ShellFileEditSnippet`, `FileEditRangeTracker`, `shellExpectedSha256Error` | Numbered excerpts around edited regions and the SHA-256 precondition error | The model confirms an edit without rereading the file |
+| `core/sandbox/ShellToolJson.kt` | `jsonError`, `parseToolArgs`, `parseFileEditArgs`, `parseFileMultiEditArgs`, `fileEditSuccessJson`, `fileGrepJson`, `readableFileToolFailure` | Tool JSON envelopes and argument parsing | Consistent structured results and model-readable errors |
+| `core/sandbox/ShellToolText.kt` | `shellToolModelText`, `shellModelText`, `parseTailLines`, `parseHeadLines` | Renders JSON envelopes as plain `key: value` text for the model | Smaller, readable model results |
+| `core/sandbox/BoundedFileReadJson.kt` | `FileReadArgs`, `parseFileReadArgs`, `boundedFileReadJson`, `collectFileReadLines`, `lineModeFileReadJson`, `fileReadErrorJson` | Byte- and line-mode bounded file reads | Paged reads of large files |
 
 ### 14.4 `:app` — Domain and presentation-independent models
 
@@ -633,6 +690,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `domain/settings/LegacySettingsCleanup.kt` | `LegacySettingsCleanup`, `isSupportedApiPreferenceKey` | Removes obsolete preference keys at startup | Clean migration from removed settings |
 | `domain/settings/RelationType.kt` | `RelationType` | Relationship style enum from platonic to intimacy, with prompt metadata | Controls assistant tone and boundaries |
 | `domain/settings/SensitiveContentSettings.kt` | `SensitiveContentSettingsStorage` | Per-user reduce-sensitive-content toggle | Safety preference persisted locally |
+| `domain/settings/SandboxSettingsStorage.kt` | `SandboxSettingsStorage` | Device-local terminal settings: the Local Terminal switch (off by default), package mirror and shared-storage flag | The user decides whether the terminal tool is offered |
 | `domain/settings/SpeechSettingsStorage.kt` | `AssistantVoice`, `SpeechSettingsStorage` | Speech engine, character voice, Gemini TTS voice, custom TTS and live voice model preferences | Single speech configuration store |
 | `domain/settings/UserSettingsStorage.kt` | `UserSettingsStorage` | In-memory cache for cloud-synchronized non-secret settings (theme, font size, history toggle, voice output) | Fast reads and reactive settings after cloud sync |
 | `images/character/CharacterNaira.kt` | `CharacterNaira`, `NairaMood`, `VoiceState.toNairaMood`, `NairaFrames`, `NairaTiming` | Loads Naira avatar layer drawables and maps voice states to moods/timings | Animated personality-aware assistant avatar |
@@ -643,7 +701,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | File | Key declarations | Why used | Benefits |
 |---|---|---|---|
 | `tool/README.md` | Tool framework guide | Documents `Tool`, `actionTool`, `ToolSchema`, `ToolRegistry`, built-in action names and dispatch rules | Single onboarding reference for adding tools safely |
-| `tool/ToolCallDispatcher.kt` | `ToolCallDispatcher`, `CommandExecution` | Applies plugin availability, registry lookup, schema validation, IO dispatch, timeouts and action routing to handlers | One policy/dispatch boundary for model tool calls |
+| `tool/ToolCallDispatcher.kt` | `ToolCallDispatcher`, `CommandExecution`, `TerminalAvailability` | Applies plugin and terminal availability, registry lookup, schema validation, IO dispatch, timeouts and action routing; `approvalsEnabled = false` makes a caller without an approval step refuse gated terminal actions; `terminalAvailability`/`terminalUnavailableGuidance`/`unavailableToolGuidance` are the single source for whether the terminal is offered and what to say when it is not | One policy/dispatch boundary for model tool calls |
 | `tool/ToolExecutor.kt` | `ToolExecutor` | JSON Schema subset validation for tool arguments before handler execution | Rejects malformed arguments early with model-readable errors |
 | `tool/ToolRegistry.kt` | `ToolRegistry` | Holds executable tools, built-in `ToolSpec` definitions, plugin/permission tool sets, `of`/`default`/`find`, `specs()` and defensive `invoke()` | Deduplicated, failure-tolerant tool catalog offered to providers |
 | `tool/builtin/AlarmManagement.kt` | `createAlarmManagementTool`, `alarmManagementToolSpec` | Declares and binds `alarm_management` actions | Typed alarm tool with store injection |
@@ -660,6 +718,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `tool/builtin/ReminderManagement.kt` | `createReminderManagementTool`, `reminderManagementToolSpec` | Declares and binds `reminder_management` actions | Reminder tool with store injection |
 | `tool/builtin/TodoManagement.kt` | `createTodoTool`, `todoManagementToolSpec` | Declares and binds `todo_management` actions | To-do tool with store injection |
 | `tool/builtin/WikipediaManagement.kt` | `wikipediaManagementToolSpec` | Declares `wikipedia_management` tool | Wikipedia search/read tool definition |
+| `tool/builtin/TerminalManagement.kt` | `TERMINAL_MANAGEMENT_TOOL_NAME`, `TerminalAction`, `TerminalManagementArgs`, `TerminalAction.needsUserApproval`, `terminalApprovalRequired`, `terminalManagementToolBlueprint` | Declares `terminal_management` (shell, durable jobs and sandbox files) with the shared approval predicate, an optional wait budget and setup guidance | One definition of which terminal actions need the user's approval |
 | `tool/database/AndroidAlarmStore.kt` | `AndroidAlarmStore : AlarmStore` | Adapts alarm callback to SQLite alarm repository/Android Clock handoff | Keeps built-in alarm tool free of Android persistence details |
 | `tool/database/AndroidCalendarStore.kt` | `AndroidCalendarStore : CalendarStore` | Adapts calendar callback to `CalendarToolExecutor` | Android Calendar persistence for the calendar tool |
 | `tool/database/RepositoryReminderStore.kt` | `RepositoryReminderStore : ReminderStore` | Adapts reminder callback to reminder repository/executor | Supabase reminder persistence for the reminder tool |
@@ -686,7 +745,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `presentation/extensions/ExtensionsScreen.kt` | `ExtensionsScreen`, `SkillCard` | Searches and lists skills from `SkillCatalog` with a discover action | Lets users browse/use knowledge skills |
 | `presentation/extensions/DiscoverExtensionsScreen.kt` | `DiscoverExtensionsScreen` | Informational discovery destination for extensions | Placeholder path for future extension catalog |
 | `presentation/main/AssistantMood.kt` | `AssistantResponse`, `assistantMoods`, mood lookup/decoding helpers | Parses mood from model output and maps it to captions/avatar state | Structured emotional presentation of replies |
-| `presentation/main/AssistantViewModel.kt` | `UiMessage`, `UiToolCall`, `AssistantViewModel`, model/error/tool mapping helpers | Owns chat UI state, agent runs, streaming, tool approvals, provider loading, chat persistence/cloud mirroring, session history/delete operations, voice/Live bridging | Central state holder connecting UI, Koog runtime, tools and storage |
+| `presentation/main/AssistantViewModel.kt` | `UiMessage`, `UiToolCall`, `AssistantViewModel`, model/error/tool mapping helpers | Owns chat UI state, agent runs, streaming, tool approvals, provider loading, chat persistence/cloud mirroring, session history/delete operations, voice/Live bridging; its Live dispatcher runs with approvals disabled so gated terminal actions are refused in voice | Central state holder connecting UI, Koog runtime, tools and storage |
 | `presentation/main/MainScreen.kt` | `MainScreen`, `Tab` | Main scaffold: drawer, header, bottom navigation, Home/Chat/Recent/Explore pages, notifications/music/customize overlays, cloud settings sync; wraps content in `SpaceContainer` as the root animated space backdrop | Single main experience orchestrating navigation and shared state |
 | `presentation/main/VoiceSession.kt` | `VoiceSession` | Holds current `VoiceState` and mic click handler for UI | Decouples voice UI from voice pipeline implementation |
 | `presentation/main/WakeWordForegroundService.kt` | `WakeWordForegroundService` | Foreground service keeping wake-word detection alive with notification | Persistent hands-free listening with clear foreground status |
@@ -712,6 +771,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `presentation/plugins/DescriptionScreen.kt` | `DescriptionScreen` | Detailed description page for a plugin | Explains plugin capabilities before setup |
 | `presentation/plugins/PluginsScreen.kt` | `PluginsScreen`, `MarketPlugin`, `ConfigurablePlugins` | Plugin marketplace/configuration UI; stores and syncs plugin API keys | Enables optional Weather/Cricket plugins safely |
 | `presentation/schedule/ScheduleScreen.kt` | `ScheduleScreen`, `ReminderCard` | Reminder schedule list with status pills and localized trigger formatting | Manage upcoming and completed reminders |
+| `presentation/terminal/TerminalScreen.kt` | `TerminalScreen` | Terminal management: pick Alpine/Debian/Ubuntu, install the rootfs with progress, choose a mirror, install/upgrade/remove packages, view output and reset | One screen to set up and maintain the Linux environment the tool depends on |
 | `presentation/settings/component/AssistantCards.kt` | `AssistantCardsPage`, option cards | Assistant selection cards (character/voice/persona options) and dialogs | Reusable assistant configuration UI |
 | `presentation/settings/component/ProviderKeyCards.kt` | `ProviderKeyCards` (`ProviderCardsPage`, `KeyStatus`) | Provider API key cards with READY/ERROR/MISSING status and save action | Clear provider credential management |
 | `presentation/settings/component/ProviderKeyValidator.kt` | `ProviderKeyCheck`, `ProviderKeyValidator` | Validates provider keys against provider endpoints | Prevents saving unusable keys and gives actionable errors |
@@ -728,6 +788,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `presentation/settings/page/category/PermissionsSettingsPage.kt` | `PermissionsSettingsPage` | Runtime permission overview, request actions and device-local toggles (wake word, sensitive command, remember conversations) | Transparent permission management |
 | `presentation/settings/page/category/ProfileSettingsPage.kt` | `ProfileSettingsPage` | Username, email, phone and gender profile fields | Settings profile data editing |
 | `presentation/settings/page/category/WhatsAppSettingsPage.kt` | `WhatsAppSettingsPage` | Phone number association for messaging | Messaging setup entry in settings |
+| `presentation/settings/page/category/TerminalSettingsPage.kt` | `TerminalSettingsPage` | Local Terminal switch and the entry to the terminal management screen | The user opts the terminal in and reaches its setup |
 | `presentation/settings/permission/SettingsPermissions.kt` | `PermissionStatus`, `PermissionActions`, `MediaAccessLevel`, `PermissionRequestOutcome` | Permission snapshot/request helpers and accessibility enablement checks | Reliable permission state and request outcomes |
 | `presentation/settings/screen/SettingsScreen.kt` | `SettingsScreen`, `synchronizeCloudSettings`, save/sync helpers | Full settings flow: tree navigation, dialogs, key validation/sync, permission launchers, cloud settings sync | One settings surface with verified state |
 | `presentation/settings/screen/SettingsState.kt` | `SettingsState` | Mutable settings state with save/refresh functions for profile, providers, models, speech, permissions, theme | Central settings persistence layer for the UI |
@@ -884,7 +945,7 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `ai/AssistantSamplingTest.kt` | Fixed sampling profile invariants |
 | `ai/ConversationHistoryTest.kt` | History compaction and character budget behavior |
 | `ai/IntentResolverTest.kt` | Rule-based intent detection including Bangla phrasing |
-| `ai/SkillToolsTest.kt` | `find_skills` / `get_skill` behavior |
+| `ai/SkillToolsTest.kt` | `find_skills` / `get_skill` behavior, including naming a matching skill whose tool is switched off |
 | `ai/SkillRetrievalTest.kt` | Per-turn skill shortlist retrieval and tag boosting |
 | `ai/chat/MessageContextLimitTest.kt` | Context-limit handling |
 | `ai/chat/MessageMetadataTest.kt` | Provider metadata schema round trips |
@@ -926,6 +987,8 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `core/tools/RandomToolExecutorTest.kt` | Random tool behavior |
 | `core/tools/ToolExecutorTest.kt` | Tool schema validation |
 | `core/tools/ToolRegistrySchemaTest.kt` | Registry built-in schema consistency |
+| `core/sandbox/SandboxJobStoreTest.kt`, `BlockingProcessMain.kt` | Durable job state, output retention, stop, and that a running job leaves the rootfs mutation lock free |
+| `core/sandbox/SandboxProcessRunnerTest.kt` | Real child process: the start lock is released while the process runs and is awaited while a caller holds it |
 | `core/tools/ToolSearchEngineTest.kt` | BM25 tool ranking |
 | `core/tools/definition/DeviceManagementToolSchemaTest.kt` | Device management schema shape |
 | `core/tools/executor/AppToolExecutorTest.kt` | Installed-app matching/open behavior |
@@ -956,7 +1019,9 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `presentation/main/AssistantTurnDecodingTest.kt` | Streaming assistant turn decoding |
 | `presentation/main/component/SpaceSceneTest.kt` | Sparse deterministic star field, twinkle alpha bounds, comet cycle quiet/travel/fade behavior |
 | `presentation/settings/permission/PermissionRequestOutcomeTest.kt` | Permission request outcome mapping |
+| `core/tools/executor/TerminalToolExecutorTest.kt` | Terminal action routing against a fake sandbox: default wait budget, plain-text results, setup guidance, and tool-side timeouts returning errors instead of cancelling the run |
 | `tool/PhoneControlToolSchemaTest.kt` | `phone_control` schema contract |
+| `tool/TerminalManagementToolTest.kt` | `terminal_management` schema, and that the chat approval prompt and the gate for callers without approval agree on every action |
 | `tool/domain/callback/` | Tool callback contracts | Callback contracts for alarm, calendar, notes, reminder and to-do tools | Decouples tool specs from storage |
 
 `:speech` and `:onnx` tests:
@@ -1017,7 +1082,7 @@ Stream-trace fixtures (`app/src/test/resources/stream-traces/`):
 | `app/src/main/res/raw/inter_ofl.txt` | Inter font OFL license | Font license compliance |
 | `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml`, `ic_launcher_round.xml` | Adaptive icon descriptors | API 26+ icon rendering |
 | `app/src/main/res/mipmap-{m,h,xh,xxh,xxxh}dpi/ic_launcher.webp`, `ic_launcher_round.webp` | Density-specific launcher bitmaps | Crisp launcher icons on all densities |
-| `app/src/main/res/values/colors.xml`, `strings.xml`, `themes.xml` | Base colors, app name/accessibility strings, light theme | Shared resource values |
+| `app/src/main/res/values/colors.xml`, `strings.xml`, `themes.xml` | Base colors, app name/accessibility strings, terminal install/reset snackbars, light theme | Shared resource values |
 | `app/src/main/res/values-night/themes.xml` | Night theme variant | Dark launch theme |
 | `app/src/main/res/xml/accessibility_service_config.xml` | Accessibility service capabilities/feedback config | Safe phone-control binding |
 | `app/src/main/res/xml/backup_rules.xml`, `data_extraction_rules.xml` | Backup/transfer exclusion rules | Keeps local credentials/device data out of cloud backup |

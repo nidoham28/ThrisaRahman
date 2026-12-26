@@ -173,6 +173,26 @@ class SkillToolsTest {
     }
 
     @Test
+    fun `find skills names a matching skill whose tool is switched off instead of returning it`() {
+        val result = SkillTools.findSkillsResult(
+            query = "run a shell command in the terminal",
+            limit = 5,
+            availableTools = setOf("phone_control"),
+            unavailableToolGuidance = mapOf("terminal_management" to "Turn on Local Terminal in Settings → Terminal."),
+        )
+
+        val returned = result.getValue("skills").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
+        assertFalse("use_local_terminal" in returned)
+        assertTrue(
+            result.getValue("unavailable").jsonPrimitive.content.contains("use_local_terminal"),
+        )
+        assertEquals(
+            "Turn on Local Terminal in Settings → Terminal.",
+            result.getValue("unavailable_guidance").jsonPrimitive.content,
+        )
+    }
+
+    @Test
     fun `an authored skill is exposed as guidance with no steps`() {
         val authored = SkillDefinition(
             id = "invoice_rules",

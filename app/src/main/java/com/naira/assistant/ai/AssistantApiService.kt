@@ -97,6 +97,8 @@ class AssistantApiService(context: Context) : AutoCloseable {
         maxParallelToolCalls: Int = MAX_PARALLEL_TOOL_CALLS,
         toolTimeoutMillis: Long = TOOL_TIMEOUT_MILLIS,
         memoryNamespace: String? = null,
+        /** Tool name → what to tell a user who asks for it while it is switched off. */
+        unavailableToolGuidance: Map<String, String> = emptyMap(),
     ): Flow<AgentEvent> {
         require(apiKey.isNotBlank()) { "${provider.displayName} API key must not be blank" }
         require(modelId.isNotBlank()) { "Model id must not be blank" }
@@ -104,7 +106,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
         val setting = createAssistantProviderSetting(provider, apiKey, providerBaseUrl)
         val model = createAssistantModel(modelId)
         val availableToolNames = toolDefinitions.map(ToolBlueprint::name).toSet()
-        val skillTools = SkillTools.blueprints(availableToolNames, resolvedRequest)
+        val skillTools = SkillTools.blueprints(availableToolNames, resolvedRequest, unavailableToolGuidance)
         val allTools = toolDefinitions + skillTools
         val supportsTools = ModelAbility.TOOL in model.abilities
         val koogToolRegistry = if (supportsTools) {
@@ -128,9 +130,17 @@ class AssistantApiService(context: Context) : AutoCloseable {
                 query = query,
                 tags = resolvedRequest?.inferredTools.orEmpty(),
                 limit = SKILL_SHORTLIST_LIMIT,
+                availableTools = availableToolNames,
             )
         } else {
             emptyList()
+        }
+        // A request for something switched off gets one note saying what to tell the user, so the
+        // turn does not end in a search for a tool that is deliberately not declared.
+        val unavailableGuidance = if (supportsTools) {
+            unavailableToolGuidanceFor(resolvedRequest?.inferredTools.orEmpty(), unavailableToolGuidance)
+        } else {
+            null
         }
         val baseMessages = listOf(
             UIMessage.system(
@@ -140,6 +150,11 @@ class AssistantApiService(context: Context) : AutoCloseable {
                     .let { prompt ->
                         resolvedRequest?.interpretation
                             ?.let { prompt.withRequestInterpretation(it) }
+                            ?: prompt
+                    }
+                    .let { prompt ->
+                        unavailableGuidance
+                            ?.let { prompt.withUnavailableToolGuidance(it) }
                             ?: prompt
                     },
             ),
@@ -386,6 +401,28 @@ internal fun String.withToolCapabilityNotice(supportsTools: Boolean): String =
         "$this\n\n<tool_capability>\nThis model cannot call tools. Do not claim any device or data\n" +
             "action; say that a tool-capable model is needed instead.\n</tool_capability>"
     }
+
+/** The guidance for the first tool the turn's wording implies that is switched off, if any. */
+internal fun unavailableToolGuidanceFor(
+    inferredTools: List<String>,
+    guidanceByTool: Map<String, String>,
+): String? = inferredTools.firstNotNullOfOrNull { guidanceByTool[it] }
+
+/**
+ * Adds what to tell the user when the newest message asks for a capability that is not offered
+ * in this session. Without it the model searches for a tool or skill that is not declared and
+ * the turn dead-ends.
+ */
+internal fun String.withUnavailableToolGuidance(guidance: String): String = buildString {
+    append(this@withUnavailableToolGuidance)
+    append(
+        "\n\n<unavailable_capability>\n" +
+            "The newest message may need a capability that is not available in this session. $guidance\n" +
+            "If it does depend on that capability, say so plainly and give the user these steps; " +
+            "never claim to have run anything. Otherwise ignore this note and answer normally.\n" +
+            "</unavailable_capability>",
+    )
+}
 
 internal fun validateHttpsBaseUrl(rawBaseUrl: String, providerName: String): String =
     com.naira.assistant.ai.koog.validateHttpsBaseUrl(rawBaseUrl, providerName)

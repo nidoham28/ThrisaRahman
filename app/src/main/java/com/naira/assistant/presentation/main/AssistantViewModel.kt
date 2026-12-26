@@ -455,7 +455,9 @@ class AssistantViewModel(
      * Executes one live-session tool call.
      *
      * Reuses [ToolCallDispatcher], so validation, screen/random-picture handling and
-     * permission policy are exactly the same as the text path.
+     * permission policy are exactly the same as the text path. One thing a voice session
+     * cannot do is pause for the user's on-screen approval, so actions that need one are
+     * refused there instead of running unapproved.
      */
     suspend fun executeLiveTool(call: FunctionCall): JsonObject =
         liveDispatcher.execute(call).response
@@ -474,6 +476,7 @@ class AssistantViewModel(
                     },
                 )
             },
+            approvalsEnabled = false,
         )
     }
 
@@ -1016,6 +1019,7 @@ class AssistantViewModel(
             providerBaseUrl = context.providerBaseUrl,
             resolvedRequest = context.resolvedRequest,
             memoryNamespace = context.memoryNamespace,
+            unavailableToolGuidance = CommandExecution.unavailableToolGuidance(appContext),
         ).collect { event ->
             val assistantMessage = when (event) {
                 is AgentEvent.MessageUpdated -> event.message
@@ -1048,7 +1052,12 @@ class AssistantViewModel(
                 val output = tool.output.filterIsInstance<AgentPart.Text>()
                     .firstOrNull()?.text.orEmpty()
                 val response = runCatching { Json.parseToJsonElement(output).jsonObject }.getOrNull()
+                // Sandbox results use Agora's envelope, whose `error` is the literal code
+                // "error"; the sentence the user needs is in `message`.
                 val toolError = response?.get("error")?.jsonPrimitive?.contentOrNull
+                    ?.takeIf { it != "error" }
+                    ?: response?.takeIf { it.containsKey("error") }
+                        ?.get("message")?.jsonPrimitive?.contentOrNull
                     ?: output.takeIf { it.startsWith("Error:") }?.removePrefix("Error:")?.trim()
                 if (!toolError.isNullOrBlank() && context.requestGeneration == chatGeneration) {
                     _busyStatus.value = "Tool ${tool.toolName} failed: $toolError"

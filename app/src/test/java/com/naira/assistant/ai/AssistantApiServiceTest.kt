@@ -150,6 +150,34 @@ class AssistantApiServiceTest {
     }
 
     @Test
+    fun `guidance is selected only for a switched-off tool the wording asks for`() {
+        val guidance = mapOf(
+            "terminal_management" to "Turn it on in Settings → Terminal.",
+            "another_tool" to "Unused guidance.",
+        )
+
+        assertEquals(
+            "Turn it on in Settings → Terminal.",
+            unavailableToolGuidanceFor(listOf("alarm_management", "terminal_management"), guidance),
+        )
+        // Nothing is added on a turn that does not ask for the capability.
+        assertEquals(null, unavailableToolGuidanceFor(listOf("alarm_management"), guidance))
+        assertEquals(null, unavailableToolGuidanceFor(listOf("terminal_management"), emptyMap()))
+    }
+
+    @Test
+    fun `a switched-off capability note keeps the prompt and forbids pretending`() {
+        val prompt = "Base instructions".withUnavailableToolGuidance("Turn it on in Settings → Terminal.")
+
+        assertTrue(prompt.startsWith("Base instructions"))
+        assertTrue(prompt.contains("<unavailable_capability>"))
+        assertTrue(prompt.contains("Turn it on in Settings → Terminal."))
+        // The note is conditional: the intent reading can be wrong, and it must not claim a run.
+        assertTrue(prompt.contains("ignore this note"))
+        assertTrue(prompt.contains("never claim to have run anything"))
+    }
+
+    @Test
     fun `skill finder is described as a fallback search`() {
         val find = SkillTools.blueprints(emptySet()).single { it.name == "find_skills" }
         val get = SkillTools.blueprints(emptySet()).single { it.name == "get_skill" }
