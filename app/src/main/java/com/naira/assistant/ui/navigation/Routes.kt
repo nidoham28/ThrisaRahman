@@ -40,7 +40,4 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object Memories : Screen
-
-    @Serializable
-    data class Editor(val relativePath: String) : Screen
 }

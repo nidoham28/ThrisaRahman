@@ -1,16 +1,12 @@
 package com.nidoham.terminal
 
 import android.app.Service
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Binder
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
-import com.termux.terminal.TerminalSession
-import com.termux.terminal.TerminalSessionClient
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -18,42 +14,9 @@ import java.util.concurrent.RejectedExecutionException
 private const val MAX_PACKAGE_COMMAND_OUTPUT_CHARS = 8 * 1024
 
 class TerminalService : Service() {
-    interface Listener {
-        fun onBootstrapStatusChanged(message: String)
-        fun onBootstrapFailed(message: String)
-        fun onSessionReady(session: TerminalSession)
-        fun onSessionUpdated(session: TerminalSession)
-        fun onSessionFinished(session: TerminalSession)
-        fun onCursorStateChanged(enabled: Boolean)
-    }
-
     inner class TerminalBinder : Binder(), TerminalCommandInterface {
         override fun execute(command: String, callback: (TerminalCommandResult) -> Unit) {
             this@TerminalService.executeCommand(command, callback)
-        }
-
-        fun attachListener(listener: Listener) {
-            this@TerminalService.listener = listener
-            requestTerminalSession()
-        }
-
-        fun retryBootstrap() {
-            requestTerminalSession()
-        }
-
-        fun detachListener(listener: Listener) {
-            if (this@TerminalService.listener === listener) {
-                this@TerminalService.listener = null
-            }
-        }
-
-        fun sendControl(codePoint: Int) {
-            terminalSession?.writeCodePoint(false, codePoint)
-        }
-
-        fun sendInput(input: String) {
-            val bytes = input.toByteArray(Charsets.UTF_8)
-            terminalSession?.write(bytes, 0, bytes.size)
         }
 
         fun runPackageCommand(
@@ -91,162 +54,16 @@ class TerminalService : Service() {
     private val binder = TerminalBinder()
     private val bootstrapExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val bootstrapLock = Any()
-    @Volatile
-    private var listener: Listener? = null
-    private var terminalSession: TerminalSession? = null
-    @Volatile
-    private var bootstrapInProgress = false
-    @Volatile
-    private var serviceDestroyed = false
     @Volatile
     private var packageCommandInProgress = false
-
-    private val terminalSessionClient = object : TerminalSessionClient {
-        override fun onTextChanged(changedSession: TerminalSession) {
-            listener?.onSessionUpdated(changedSession)
-        }
-
-        override fun onTitleChanged(changedSession: TerminalSession) {
-            listener?.onSessionUpdated(changedSession)
-        }
-
-        override fun onSessionFinished(finishedSession: TerminalSession) {
-            listener?.onSessionFinished(finishedSession)
-        }
-
-        override fun onCopyTextToClipboard(session: TerminalSession, text: String) {
-            val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText(null, text))
-        }
-
-        override fun onPasteTextFromClipboard(session: TerminalSession) {
-            val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            val clip = clipboard.primaryClip ?: return
-            val text = clip.getItemAt(0).coerceToText(this@TerminalService).toString()
-            session.getEmulator()?.paste(text)
-        }
-
-        override fun onBell(session: TerminalSession) = Unit
-
-        override fun onColorsChanged(session: TerminalSession) {
-            listener?.onSessionUpdated(session)
-        }
-
-        override fun onTerminalCursorStateChange(state: Boolean) {
-            listener?.onCursorStateChanged(state)
-        }
-
-        override fun getTerminalCursorStyle(): Int? = null
-
-        override fun logError(tag: String, message: String) {
-            Log.e(tag, message)
-        }
-
-        override fun logWarn(tag: String, message: String) {
-            Log.w(tag, message)
-        }
-
-        override fun logInfo(tag: String, message: String) {
-            Log.i(tag, message)
-        }
-
-        override fun logDebug(tag: String, message: String) {
-            Log.d(tag, message)
-        }
-
-        override fun logVerbose(tag: String, message: String) {
-            Log.v(tag, message)
-        }
-
-        override fun logStackTraceWithMessage(tag: String, message: String, exception: Exception) {
-            Log.e(tag, message, exception)
-        }
-
-        override fun logStackTrace(tag: String, exception: Exception) {
-            Log.e(tag, exception.message, exception)
-        }
-    }
 
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
 
-    override fun onUnbind(intent: Intent?): Boolean {
-        stopSession()
-        listener = null
-        return super.onUnbind(intent)
-    }
-
     override fun onDestroy() {
-        serviceDestroyed = true
         bootstrapExecutor.shutdownNow()
-        stopSession()
         super.onDestroy()
-    }
-
-    private fun requestTerminalSession() {
-        terminalSession?.let {
-            listener?.onSessionReady(it)
-            return
-        }
-
-        val alreadyInProgress = synchronized(bootstrapLock) {
-            if (bootstrapInProgress) {
-                true
-            } else {
-                bootstrapInProgress = true
-                false
-            }
-        }
-        if (alreadyInProgress) {
-            listener?.onBootstrapStatusChanged("Installing terminal bootstrap…")
-            return
-        }
-
-        val installer = TerminalBootstrapInstaller(applicationContext)
-        bootstrapExecutor.execute {
-            try {
-                val hasInstalledRootfs = installer.hasInstalledRootfs()
-                val status = when {
-                    !hasInstalledRootfs -> "Extracting terminal bootstrap…"
-                    installer.hasPreparedRootfs() -> "Loading cached terminal rootfs…"
-                    else -> "Preparing cached terminal rootfs…"
-                }
-                mainHandler.post {
-                    if (!serviceDestroyed) listener?.onBootstrapStatusChanged(status)
-                }
-
-                val prefixDirectory = installer.installIfNeeded()
-                mainHandler.post {
-                    synchronized(bootstrapLock) {
-                        bootstrapInProgress = false
-                    }
-                    if (serviceDestroyed) return@post
-                    val activeListener = listener ?: return@post
-                    try {
-                        activeListener.onSessionReady(getOrCreateSession(prefixDirectory))
-                    } catch (exception: Exception) {
-                        Log.e("TerminalService", "Unable to start the bootstrap shell", exception)
-                        activeListener.onBootstrapFailed(
-                            exception.message ?: "Unable to start the bootstrap shell.",
-                        )
-                    }
-                }
-            } catch (exception: Exception) {
-                Log.e("TerminalService", "Unable to install terminal bootstrap", exception)
-                mainHandler.post {
-                    synchronized(bootstrapLock) {
-                        bootstrapInProgress = false
-                    }
-                    if (!serviceDestroyed) {
-                        listener?.onBootstrapFailed(
-                            exception.message ?: "Unable to install terminal bootstrap.",
-                        )
-                    }
-                }
-            }
-        }
     }
 
     private fun runPackageCommand(
@@ -490,30 +307,6 @@ class TerminalService : Service() {
         }
     }
 
-    private fun getOrCreateSession(prefixDirectory: File): TerminalSession {
-        terminalSession?.let { return it }
-
-        val binDirectory = File(prefixDirectory, "bin")
-        val shell = File(binDirectory, "bash")
-        check(shell.isFile && shell.canExecute()) {
-            "The extracted bootstrap does not contain an executable bash."
-        }
-
-        val environment = terminalEnvironment(prefixDirectory)
-
-        return TerminalSession(
-            shell.absolutePath,
-            filesDir.absolutePath,
-            emptyArray(),
-            environment.toTypedArray(),
-            null,
-            terminalSessionClient,
-        ).also {
-            it.mSessionName = "OneIDE Terminal"
-            terminalSession = it
-        }
-    }
-
     private fun terminalEnvironment(prefixDirectory: File): MutableList<String> {
         val binDirectory = File(prefixDirectory, "bin")
         val libraryDirectory = File(prefixDirectory, "lib")
@@ -551,13 +344,5 @@ class TerminalService : Service() {
             environment += "LD_PRELOAD=${termuxExec.absolutePath}"
         }
         return environment
-    }
-
-    private fun stopSession() {
-        val session = terminalSession
-        terminalSession = null
-        if (session?.getEmulator() != null && session.isRunning) {
-            session.finishIfRunning()
-        }
     }
 }

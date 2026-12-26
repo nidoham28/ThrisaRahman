@@ -3,9 +3,9 @@ package com.naira.assistant.presentation.main.component
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.naira.assistant.domain.NavDestination
 
@@ -21,8 +21,8 @@ val NavDestination.icon: ImageVector
         NavDestination.HOME -> Icons.Outlined.Home
         NavDestination.CHAT -> Icons.Outlined.ChatBubbleOutline
         NavDestination.SPEAK -> Icons.Filled.Mic
-        NavDestination.WORKSPACE -> Icons.Outlined.Folder
-        NavDestination.TERMUX -> Icons.Outlined.Terminal
+        NavDestination.RECENT -> Icons.Outlined.History
+        NavDestination.EXPLORE -> Icons.Outlined.Explore
     }
 
 /**

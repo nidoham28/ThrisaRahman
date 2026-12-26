@@ -57,10 +57,10 @@ import com.naira.assistant.presentation.main.component.SpaceContainer
 import com.naira.assistant.presentation.main.component.VideoPlayerDialog
 import com.naira.assistant.presentation.main.pages.ChatPage
 import com.naira.assistant.presentation.main.pages.CustomizePage
+import com.naira.assistant.presentation.main.pages.ExplorePage
 import com.naira.assistant.presentation.main.pages.HomePage
 import com.naira.assistant.presentation.main.pages.NotificationsPage
-import com.naira.assistant.presentation.main.pages.TermuxPage
-import com.naira.assistant.presentation.main.pages.WorkspacePage
+import com.naira.assistant.presentation.main.pages.RecentPage
 import com.naira.assistant.presentation.main.pages.WeatherSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -72,8 +72,8 @@ import kotlinx.coroutines.delay
 private object Tab {
     const val HOME = 0
     const val CHAT = 1
-    const val WORKSPACE = 3
-    const val TERMUX = 4
+    const val RECENT = 3
+    const val EXPLORE = 4
 }
 
 @Composable
@@ -86,7 +86,6 @@ fun MainScreen(
     onOpenPlugins: () -> Unit = {},
     onOpenSkills: () -> Unit = {},
     onOpenMemories: () -> Unit = {},
-    onOpenEditor: (String) -> Unit = {},
     onDrawerAction: (DrawerAction) -> Unit = {},
 ) {
     val appContext = context.applicationContext
@@ -196,6 +195,7 @@ fun MainScreen(
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val chatBusyStatus by viewModel.busyStatus.collectAsStateWithLifecycle()
     val chatAwaitingApproval by viewModel.awaitingApproval.collectAsStateWithLifecycle()
+    val chatSessions by viewModel.chatSessions.collectAsStateWithLifecycle()
     val currentSessionMood by viewModel.currentSessionMood.collectAsStateWithLifecycle()
     val pendingVideo by viewModel.pendingVideo.collectAsStateWithLifecycle()
     val isImeVisible = WindowInsets.isImeVisible
@@ -316,8 +316,15 @@ fun MainScreen(
                                 onClearChat = viewModel::newChat,
                                 onStop = viewModel::cancelCurrent,
                             )
-                            Tab.WORKSPACE -> WorkspacePage(onOpenFile = onOpenEditor)
-                            Tab.TERMUX -> TermuxPage()
+                            Tab.RECENT -> RecentPage(
+                                sessions = chatSessions,
+                                onOpenSession = { id ->
+                                    viewModel.openSession(id)
+                                    selectedTab = Tab.CHAT
+                                },
+                                onDeleteSession = viewModel::deleteSession,
+                            )
+                            Tab.EXPLORE -> ExplorePage()
                             // HOME, plus defensively any unexpected index (2 = mic slot).
                             else -> HomePage(
                                 voice = voice.state,

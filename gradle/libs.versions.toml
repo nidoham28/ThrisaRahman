@@ -63,7 +63,6 @@ androidx-compose-material3 = { group = "androidx.compose.material3", name = "mat
 
 termux-shared = { group = "com.termux.termux-app", name = "termux-shared", version.ref = "termux" }
 termux-terminal-emulator = { group = "com.termux.termux-app", name = "terminal-emulator", version.ref = "termux" }
-termux-terminal-view = { group = "com.termux.termux-app", name = "terminal-view", version.ref = "termux" }
 guava-listenablefuture = { group = "com.google.guava", name = "listenablefuture", version = "9999.0-empty-to-avoid-conflict-with-guava" }
 
 # ai / common modules

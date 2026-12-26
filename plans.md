@@ -10,7 +10,7 @@ Build **Naira Assistant** (`com.naira.assistant`), a private Android AI assistan
 - Android device control and automation through a typed tool system (phone UI, apps, media, device toggles, alarms, reminders, notes, to-do lists, calendar, weather, cricket, Wikipedia, communication drafts, Termux).
 - Voice interaction: ASR, TTS, hands-free voice loop, wake-word detection, and optional Gemini Live speech-to-speech.
 - Supabase-backed authentication, cloud settings, provider keys, reminders, and chat history.
-- An embedded Termux-style terminal workspace exposed through the bottom navigation.
+- A headless Termux-style execution engine available only to AI tools, with no human-facing terminal UI.
 - A polished Compose UI with local-first settings and synchronized cloud state.
 
 ## 2. Current Release State
@@ -27,11 +27,11 @@ Build **Naira Assistant** (`com.naira.assistant`), a private Android AI assistan
 Latest completed workstreams visible in the repository and history:
 
 - Replaced the former `:common` and `:ai` modules with Koog inside `:app`.
-- Added the `:terminal` module (PTY service, Termux bootstrap, command policy, workspace, Compose terminal screen) and exposed it as the bottom-nav Termux destination.
+- Added the `:terminal` module (PTY service, Termux bootstrap, command policy, workspace) as the headless backend for the AI Termux tool.
 - Migrated cloud services from Firebase to Supabase Auth/Postgres (schema, RLS policies, settings/keys/reminders/chat history).
 - Consolidated the tool framework (`ToolRegistry`, `ToolCallDispatcher`, `actionTool`, per-domain stores) and added a reusable BM25 search engine for tools and skills.
 - Added local + Supabase chat history (Recent screen, `conversations` and `chat_history` tables).
-- Removed the Profile UI/tab and AI contribution panel from the terminal; the bottom nav now exposes Home, Chat, center mic action, Workspace, Termux.
+- Removed the Profile UI/tab, AI contribution panel, and human-facing terminal/Workspace/editor UI; the bottom nav now exposes Home, Chat, and the center mic action.
 - Added Notifications page reachable from the main header bell.
 - Added the Koog `LongTermMemory` feature (beta `agents-features-longterm-memory`): device-local SQLite memory store with per-user namespaces, content-hashed idempotent ingestion, BM25 keyword retrieval injected as an idempotent `<long_term_memory>` system-prompt block, a Memories drawer screen with on/off toggle/search/delete, and unit tests.
 - Iterated on settings/provider UI, permissions, skills/knowledge, plugins, and general UI/UX.
@@ -170,10 +170,10 @@ Feature-to-version assignment is intentionally left open until work starts; assi
 - Continue validating Termux command policy and workspace restrictions.
 
 ### UI/UX
-- Continue the terminal-first, profile-free UI direction; keep the bottom navigation limited to Home, Chat, mic action, Workspace, Termux.
+- Continue the profile-free UI direction; keep the bottom navigation limited to Home, Chat, the mic action, Recent and Explore, and keep terminal tooling AI-only.
 - Keep Settings categories lean (current root categories: Profile, Assistant, AI Providers, Email, WhatsApp, Permissions, About).
 - Polish chat rendering, media dialogs, notifications, and accessibility.
-- Avoid reintroducing removed Profile, AI contribution panel, Storage/Preferences settings pages, or deprecated menu entries.
+- Avoid reintroducing removed Profile, AI contribution panel, human terminal/Workspace/editor screens, Storage/Preferences settings pages, or deprecated menu entries.
 
 ### Cloud and data
 - Maintain Supabase schema/RLS docs (`docs/supabase-schema.sql`, `docs/conversation.sql`, `docs/chat_history.sql`).

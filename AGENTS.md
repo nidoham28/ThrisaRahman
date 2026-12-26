@@ -138,8 +138,9 @@ AI helpers (JSON, image encoding, error parsing, request logging) under `ai/util
 Provider-specific differences belong in the Koog/provider adapter layer; reuse shared codecs only
 when providers share its wire format.
 
-Main screens live under `presentation/main/pages/`. The Profile tab was replaced by `TermuxPage`
-(`NavDestination.TERMUX`), which hosts the full-screen `TerminalScreen`.
+Main screens live under `presentation/main/pages/`. The bottom navigation exposes Home, Chat,
+the centre mic action, Recent and Explore; the Termux engine is headless and used by the AI
+tool, with no human-facing terminal UI.
 
 ### 4.2 `:speech` — Speech Engine and Shared Runtime Utilities
 
@@ -548,7 +549,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/database/todo/TodoItem.kt` | `TodoPriority`, `TodoItem` | To-do task model (title, done, priority, due date, list name, tags) | Typed tasks for UI, tools and DB |
 | `core/database/todo/TodoRepository.kt` | `TodoRepository` | To-do CRUD/markDone/markUndone/query/flow interface | Decouples to-do tools from SQLite |
 | `core/navigation/NairaNavScaffold.kt` | `NairaNavScaffold` | Navigation3 `NavDisplay` host with back-stack handling and root navigation | One place owning app-level navigation transitions |
-| `core/navigation/Routes.kt` | `Screen` (`Splash`, `Login`, `Register`, `ForgotPassword`, `Main`, `Settings`, `SettingsIntegration`, `Schedule`, `Plugins`, `Extensions`, `DiscoverExtensions`, `Memories`, `Editor`) | Serializable type-safe navigation keys | Compile-safe routes with argument support |
+| `core/navigation/Routes.kt` | `Screen` (`Splash`, `Login`, `Register`, `ForgotPassword`, `Main`, `Settings`, `SettingsIntegration`, `Schedule`, `Plugins`, `Extensions`, `DiscoverExtensions`, `Memories`) | Serializable type-safe navigation keys | Compile-safe routes with argument support |
 | `core/notify/AppVisibilityTracker.kt` | `AppVisibilityTracker` | Lifecycle callbacks tracking whether an app activity is visible | Enables correct toast-vs-notification choice |
 | `core/notify/AssistantNotifier.kt` | `AssistantNotifier`, `Delivery` | Single message-delivery surface: toast while foreground, notification otherwise, channel creation and fallback | Consistent user feedback from tools, background work and UI |
 | `core/notify/MediaNotificationController.kt` | `MediaNotificationController` | Attaches/synchronizes a Media3 media notification for the active player | Lock-screen and system media controls stay in sync with playback |
@@ -645,7 +646,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `domain/HeroCopy.kt` | `HeroCopy` | Home hero copy model (eyebrow, title, subtitle) | Typed localized hero content |
 | `domain/Inspiration.kt` | `Inspiration` | Home inspiration/suggestion card model (title, subtitle, icon, tint) | Reusable suggestion cards |
 | `domain/LoginStateStorage.kt` | `LoginStateStorage` | Stores last server-confirmed sign-in state for offline fallback | Keeps signed-in users usable when the server is unreachable |
-| `domain/NavDestination.kt` | `NavDestination`, `MicIndex` | Framework-free bottom-navigation order: Home, Chat, Speak action, Workspace, Termux | Single source of truth for tabs; icons resolved in presentation |
+| `domain/NavDestination.kt` | `NavDestination`, `MicIndex` | Framework-free bottom-navigation order: Home, Chat, Speak action, Recent, Explore | Single source of truth for tabs; icons resolved in presentation |
 | `domain/settings/AccountSettingsStorage.kt` | `Gender`, `LanguageManager`, `AssistantLanguage`, `sttLanguageTag`, `AccountSettingsStorage` | Account/profile preferences (username, gender, language) and language parsing helpers | Local account config with cloud-sync awareness |
 | `domain/settings/AdditionalSettingsStorage.kt` | `BackgroundWakeWordSettingsStorage`, `InterfaceSettingsStorage`, `LongTermMemorySettingsStorage`, `NetworkSettingsStorage` | Background wake-word toggle, avatar visibility, long-term memory on/off and network preferences | Device-local UX and service preferences |
 | `domain/settings/ApiKeyStorage.kt` | `AssistantProvider`, `resolveSelectedProvider`, `resolveGeminiModelId`, `ApiKeyStorage` | Provider metadata (defaults/base URLs/API type), selected provider/model resolution, provider and custom-TTS key storage | Central provider configuration and credential persistence |
@@ -711,8 +712,8 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `presentation/extensions/ExtensionsScreen.kt` | `ExtensionsScreen`, `SkillCard` | Searches and lists skills from `SkillCatalog` with a discover action | Lets users browse/use knowledge skills |
 | `presentation/extensions/DiscoverExtensionsScreen.kt` | `DiscoverExtensionsScreen` | Informational discovery destination for extensions | Placeholder path for future extension catalog |
 | `presentation/main/AssistantMood.kt` | `AssistantResponse`, `assistantMoods`, mood lookup/decoding helpers | Parses mood from model output and maps it to captions/avatar state | Structured emotional presentation of replies |
-| `presentation/main/AssistantViewModel.kt` | `UiMessage`, `UiToolCall`, `AssistantViewModel`, model/error/tool mapping helpers | Owns chat UI state, agent runs, streaming, tool approvals, provider loading, chat persistence/cloud mirroring, voice/Live bridging | Central state holder connecting UI, Koog runtime, tools and storage |
-| `presentation/main/MainScreen.kt` | `MainScreen`, `Tab` | Main scaffold: drawer, header, bottom navigation, Home/Chat/Workspace/Termux pages, notifications/music/customize overlays, cloud settings sync; wraps content in `SpaceContainer` as the root animated space backdrop | Single main experience orchestrating navigation and shared state |
+| `presentation/main/AssistantViewModel.kt` | `UiMessage`, `UiToolCall`, `AssistantViewModel`, model/error/tool mapping helpers | Owns chat UI state, agent runs, streaming, tool approvals, provider loading, chat persistence/cloud mirroring, session history/delete operations, voice/Live bridging | Central state holder connecting UI, Koog runtime, tools and storage |
+| `presentation/main/MainScreen.kt` | `MainScreen`, `Tab` | Main scaffold: drawer, header, bottom navigation, Home/Chat/Recent/Explore pages, notifications/music/customize overlays, cloud settings sync; wraps content in `SpaceContainer` as the root animated space backdrop | Single main experience orchestrating navigation and shared state |
 | `presentation/main/VoiceSession.kt` | `VoiceSession` | Holds current `VoiceState` and mic click handler for UI | Decouples voice UI from voice pipeline implementation |
 | `presentation/main/WakeWordForegroundService.kt` | `WakeWordForegroundService` | Foreground service keeping wake-word detection alive with notification | Persistent hands-free listening with clear foreground status |
 | `presentation/main/component/AppDrawer.kt` | `AppBrand`, `DrawerAction`, `AppDrawer` | Modal navigation drawer with Customize, Plugins, Knowledge, Memories, Usage limit, Settings and Log out | Consistent navigation to secondary destinations |
@@ -729,11 +730,10 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `presentation/main/component/VideoPlayerDialog.kt` | `VideoPlayerDialog` | In-app video playback popup requested by the media tool | Keeps video playback inside the app flow |
 | `presentation/main/pages/ChatPage.kt` | `ChatPage`, markdown parser/render helpers | Chat transcript UI: streaming bubbles, markdown/code blocks, tool-call cards, image attachments and composer | Core conversational interface with transparent tool activity |
 | `presentation/main/pages/CustomizePage.kt` | `CustomizePage`, avatar cards | Customization screen for assistant avatar/appearance | User personalization of the assistant |
+| `presentation/main/pages/ExplorePage.kt` | `ExplorePage` | Empty Explore tab placeholder reserved for a future discovery experience | Keeps the bottom-navigation slot ready without showing unfinished UI |
 | `presentation/main/pages/HomePage.kt` | `HomePage`, `WeatherSummary` | Home dashboard: hero, greeting/date, weather summary and inspiration cards | At-a-glance assistant state and quick suggestions |
 | `presentation/main/pages/NotificationsPage.kt` | `NotificationsPage` | Full-screen upcoming reminders/notifications opened from the header bell, links to Schedule | Direct access to scheduled alerts |
-| `presentation/main/pages/TermuxPage.kt` | `TermuxPage` | Hosts the full-screen `TerminalScreen` as the Termux destination | Terminal-first UI with no profile or AI-control panels |
-| `features/editor/screen/EditorScreen.kt` | `EditorScreen` | Independent full-screen monospace text editor destination for a Termux workspace file with save, unsaved-change guard and capacity/read errors | Lets users open, edit and save workspace files safely outside the workspace list |
-| `presentation/main/pages/WorkspacePage.kt` | `WorkspacePage`, `WorkspaceToolbar` | Browses Termux workspace folders and files level by level, with parent navigation, refresh, recursive delete and file opening into `EditorScreen` | Lets users inspect and manage all AI- and terminal-created workspace content |
+| `presentation/main/pages/RecentPage.kt` | `RecentPage` | Persisted chat-session list with open, delete-confirmation and empty states | Lets users resume or prune past conversations |
 | `presentation/memories/MemoriesScreen.kt` | `MemoriesScreen` | Full-screen long-term memory browser with search, delete confirmation, empty state and a pointer to the Settings toggle | Users can inspect and forget stored memories |
 | `presentation/plugins/DescriptionScreen.kt` | `DescriptionScreen` | Detailed description page for a plugin | Explains plugin capabilities before setup |
 | `presentation/plugins/PluginsScreen.kt` | `PluginsScreen`, `MarketPlugin`, `ConfigurablePlugins` | Plugin marketplace/configuration UI; stores and syncs plugin API keys | Enables optional Weather/Cricket plugins safely |
@@ -842,14 +842,13 @@ All paths are relative to `terminal/src/main/java/` unless noted.
 
 | File | Key declarations | Why used | Benefits |
 |---|---|---|---|
-| `terminal/build.gradle.kts` | Android library config, Termux terminal-emulator/view dependencies | Configures the terminal module (namespace `com.nidoham.terminal`, minSdk 26) | Self-contained terminal engine with Compose support |
+| `terminal/build.gradle.kts` | Android library config, Termux terminal-emulator dependency | Configures the terminal module (namespace `com.nidoham.terminal`, minSdk 26) | Self-contained headless terminal engine |
 | `terminal/src/main/AndroidManifest.xml` | `TerminalService` declaration | Registers the terminal service in the library manifest | Service available to the host app |
-| `com/nidoham/terminal/TerminalService.kt` | `TerminalService`, `TerminalBinder`, `Listener` | Bound service that bootstraps the rootfs, owns the `TerminalSession`, streams listener updates and implements `TerminalCommandInterface` for policy-checked commands/package operations | Central terminal session lifecycle and AI/terminal execution bridge |
-| `com/nidoham/terminal/TerminalCommandInterface.kt` | `TerminalCommandResult`, `TerminalCommandInterface`, `TerminalOutputSanitizer` | Stable plain-text command contract: runs accepted commands and formats output by stripping ANSI/progress noise, keeping the output tail and adding exit codes only on failure | One human-readable command/output interface for terminal UI and AI tools without JSON wrappers |
+| `com/nidoham/terminal/TerminalService.kt` | `TerminalService`, `TerminalBinder` | Bound service that bootstraps the rootfs and implements `TerminalCommandInterface` for policy-checked commands/package operations | Headless terminal execution bridge for AI tools |
+| `com/nidoham/terminal/TerminalCommandInterface.kt` | `TerminalCommandResult`, `TerminalCommandInterface`, `TerminalOutputSanitizer` | Stable plain-text command contract: runs accepted commands and formats output by stripping ANSI/progress noise, keeping the output tail and adding exit codes only on failure | One human-readable command/output interface for AI tools without JSON wrappers |
 | `com/nidoham/terminal/TerminalBootstrapInstaller.kt` | `TerminalBootstrapInstaller`, `bootstrapAssetForAbis`, `updateAlternativesWrapper` | Extracts the bundled ARM bootstrap, relocates apt shell paths and prepares symlinks/hooks/markers | Reproducible on-device Termux rootfs installation |
 | `com/nidoham/terminal/TermuxCommandPolicy.kt` | `TermuxCommandPolicy` | Command length, forbidden shell characters, blocked commands/security tools and protected system roots | Restricts AI-driven terminal operations to safe commands |
-| `com/nidoham/terminal/TermuxWorkspace.kt` | `TermuxWorkspace` | Safe workspace directory, allowed text-file extensions, path validation/write helpers and `overwriteTextFile` for in-app editing | Isolated writable workspace for generated and user-edited scripts/files |
-| `com/nidoham/terminal/ui/TerminalScreen.kt` | `TerminalScreen`, `BootstrapLoadingDialog`, `TerminalExtraKeys` | Compose full-screen terminal bound to `TerminalService`, with Termux `TerminalView`, extra-key row and bootstrap dialog | Native terminal UI exposed by the app's Termux page |
+| `com/nidoham/terminal/TermuxWorkspace.kt` | `TermuxWorkspace` | Safe workspace directory, allowed text-file extensions, path validation/write helpers and `overwriteTextFile` | Isolated writable workspace for generated and AI-edited scripts/files |
 
 ### 14.10 `:onnx` — On-device inference
 

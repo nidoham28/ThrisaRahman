@@ -11,6 +11,7 @@ import com.naira.assistant.ai.toReasoningLevel
 import com.naira.assistant.core.prompt.Instructions
 import com.naira.assistant.core.database.chat.ChatAuthor
 import com.naira.assistant.core.database.chat.ChatMessage
+import com.naira.assistant.core.database.chat.ChatSession
 import com.naira.assistant.core.database.chat.SqliteChatDatabase
 import com.naira.assistant.core.sync.SupabaseChatHistoryStore
 import com.naira.assistant.core.prompt.character.util.Character
@@ -299,6 +300,9 @@ class AssistantViewModel(
     /** True while the current turn is paused on a tool that needs the user's approval. */
     private val _awaitingApproval = MutableStateFlow(false)
     val awaitingApproval: StateFlow<Boolean> = _awaitingApproval.asStateFlow()
+
+    /** Persisted conversation summaries, newest first, for the Recent tab. */
+    val chatSessions: StateFlow<List<ChatSession>> = chatHistory.observeSessions()
 
     private var pendingAgentRun: PendingAgentRun? = null
     private val sessionMoods = mutableListOf<String>()
@@ -907,6 +911,28 @@ class AssistantViewModel(
                     isUser = message.author == ChatAuthor.USER,
                     isAssistantReply = message.author == ChatAuthor.ASSISTANT,
                 )
+            }
+        }
+    }
+
+    /** Deletes a saved conversation locally and from the cloud mirror. */
+    fun deleteSession(id: String) {
+        if (id.isBlank()) return
+        if (id == sessionId) newChat()
+        viewModelScope.launch {
+            try {
+                chatHistory.deleteSession(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Exception) {
+                Log.w(TAG, "Couldn't delete chat history", t)
+            }
+            try {
+                chatHistorySync.delete(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Exception) {
+                Log.w(TAG, "Couldn't delete cloud chat history", t)
             }
         }
     }

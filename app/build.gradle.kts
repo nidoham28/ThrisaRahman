@@ -2,6 +2,8 @@
 
 # CORE AI OPERATING RULES
 
+<!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
+
 **HIGHEST PRIORITY: READ `AGENTS.md` FIRST.**
 
 1. **Read First:** Before every response, task, execution, command, code change, or operation, read the relevant `AGENTS.md` file(s). Understand the project, your role, responsibilities, constraints, and instructions before proceeding.

@@ -24,10 +24,10 @@ enum class NavDestination(
     CHAT("Chat"),
     /** Centre action (mic) — not a selectable page. */
     SPEAK("Speak", isAction = true),
-    /** Files created by the assistant in the Termux workspace. */
-    WORKSPACE("Workspace"),
-    /** Full-screen Termux terminal with live AI activity. */
-    TERMUX("Termux"),
+    /** Persisted conversation history. */
+    RECENT("Recent"),
+    /** Discoverable skills and capabilities. */
+    EXPLORE("Explore"),
     ;
 
     companion object {
