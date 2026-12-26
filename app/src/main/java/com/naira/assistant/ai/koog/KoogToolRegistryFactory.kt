@@ -8,7 +8,6 @@ import com.naira.assistant.tool.domain.ToolBlueprint
 internal fun createKoogToolRegistry(
     blueprints: List<ToolBlueprint>,
     executeTool: suspend (FunctionCall) -> AssistantToolResult,
-    allowSensitiveCommands: Boolean = false,
 ): KoogToolRegistry {
     val duplicateNames = blueprints.groupingBy(ToolBlueprint::name)
         .eachCount()
@@ -18,6 +17,6 @@ internal fun createKoogToolRegistry(
         "Koog tool names must be unique: ${duplicateNames.joinToString()}."
     }
     return KoogToolRegistry {
-        tools(blueprints.map { blueprint -> blueprint.create(executeTool, allowSensitiveCommands) })
+        tools(blueprints.map { blueprint -> blueprint.create(executeTool) })
     }
 }

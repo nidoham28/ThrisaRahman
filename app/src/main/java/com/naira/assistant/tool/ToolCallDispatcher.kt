@@ -37,8 +37,6 @@ import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executeCapture
 import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executePerformScreenAction
 import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executeReadScreenText
 import com.naira.assistant.core.tools.executor.TimeToolExecutor.executeGetCurrentTime
-import com.naira.assistant.core.tools.executor.TermuxCommandToolExecutor
-import com.naira.assistant.core.tools.executor.WebBrowserToolExecutor
 import com.naira.assistant.core.tools.executor.executeWeatherReport
 import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.ApiKeyStorage
@@ -47,9 +45,7 @@ import com.naira.assistant.tool.builtin.AlarmManagementArgs
 import com.naira.assistant.tool.builtin.CalendarManagementArgs
 import com.naira.assistant.tool.builtin.NotesManagementArgs
 import com.naira.assistant.tool.builtin.ReminderManagementArgs
-import com.naira.assistant.tool.builtin.TERMUX_COMMAND_TOOL_NAME
 import com.naira.assistant.tool.builtin.TodoManagementArgs
-import com.naira.assistant.tool.builtin.WEB_BROWSER_TOOL_NAME
 import com.naira.assistant.tool.builtin.executeAlarmManagement
 import com.naira.assistant.tool.builtin.executeCalendarManagement
 import com.naira.assistant.tool.builtin.executeNotesManagement
@@ -148,17 +144,7 @@ class ToolCallDispatcher(
         }
 
         return when (call.name) {
-            TERMUX_COMMAND_TOOL_NAME -> {
-                val output = TermuxCommandToolExecutor.execute(call, appContext)
-                AssistantToolResult(
-                    response = buildJsonObject { put("output", output.text) },
-                    text = output.text,
-                )
-            }
             "phone_control" -> executePhoneControlTool(call)
-            WEB_BROWSER_TOOL_NAME -> AssistantToolResult(
-                WebBrowserToolExecutor.execute(call, appContext),
-            )
             "random_management" -> executeRandomManagementTool(call)
             else -> AssistantToolResult(
                 if (call.name in ioBoundToolNames) {
@@ -714,9 +700,6 @@ object CommandExecution {
 
                     "phone_control" ->
                         executePhoneControl(call, appContext)
-
-                    "web_browser" ->
-                        WebBrowserToolExecutor.execute(call, appContext)
 
                     // ── Screen Access ──────────────────────────────
 

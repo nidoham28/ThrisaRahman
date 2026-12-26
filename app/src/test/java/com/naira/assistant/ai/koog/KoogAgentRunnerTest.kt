@@ -25,7 +25,8 @@ import com.naira.assistant.ai.model.Model
 import com.naira.assistant.ai.model.ModelAbility
 import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.AssistantProvider
-import com.naira.assistant.tool.ToolRegistry
+import com.naira.assistant.tool.LookupArgs
+import com.naira.assistant.tool.domain.toolBlueprint
 import com.naira.assistant.tool.lookupBlueprint
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
@@ -168,8 +169,11 @@ class KoogAgentRunnerTest {
 
     @Test
     fun `pauses with awaiting approval when a tool needs permission`() = runBlocking {
-        val blueprint = ToolRegistry.find("termux_command")
-            ?: error("Termux command must be registered.")
+        val blueprint = toolBlueprint<LookupArgs>(
+            name = "lookup",
+            description = "Look up a value",
+            approval = { true },
+        )
         var executed = false
         val registry = createKoogToolRegistry(listOf(blueprint), executeTool = {
             executed = true
@@ -181,8 +185,8 @@ class KoogAgentRunnerTest {
                     parts = listOf(
                         MessagePart.Tool.Call(
                             id = "call-1",
-                            tool = "termux_command",
-                            args = """{"action":"run_command","command":"bash /sdcard/setup.sh"}""",
+                            tool = "lookup",
+                            args = """{"query":"x"}""",
                         ),
                     ),
                     metaInfo = ResponseMetaInfo(Clock.System.now()),

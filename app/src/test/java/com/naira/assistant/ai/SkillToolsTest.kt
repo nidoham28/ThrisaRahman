@@ -76,10 +76,10 @@ class SkillToolsTest {
 
     @Test
     fun `find skills returns compact summaries without full schemas`() {
-        val result = SkillTools.findSkillsResult("set an alarm for 6am", limit = 1)
+        val result = SkillTools.findSkillsResult("create an image with chatgpt", limit = 1)
         val entry = result.getValue("skills").jsonArray.single().jsonObject
 
-        assertEquals("set_clock_alarm", entry.getValue("id").jsonPrimitive.content)
+        assertEquals("create_image_with_chatgpt", entry.getValue("id").jsonPrimitive.content)
         assertTrue(entry.getValue("title").jsonPrimitive.content.isNotBlank())
         assertTrue(entry.getValue("summary").jsonPrimitive.content.isNotBlank())
         assertTrue(entry.getValue("steps").jsonPrimitive.int > 0)
@@ -90,12 +90,12 @@ class SkillToolsTest {
     @Test
     fun `get skill returns the ordered playbook with arguments and availability`() {
         val result = SkillTools.getSkillResult(
-            skillId = "set_reminder",
-            availableTools = setOf("reminder_management", "device_management"),
+            skillId = "create_image_with_chatgpt",
+            availableTools = setOf("phone_control"),
         )
 
         assertEquals("true", result.getValue("found").jsonPrimitive.content)
-        assertEquals("set_reminder", result.getValue("id").jsonPrimitive.content)
+        assertEquals("create_image_with_chatgpt", result.getValue("id").jsonPrimitive.content)
         assertTrue(result.getValue("when_to_use").jsonArray.isNotEmpty())
         assertTrue(result.getValue("when_not_to_use").jsonArray.isNotEmpty())
         assertTrue(result.getValue("pitfalls").jsonArray.isNotEmpty())
@@ -107,60 +107,25 @@ class SkillToolsTest {
             steps.first().getValue("step").jsonPrimitive.int,
         )
 
-        val create = steps.single {
-            it["arguments"]?.jsonPrimitive?.content.orEmpty().contains("create_reminders")
+        val create = steps.first {
+            it["arguments"]?.jsonPrimitive?.content.orEmpty().contains("open_app")
         }
         assertTrue(
             "A step must carry the argument guidance the model needs.",
-            create.getValue("arguments").jsonPrimitive.content.contains("trigger_at_ms"),
+            create.getValue("arguments").jsonPrimitive.content.contains("ChatGPT"),
         )
         assertEquals("true", create.getValue("available").jsonPrimitive.content)
+        assertEquals("true", create.getValue("permission_required").jsonPrimitive.content)
 
         // Reporting a tool the user has not enabled lets the model explain before it fails.
-        val searchReminder = steps.single {
-            it["arguments"]?.jsonPrimitive?.content.orEmpty().contains("search_reminders")
-        }
-        assertEquals("true", searchReminder.getValue("available").jsonPrimitive.content)
-        assertEquals("true", searchReminder.getValue("optional").jsonPrimitive.content)
-    }
-
-    @Test
-    fun `get skill explains Termux command risk and approval behavior`() {
-        val result = SkillTools.getSkillResult(
-            skillId = "use_termux_terminal",
-            availableTools = setOf("termux_command"),
+        val unavailable = SkillTools.getSkillResult(
+            skillId = "create_image_with_chatgpt",
+            availableTools = emptySet(),
         )
-
-        assertEquals("true", result.getValue("found").jsonPrimitive.content)
-        val terminalStep = result.getValue("steps").jsonArray
+        val unavailableStep = unavailable.getValue("steps").jsonArray
             .map { it.jsonObject }
-            .single { it.getValue("tool").jsonPrimitive.content == "termux_command" }
-
-        assertEquals("true", terminalStep.getValue("available").jsonPrimitive.content)
-        assertTrue(terminalStep.getValue("instruction").jsonPrimitive.content.contains("user approval"))
-        assertTrue(
-            result.getValue("knowledge").jsonArray.any {
-                it.jsonPrimitive.content.contains("command risk")
-            },
-        )
-        assertTrue(
-            result.getValue("knowledge").jsonArray.any {
-                it.jsonPrimitive.content.contains("never overwrite")
-            },
-        )
-        assertTrue(
-            result.getValue("knowledge").jsonArray.any {
-                it.jsonPrimitive.content.contains("plain terminal output")
-            },
-        )
-        assertTrue(
-            result.getValue("knowledge").jsonArray.any {
-                it.jsonPrimitive.content.contains("as JSON")
-            },
-        )
-        assertFalse(
-            terminalStep.getValue("arguments").jsonPrimitive.content.contains("{\"action\""),
-        )
+            .first { it.getValue("tool").jsonPrimitive.content == "phone_control" }
+        assertEquals("false", unavailableStep.getValue("available").jsonPrimitive.content)
     }
 
     @Test

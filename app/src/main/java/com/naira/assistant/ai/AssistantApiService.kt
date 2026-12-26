@@ -22,7 +22,6 @@ import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.domain.settings.AssistantVoice
-import com.naira.assistant.domain.settings.SensitiveCommandSettingsStorage
 import com.naira.assistant.tool.domain.ToolBlueprint
 import ai.koog.agents.core.tools.ToolRegistry as KoogToolRegistry
 import kotlinx.coroutines.CancellationException
@@ -71,7 +70,6 @@ data class AssistantToolResult(
 
 class AssistantApiService(context: Context) : AutoCloseable {
     private val appContext = context.applicationContext
-    private val sensitiveCommandSettings = SensitiveCommandSettingsStorage(appContext)
 
     private val memoryStorage: SqliteMemoryStorage by lazy { SqliteMemoryStorage.getInstance(appContext) }
 
@@ -113,7 +111,6 @@ class AssistantApiService(context: Context) : AutoCloseable {
             createKoogToolRegistry(
                 blueprints = allTools,
                 executeTool = executeTool,
-                allowSensitiveCommands = sensitiveCommandSettings.isAllowed(),
             )
         } else {
             null

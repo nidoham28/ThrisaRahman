@@ -94,7 +94,6 @@ interface ToolBlueprint {
 
     fun create(
         executeTool: suspend (FunctionCall) -> AssistantToolResult,
-        allowSensitiveCommands: Boolean = false,
     ): ToolBase<*, *>
 }
 
@@ -110,7 +109,7 @@ inline fun <reified Args : Any> toolBlueprint(
     description: String,
     timeoutMillis: Long? = null,
     parallelizable: Boolean = false,
-    noinline approval: (Args, Boolean) -> Boolean = { _, _ -> false },
+    noinline approval: (Args) -> Boolean = { false },
 ): ToolBlueprint = object : ToolBlueprint {
     private val argsSerializer: KSerializer<Args> = serializer<Args>()
     private val argsType = typeToken<Args>()
@@ -125,7 +124,6 @@ inline fun <reified Args : Any> toolBlueprint(
 
     override fun create(
         executeTool: suspend (FunctionCall) -> AssistantToolResult,
-        allowSensitiveCommands: Boolean,
     ): ToolBase<*, *> = object : AgentTool<Args>(
         toolName = name,
         toolDescription = description,
@@ -133,7 +131,7 @@ inline fun <reified Args : Any> toolBlueprint(
         argsSerializer = argsSerializer,
         executionTimeoutMillis = timeoutMillis,
         parallelizable = parallelizable,
-        approvalCheck = { args -> approval(args, allowSensitiveCommands) },
+        approvalCheck = { args -> approval(args) },
     ) {
         override suspend fun executeTyped(args: Args): AgentToolResult {
             val arguments = Json.encodeToJsonElement(argsSerializer, args).jsonObject
@@ -169,7 +167,6 @@ inline fun <reified Args : Any> directToolBlueprint(
 
     override fun create(
         executeTool: suspend (FunctionCall) -> AssistantToolResult,
-        allowSensitiveCommands: Boolean,
     ): ToolBase<*, *> = object : AgentTool<Args>(
         toolName = name,
         toolDescription = description,

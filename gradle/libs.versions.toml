@@ -15,7 +15,6 @@ lifecycleRuntimeKtx = "2.11.1"
 activityCompose = "1.13.1"
 kotlin = "2.5.0"
 composeBom = "2026.12.00"
-termux = "0.118.0"
 navigation = "2.10.2"
 
 # AI runtime and shared infrastructure
@@ -61,8 +60,6 @@ androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-
 androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 
-termux-shared = { group = "com.termux.termux-app", name = "termux-shared", version.ref = "termux" }
-termux-terminal-emulator = { group = "com.termux.termux-app", name = "terminal-emulator", version.ref = "termux" }
 guava-listenablefuture = { group = "com.google.guava", name = "listenablefuture", version = "9999.0-empty-to-avoid-conflict-with-guava" }
 
 # ai / common modules

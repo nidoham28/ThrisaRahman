@@ -11,10 +11,10 @@ class SkillRetrievalTest {
 
     @Test
     fun `turn wording selects the matching built-in skill`() {
-        val matches = skillShortlist("create a website in the browser", limit = 2)
+        val matches = skillShortlist("create an image with chatgpt", limit = 2)
 
         assertTrue(matches.isNotEmpty())
-        assertTrue(matches.any { it.id == "build_and_run_web_app" })
+        assertTrue(matches.any { it.id == "create_image_with_chatgpt" })
     }
 
     @Test
@@ -42,7 +42,7 @@ class SkillRetrievalTest {
         )
         SkillCatalog.refreshAuthored(listOf(authored))
         try {
-            val matches = skillShortlist("word my invoice", limit = 3)
+            val matches = skillShortlist("word my invoice", limit = 1)
 
             assertEquals("invoice_rules", matches.first().id)
         } finally {

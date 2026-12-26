@@ -7,10 +7,9 @@ This file is the central place for the project's plan: version roadmap, complete
 Build **Naira Assistant** (`com.naira.assistant`), a private Android AI assistant that combines:
 
 - Multi-provider chat (Gemini, OpenRouter, Tokens BD) through a Koog-based agent runtime.
-- Android device control and automation through a typed tool system (phone UI, apps, media, device toggles, alarms, reminders, notes, to-do lists, calendar, weather, cricket, Wikipedia, communication drafts, Termux).
+- Android device control and automation through a typed tool system (phone UI, apps, media, device toggles, alarms, reminders, notes, to-do lists, calendar, weather, cricket, Wikipedia, communication drafts).
 - Voice interaction: ASR, TTS, hands-free voice loop, wake-word detection, and optional Gemini Live speech-to-speech.
 - Supabase-backed authentication, cloud settings, provider keys, reminders, and chat history.
-- A headless Termux-style execution engine available only to AI tools, with no human-facing terminal UI.
 - A polished Compose UI with local-first settings and synchronized cloud state.
 
 ## 2. Current Release State
@@ -21,13 +20,13 @@ Build **Naira Assistant** (`com.naira.assistant`), a private Android AI assistan
 | Version code | `10011` |
 | Completed version names | `0.0.1-jonaki` … `0.0.11-shagor` |
 | Next version name | `0.0.12-batash` |
-| Modules | `:app`, `:speech`, `:terminal`, `:onnx` |
+| Modules | `:app`, `:speech`, `:onnx` |
 | CI | `.github/workflows/build-apk.yml` builds `:app:assembleDebug` on push/PR |
 
 Latest completed workstreams visible in the repository and history:
 
 - Replaced the former `:common` and `:ai` modules with Koog inside `:app`.
-- Added the `:terminal` module (PTY service, Termux bootstrap, command policy, workspace) as the headless backend for the AI Termux tool.
+- Removed the `:terminal` module together with its terminal tools (`termux_command`, `web_browser`), terminal/web skills, workspace web server, and Sensitive Command setting.
 - Migrated cloud services from Firebase to Supabase Auth/Postgres (schema, RLS policies, settings/keys/reminders/chat history).
 - Consolidated the tool framework (`ToolRegistry`, `ToolCallDispatcher`, `actionTool`, per-domain stores) and added a reusable BM25 search engine for tools and skills.
 - Added local + Supabase chat history (Recent screen, `conversations` and `chat_history` tables).
@@ -167,13 +166,12 @@ Feature-to-version assignment is intentionally left open until work starts; assi
 - Keep tool specs and dispatchers in sync (schema validation, action routing, permission gating).
 - Expand knowledge/skill authoring and search while keeping built-in skills tool-validated.
 - Maintain plugin availability gating for Weather and Cricket tools.
-- Continue validating Termux command policy and workspace restrictions.
 
 ### UI/UX
-- Continue the profile-free UI direction; keep the bottom navigation limited to Home, Chat, the mic action, Recent and Explore, and keep terminal tooling AI-only.
+- Continue the profile-free UI direction; keep the bottom navigation limited to Home, Chat, the mic action, Recent and Explore.
 - Keep Settings categories lean (current root categories: Profile, Assistant, AI Providers, Email, WhatsApp, Permissions, About).
 - Polish chat rendering, media dialogs, notifications, and accessibility.
-- Avoid reintroducing removed Profile, AI contribution panel, human terminal/Workspace/editor screens, Storage/Preferences settings pages, or deprecated menu entries.
+- Avoid reintroducing removed Profile, AI contribution panel, human terminal/Workspace/editor screens, Storage/Preferences settings pages, terminal tools/skills, or deprecated menu entries.
 
 ### Cloud and data
 - Maintain Supabase schema/RLS docs (`docs/supabase-schema.sql`, `docs/conversation.sql`, `docs/chat_history.sql`).
@@ -192,7 +190,7 @@ Feature-to-version assignment is intentionally left open until work starts; assi
 
 Before closing a planned version:
 
-1. Run relevant unit tests: `./gradlew :app:testDebugUnitTest :speech:testDebugUnitTest :terminal:testDebugUnitTest :onnx:testDebugUnitTest`.
+1. Run relevant unit tests: `./gradlew :app:testDebugUnitTest :speech:testDebugUnitTest :onnx:testDebugUnitTest`.
 2. Compile the app: `./gradlew :app:assembleDebug`.
 3. Confirm `docs/planning/VERSION.md`, `plans.md`, and `app/build.gradle.kts` agree on the current version name/code.
 4. Update the `AGENTS.md` catalog if files, classes, or architecture responsibilities changed.

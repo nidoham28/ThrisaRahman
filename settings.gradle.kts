@@ -57,5 +57,4 @@ dependencyResolutionManagement {
 rootProject.name = "Naira Assistant"
 include(":app")
 include(":speech")
-include(":terminal")
 include(":onnx")

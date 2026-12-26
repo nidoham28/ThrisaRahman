@@ -144,7 +144,6 @@ kotlin {
 dependencies {
     implementation(project(":speech"))
     implementation(project(":onnx"))
-    implementation(project(":terminal"))
 
     implementation(libs.newpipeextractor)
     implementation(libs.koog.agents)

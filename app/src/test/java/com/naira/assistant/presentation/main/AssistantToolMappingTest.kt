@@ -133,8 +133,8 @@ class AssistantToolMappingTest {
         val call = listOf(
             AgentPart.Tool(
                 toolCallId = "approval-1",
-                toolName = "termux_command",
-                input = """{"action":"run_command","command":"python3 server.py"}""",
+                toolName = "phone_control",
+                input = """{"action":"tap"}""",
                 approvalState = com.naira.assistant.ai.chat.ToolApprovalState.Pending,
             ),
         ).toUiToolCalls().single()

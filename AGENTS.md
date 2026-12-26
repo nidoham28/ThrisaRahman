@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-feat: add per-turn skill shortlist retrieval and slim system prompt for faster tool and skill selection
+feat: add per-turn skill shortlist retrieval and slim system prompt; remove terminal module, terminal/web tools, and terminal/web skills
 
 # AGENTS.md — Naira Assistant
 
@@ -24,19 +24,19 @@ Actual source code and verified project configuration are the final authority.
 
 ## 2. Fixed Module Architecture
 
-The project currently consists of four Gradle modules:
+The project currently consists of three Gradle modules:
 
 | Module | Responsibility |
 |---|---|
 | `:app` | Android application, UI, Koog agent runtime and AI provider integration |
 | `:speech` | Speech recognition, TTS, audio processing and shared runtime utilities |
-| `:terminal` | PTY transport and terminal engine |
 | `:onnx` | ONNX Runtime and on-device inference |
 
 ### Architecture Rules
 
 - Do not introduce a `:search` module.
 - Do not restore the removed `:search` module without an explicit requirement.
+- Do not restore the removed `:terminal` module or its terminal tools/skills without an explicit requirement.
 - Keep AI agent and provider code in `:app`; Koog supplies the agent runtime while existing provider adapters remain available.
 - Keep the former shared utility APIs under `:speech` so speech and app code can continue using them without a `:common` module.
 - Preserve the responsibilities of existing modules.
@@ -46,7 +46,7 @@ The project currently consists of four Gradle modules:
 - Avoid circular dependencies.
 - Prefer clear public APIs and modular boundaries.
 
-The four-module architecture is the current baseline, not a restriction against necessary architectural improvements.
+The three-module architecture is the current baseline, not a restriction against necessary architectural improvements.
 
 ---
 
@@ -58,7 +58,6 @@ The AI agent has full development permissions across the entire repository.
 |---|---|
 | `app/` | Full access |
 | `speech/` | Full access |
-| `terminal/` | Full access |
 | `onnx/` | Full access |
 | Root Gradle configuration | Full access |
 | `settings.gradle.kts` | Full access |
@@ -139,8 +138,7 @@ Provider-specific differences belong in the Koog/provider adapter layer; reuse s
 when providers share its wire format.
 
 Main screens live under `presentation/main/pages/`. The bottom navigation exposes Home, Chat,
-the centre mic action, Recent and Explore; the Termux engine is headless and used by the AI
-tool, with no human-facing terminal UI.
+the centre mic action, Recent and Explore. Terminal tooling is not part of the app.
 
 ### 4.2 `:speech` — Speech Engine and Shared Runtime Utilities
 
@@ -163,25 +161,7 @@ Rules:
 - Keep application-level voice orchestration in `:app`.
 - Keep shared utility APIs reusable and avoid circular dependencies.
 
-### 4.3 `:terminal` — Terminal Engine
-
-Responsibilities:
-
-- PTY transport.
-- Terminal sessions.
-- Terminal emulator functionality.
-- Terminal screen buffer.
-- Keyboard input protocol.
-- Terminal rendering support.
-
-Rules:
-
-- Maintain reliable terminal session management.
-- Handle process lifecycle and cleanup.
-- Keep terminal engine logic reusable.
-- Avoid duplicating terminal functionality.
-
-### 4.4 `:onnx` — On-device Inference
+### 4.3 `:onnx` — On-device Inference
 
 Responsibilities:
 
@@ -428,9 +408,6 @@ Naira Assistant/
 ├── speech/
 │   └── ASR, TTS, audio processing and shared runtime utilities
 │
-├── terminal/
-│   └── PTY and terminal engine
-│
 ├── onnx/
 │   └── On-device inference and model assets
 │
@@ -450,13 +427,13 @@ This represents the current intended architecture. Actual repository contents an
 
 This catalog documents every project source file, the main classes/declarations it provides, why the file exists, and the benefit it gives the project. Keep it updated when files are added, renamed, removed, or change responsibility.
 
-Path convention: entries under "`:app`" are relative to `app/src/main/java/com/naira/assistant/`; entries under `:speech`, `:terminal` and `:onnx` are relative to their module's `src/main/java/` root unless shown with a module prefix.
+Path convention: entries under "`:app`" are relative to `app/src/main/java/com/naira/assistant/`; entries under `:speech` and `:onnx` are relative to their module's `src/main/java/` root unless shown with a module prefix.
 
 ### 14.1 Root, build, configuration, docs, CI
 
 | File | Key declarations | Why used | Benefits |
 |---|---|---|---|
-| `settings.gradle.kts` | `rootProject.name`, module includes, repositories | Defines the four-module build and repository sources (Google, Maven Central, JetBrains Grazie for Koog Google client, JitPack) | One authoritative module graph and dependency resolution policy |
+| `settings.gradle.kts` | `rootProject.name`, module includes, repositories | Defines the three-module build and repository sources (Google, Maven Central, JetBrains Grazie for Koog Google client, JitPack) | One authoritative module graph and dependency resolution policy |
 | `build.gradle.kts` | Top-level plugin aliases with `apply false` | Declares shared Android/Kotlin/Compose/Serialization plugin versions | Consistent plugin versions across modules |
 | `gradle.properties` | Kotlin code style, configuration cache, caching, JVM memory limits | Tunes Gradle and Kotlin daemon memory/performance | Faster repeat builds on memory-constrained machines |
 | `gradle/libs.versions.toml` | Version catalog (`libs.*`) | Centralizes every dependency/plugin version and coordinate | No duplicate versions; easy upgrades and audits |
@@ -627,7 +604,6 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/tools/executor/ReminderToolExecutor.kt` | `ReminderToolExecutor` | Executes reminder tool actions | Reminder management backend |
 | `core/tools/executor/ScreenToolExecutor.kt` | `ScreenToolExecutor` | Screen read, tap, long-press, swipe, scroll and screenshot via accessibility | Phone screen control backend |
 | `core/tools/executor/StreamToolExecutor.kt` | `StreamToolExecutor` | NewPipe YouTube search/stream info/audio/video playback on IO threads | Media streaming tool backend |
-| `core/tools/executor/TermuxCommandToolExecutor.kt` | `TermuxCommandOutput`, `TermuxCommandToolExecutor` | Runs policy-checked Termux commands through `TerminalCommandInterface`, package operations and workspace writes, returning concise plain-text output | Safe AI-driven terminal backend with no JSON wrapper noise |
 | `core/tools/executor/TimeToolExecutor.kt` | `TimeToolExecutor` | Returns current date, time, timezone, offsets and timestamps | Reliable time calculations for the model |
 | `core/tools/executor/TodoToolExecutor.kt` | `TodoToolExecutor` | Executes to-do tool actions | To-do management backend |
 | `core/tools/executor/ToolArgumentParsing.kt` | `parseToolTags` | Parses and validates tag array arguments | Shared safe argument parsing for tag-aware tools |
@@ -657,7 +633,6 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `domain/settings/LegacySettingsCleanup.kt` | `LegacySettingsCleanup`, `isSupportedApiPreferenceKey` | Removes obsolete preference keys at startup | Clean migration from removed settings |
 | `domain/settings/RelationType.kt` | `RelationType` | Relationship style enum from platonic to intimacy, with prompt metadata | Controls assistant tone and boundaries |
 | `domain/settings/SensitiveContentSettings.kt` | `SensitiveContentSettingsStorage` | Per-user reduce-sensitive-content toggle | Safety preference persisted locally |
-| `domain/settings/SensitiveCommandSettingsStorage.kt` | `SensitiveCommandSettingsStorage` | Device-local Sensitive Command permission toggle | Lets sensitive Termux commands skip per-command approval when enabled |
 | `domain/settings/SpeechSettingsStorage.kt` | `AssistantVoice`, `SpeechSettingsStorage` | Speech engine, character voice, Gemini TTS voice, custom TTS and live voice model preferences | Single speech configuration store |
 | `domain/settings/UserSettingsStorage.kt` | `UserSettingsStorage` | In-memory cache for cloud-synchronized non-secret settings (theme, font size, history toggle, voice output) | Fast reads and reactive settings after cloud sync |
 | `images/character/CharacterNaira.kt` | `CharacterNaira`, `NairaMood`, `VoiceState.toNairaMood`, `NairaFrames`, `NairaTiming` | Loads Naira avatar layer drawables and maps voice states to moods/timings | Animated personality-aware assistant avatar |
@@ -683,7 +658,6 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `tool/builtin/PhoneControl.kt` | `phoneControlToolSpec` | Declares `phone_control` actions (screen read/tap/swipe/scroll, back/home/recents, notifications, quick settings, list/open app, screenshot, alert) | Consolidated phone automation schema |
 | `tool/builtin/RandomManagement.kt` | `randomManagementToolSpec` | Declares `random_management` actions (number, boolean/coin, picture) | Random utility tool schema |
 | `tool/builtin/ReminderManagement.kt` | `createReminderManagementTool`, `reminderManagementToolSpec` | Declares and binds `reminder_management` actions | Reminder tool with store injection |
-| `tool/builtin/TermuxCommand.kt` | `termuxCommandToolSpec`, `TERMUX_COMMAND_TOOL_NAME` | Declares safe `termux_command` actions (run command, write text file, mkdir, install/remove/query package) | Policy-aware terminal tool definition |
 | `tool/builtin/TodoManagement.kt` | `createTodoTool`, `todoManagementToolSpec` | Declares and binds `todo_management` actions | To-do tool with store injection |
 | `tool/builtin/WikipediaManagement.kt` | `wikipediaManagementToolSpec` | Declares `wikipedia_management` tool | Wikipedia search/read tool definition |
 | `tool/database/AndroidAlarmStore.kt` | `AndroidAlarmStore : AlarmStore` | Adapts alarm callback to SQLite alarm repository/Android Clock handoff | Keeps built-in alarm tool free of Android persistence details |
@@ -836,21 +810,7 @@ All paths are relative to `speech/src/main/java/` (packages `me.rerere.*`).
 | `me/rerere/tts/provider/providers/VolcengineTTSProvider.kt` | `VolcengineTTSProvider`, `VolcengineTTSStreamProcessor` | Volcengine streaming TTS adapter with stream processor | Volcengine voice support |
 | `me/rerere/tts/provider/providers/XAITTSProvider.kt` | `XAITTSProvider` | xAI TTS adapter | xAI voice support |
 
-### 14.9 `:terminal` — Terminal engine
-
-All paths are relative to `terminal/src/main/java/` unless noted.
-
-| File | Key declarations | Why used | Benefits |
-|---|---|---|---|
-| `terminal/build.gradle.kts` | Android library config, Termux terminal-emulator dependency | Configures the terminal module (namespace `com.nidoham.terminal`, minSdk 26) | Self-contained headless terminal engine |
-| `terminal/src/main/AndroidManifest.xml` | `TerminalService` declaration | Registers the terminal service in the library manifest | Service available to the host app |
-| `com/nidoham/terminal/TerminalService.kt` | `TerminalService`, `TerminalBinder` | Bound service that bootstraps the rootfs and implements `TerminalCommandInterface` for policy-checked commands/package operations | Headless terminal execution bridge for AI tools |
-| `com/nidoham/terminal/TerminalCommandInterface.kt` | `TerminalCommandResult`, `TerminalCommandInterface`, `TerminalOutputSanitizer` | Stable plain-text command contract: runs accepted commands and formats output by stripping ANSI/progress noise, keeping the output tail and adding exit codes only on failure | One human-readable command/output interface for AI tools without JSON wrappers |
-| `com/nidoham/terminal/TerminalBootstrapInstaller.kt` | `TerminalBootstrapInstaller`, `bootstrapAssetForAbis`, `updateAlternativesWrapper` | Extracts the bundled ARM bootstrap, relocates apt shell paths and prepares symlinks/hooks/markers | Reproducible on-device Termux rootfs installation |
-| `com/nidoham/terminal/TermuxCommandPolicy.kt` | `TermuxCommandPolicy` | Command length, forbidden shell characters, blocked commands/security tools and protected system roots | Restricts AI-driven terminal operations to safe commands |
-| `com/nidoham/terminal/TermuxWorkspace.kt` | `TermuxWorkspace` | Safe workspace directory, allowed text-file extensions, path validation/write helpers and `overwriteTextFile` | Isolated writable workspace for generated and AI-edited scripts/files |
-
-### 14.10 `:onnx` — On-device inference
+### 14.9 `:onnx` — On-device inference
 
 All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package mirrors the upstream sherpa-onnx bindings and wraps the native `.so` libraries.
 
@@ -999,7 +959,7 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `tool/PhoneControlToolSchemaTest.kt` | `phone_control` schema contract |
 | `tool/domain/callback/` | Tool callback contracts | Callback contracts for alarm, calendar, notes, reminder and to-do tools | Decouples tool specs from storage |
 
-`:speech`, `:terminal` and `:onnx` tests:
+`:speech` and `:onnx` tests:
 
 | Test file | Focus |
 |---|---|
@@ -1019,15 +979,10 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `speech/src/test/java/me/rerere/tts/provider/TTSProviderSettingStepTest.kt` | Step TTS settings |
 | `speech/src/test/java/me/rerere/tts/provider/providers/MiMoTTSProviderTest.kt` | MiMo SSE TTS streaming/parsing |
 | `speech/src/test/java/me/rerere/tts/provider/providers/VolcengineTTSProviderTest.kt` | Volcengine TTS streaming/parsing |
-| `terminal/src/test/java/com/nidoham/terminal/ExampleUnitTest.kt` | Terminal module sanity test |
-| `terminal/src/test/java/com/nidoham/terminal/TerminalBootstrapInstallerTest.kt` | Bootstrap ABI selection/wrapper/relocation helpers |
-| `terminal/src/test/java/com/nidoham/terminal/TerminalCommandInterfaceTest.kt` | Plain-text command result formatting and output sanitizing |
-| `terminal/src/test/java/com/nidoham/terminal/TermuxCommandPolicyTest.kt` | Command blocking/sanitization rules |
-| `terminal/src/test/java/com/nidoham/terminal/TermuxWorkspaceTest.kt` | Workspace path/file validation |
 | `onnx/src/test/java/com/k2fsa/sherpa/onnx/ExampleUnitTest.kt` | ONNX module sanity test |
 | `onnx/src/test/java/com/k2fsa/sherpa/onnx/mithi/MithiMappingTest.kt` | eSpeak→Kokoro phoneme mapping and Mithi JSON helper contracts |
 
-Instrumented tests (Compose/Android stubs): `app/src/androidTest/java/com/naira/assistant/ExampleInstrumentedTest.kt`, `speech/src/androidTest/java/me/rerere/tts/ExampleInstrumentedTest.kt`, `speech/src/androidTest/java/me/rerere/common/ExampleInstrumentedTest.kt`, `terminal/src/androidTest/java/com/nidoham/terminal/ExampleInstrumentedTest.kt`, `onnx/src/androidTest/java/com/k2fsa/sherpa/onnx/ExampleInstrumentedTest.kt`.
+Instrumented tests (Compose/Android stubs): `app/src/androidTest/java/com/naira/assistant/ExampleInstrumentedTest.kt`, `speech/src/androidTest/java/me/rerere/tts/ExampleInstrumentedTest.kt`, `speech/src/androidTest/java/me/rerere/common/ExampleInstrumentedTest.kt`, `onnx/src/androidTest/java/com/k2fsa/sherpa/onnx/ExampleInstrumentedTest.kt`.
 
 Stream-trace fixtures (`app/src/test/resources/stream-traces/`):
 

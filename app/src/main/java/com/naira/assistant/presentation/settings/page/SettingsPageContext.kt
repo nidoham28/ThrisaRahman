@@ -31,7 +31,6 @@ internal data class SettingsPageContext(
     val onSaveAssistantThinkingMode: (AssistantThinkingMode) -> Unit,
     val onSaveSpeechEngine: (SpeechEngine) -> Unit,
     val onToggleWakeWordService: (Boolean) -> Unit,
-    val onToggleSensitiveCommand: (Boolean) -> Unit,
     val onToggleLongTermMemory: (Boolean) -> Unit,
     val onLogout: () -> Unit,
 )

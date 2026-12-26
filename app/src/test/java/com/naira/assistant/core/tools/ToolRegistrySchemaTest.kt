@@ -1,11 +1,9 @@
 package com.naira.assistant.core.tools
 
 import com.naira.assistant.tool.ToolRegistry
-import com.naira.assistant.tool.builtin.TERMUX_COMMAND_TOOL_TIMEOUT_MILLIS
 import com.naira.assistant.ai.AgentOrchestrator
 import com.naira.assistant.tool.domain.toKotlinxJsonObject
 import com.naira.assistant.tool.util.ToolSearchEngine
-import com.nidoham.terminal.TermuxCommandPolicy
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -43,33 +41,11 @@ class ToolRegistrySchemaTest {
     }
 
     @Test
-    fun `Termux command schema allows risk-classified commands and package names`() {
-        val termuxTool = ToolRegistry.find("termux_command")
-            ?: error("The Termux command tool must be registered.")
-        val termuxSchema = termuxTool.parameters
-            .toKotlinxJsonObject()
-        val properties = termuxSchema.getValue("properties").jsonObject
-        val commandSchema = properties.getValue("command").jsonObject
-        val actions = properties.getValue("action").jsonObject
-            .getValue("enum").jsonArray.map { it.jsonPrimitive.content }
-        val packageSchema = properties.getValue("package").jsonObject
-
-        assertEquals("string", commandSchema.getValue("type").jsonPrimitive.content)
-        assertFalse(commandSchema.containsKey("enum"))
-        assertEquals(
-            listOf(
-                "run_command",
-                "write_text_file",
-                "overwrite_text_file",
-                "create_directory",
-                "install_package",
-                "remove_package",
-                "get_package",
-            ),
-            actions,
-        )
-        assertFalse(packageSchema.containsKey("enum"))
-        assertEquals(TERMUX_COMMAND_TOOL_TIMEOUT_MILLIS, termuxTool.executionTimeoutMillis)
+    fun `removed terminal and workspace tools are not exposed to the assistant`() {
+        assertNull(ToolRegistry.find("termux_command"))
+        assertNull(ToolRegistry.find("web_browser"))
+        assertNull(ToolRegistry.find("terminal_find_tool"))
+        assertNull(ToolRegistry.find("terminal_calculate"))
     }
 
     @Test
@@ -167,12 +143,6 @@ class ToolRegistrySchemaTest {
         assertTrue(ToolRegistry.isParallelizable("live_cricket_report"))
         assertFalse(ToolRegistry.isParallelizable("multimedia_management"))
         assertFalse(ToolRegistry.isParallelizable("random_management"))
-    }
-
-    @Test
-    fun `terminal tools are not exposed to the assistant`() {
-        assertNull(ToolRegistry.find("terminal_find_tool"))
-        assertNull(ToolRegistry.find("terminal_calculate"))
     }
 
     @Test
