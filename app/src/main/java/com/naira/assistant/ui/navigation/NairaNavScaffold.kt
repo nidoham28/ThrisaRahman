@@ -29,6 +29,7 @@ import com.naira.assistant.presentation.plugins.PluginsScreen
 import com.naira.assistant.presentation.schedule.ScheduleScreen
 import com.naira.assistant.presentation.settings.screen.SettingsScreen
 import com.naira.assistant.presentation.splash.SplashScreen
+import com.naira.assistant.presentation.terminal.TerminalScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -315,6 +316,9 @@ fun NairaNavScaffold(
                                 loginStateStorage.saveLoggedIn(false)
                                 navigateToRoot(backStack, Screen.Login)
                             },
+                            onOpenTerminal = {
+                                backStack.add(Screen.Terminal)
+                            },
                         )
                     }
                 }
@@ -327,6 +331,19 @@ fun NairaNavScaffold(
                             onLogout = {
                                 loginStateStorage.saveLoggedIn(false)
                                 navigateToRoot(backStack, Screen.Login)
+                            },
+                            onOpenTerminal = {
+                                backStack.add(Screen.Terminal)
+                            },
+                        )
+                    }
+                }
+
+                is Screen.Terminal -> {
+                    NavEntry(key) {
+                        TerminalScreen(
+                            onBack = {
+                                backStack.removeLastOrNull()
                             },
                         )
                     }

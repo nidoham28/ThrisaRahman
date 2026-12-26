@@ -37,10 +37,12 @@ import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executeCapture
 import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executePerformScreenAction
 import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executeReadScreenText
 import com.naira.assistant.core.tools.executor.TimeToolExecutor.executeGetCurrentTime
+import com.naira.assistant.core.tools.executor.TerminalToolExecutor
 import com.naira.assistant.core.tools.executor.executeWeatherReport
 import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.EmailContactStorage
+import com.naira.assistant.domain.settings.SandboxSettingsStorage
 import com.naira.assistant.tool.builtin.AlarmManagementArgs
 import com.naira.assistant.tool.builtin.CalendarManagementArgs
 import com.naira.assistant.tool.builtin.NotesManagementArgs
@@ -51,6 +53,7 @@ import com.naira.assistant.tool.builtin.executeCalendarManagement
 import com.naira.assistant.tool.builtin.executeNotesManagement
 import com.naira.assistant.tool.builtin.executeReminderManagement
 import com.naira.assistant.tool.builtin.executeTodoManagement
+import com.naira.assistant.tool.builtin.TERMINAL_MANAGEMENT_TOOL_NAME
 import com.naira.assistant.tool.domain.ToolBlueprint
 import com.naira.assistant.tool.database.AndroidCalendarStore
 import com.naira.assistant.tool.database.SqliteTodoStore
@@ -146,6 +149,7 @@ class ToolCallDispatcher(
         return when (call.name) {
             "phone_control" -> executePhoneControlTool(call)
             "random_management" -> executeRandomManagementTool(call)
+            TERMINAL_MANAGEMENT_TOOL_NAME -> executeTerminalManagementTool(call)
             else -> AssistantToolResult(
                 if (call.name in ioBoundToolNames) {
                     withContext(Dispatchers.IO) { executeRegisteredTool(call) }
@@ -154,6 +158,20 @@ class ToolCallDispatcher(
                 }
             )
         }
+    }
+
+    private suspend fun executeTerminalManagementTool(call: FunctionCall): AssistantToolResult {
+        val outcome = try {
+            withContext(Dispatchers.IO) { TerminalToolExecutor.execute(call, appContext) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (exception: Exception) {
+            return AssistantToolResult(toolFailure(call.name, exception))
+        }
+        val response = runCatching {
+            Json.parseToJsonElement(outcome.envelope) as? JsonObject
+        }.getOrNull() ?: buildJsonObject { put("result", outcome.envelope) }
+        return AssistantToolResult(response = response, text = outcome.modelText)
     }
 
     private suspend fun executePhoneControlTool(call: FunctionCall): AssistantToolResult {
@@ -556,13 +574,23 @@ object CommandExecution {
     val definitions: List<ToolBlueprint>
         get() = ToolRegistry.definitions
 
-    fun definitionsFor(context: Context): List<ToolBlueprint> =
-        ToolRegistry.definitionsForInstalledCustomPlugins(installedCustomPluginIds(context))
+    fun definitionsFor(context: Context): List<ToolBlueprint> {
+        val enabled = ToolRegistry.definitionsForInstalledCustomPlugins(installedCustomPluginIds(context))
+        return if (isTerminalEnabled(context)) {
+            enabled
+        } else {
+            enabled.filterNot { it.name == TERMINAL_MANAGEMENT_TOOL_NAME }
+        }
+    }
 
     fun isToolAvailable(context: Context, toolName: String): Boolean {
+        if (toolName == TERMINAL_MANAGEMENT_TOOL_NAME) return isTerminalEnabled(context)
         val pluginId = ToolRegistry.customPluginForTool(toolName) ?: return true
         return pluginId in installedCustomPluginIds(context)
     }
+
+    private fun isTerminalEnabled(context: Context): Boolean =
+        SandboxSettingsStorage(context.applicationContext).isSandboxEnabled()
 
     private fun installedCustomPluginIds(context: Context): Set<String> {
         val userId = SupabaseAuthService().currentUser()?.uid ?: return emptySet()

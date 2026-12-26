@@ -90,6 +90,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     onLogout: () -> Unit = {},
+    onOpenTerminal: () -> Unit = {},
     initialIntegration: String? = null,
 ) {
     val context = LocalContext.current
@@ -583,6 +584,8 @@ fun SettingsScreen(
         },
         onLogout = { showLogoutConfirmation = true },
         onToggleLongTermMemory = { enabled -> state.saveLongTermMemoryEnabled(enabled) },
+        onToggleTerminal = { enabled -> state.saveTerminalEnabled(enabled) },
+        onOpenTerminal = { onOpenTerminal() },
     )
     val root = buildTree(pageContext)
     val current = resolveCategory(root, pathIds)

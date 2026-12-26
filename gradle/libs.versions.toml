@@ -24,6 +24,7 @@ serializationJson = "1.13.0"
 kotlinxCoroutines = "1.11.0"
 kotlinxDatetime = "0.8.0"
 commonsText = "1.15.0"
+commonsCompress = "1.27.1"
 quickjs = "1.1.4"
 coil = "3.7.0"
 
@@ -87,6 +88,7 @@ kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
 kotlinx-datetime = { group = "org.jetbrains.kotlinx", name = "kotlinx-datetime", version.ref = "kotlinxDatetime" }
 commons-text = { group = "org.apache.commons", name = "commons-text", version.ref = "commonsText" }
+commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commonsCompress" }
 quickjs = { module = "io.github.dokar3:quickjs-kt", version.ref = "quickjs" }
 
 # speech module

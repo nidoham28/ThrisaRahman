@@ -107,7 +107,7 @@ internal val rootSettingsSections = listOf(
     SettingsSection("General Settings", listOf("profile", "assistant")),
     SettingsSection("Provider & Services", listOf("providers")),
     SettingsSection("Messaging Services", listOf("messaging-email", "messaging-whatsapp")),
-    SettingsSection("Additional Settings", listOf("privacy", "about")),
+    SettingsSection("Additional Settings", listOf("privacy", "terminal", "about")),
 )
 
 internal val rootCategoryOrder = rootSettingsSections.flatMap { it.categoryIds }

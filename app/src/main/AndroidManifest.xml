@@ -150,6 +150,18 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
+        <!-- Exposes the PRoot terminal sandbox in the system file picker. -->
+        <provider
+            android:name=".core.sandbox.SandboxDocumentsProvider"
+            android:authorities="${applicationId}.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+
     </application>
 
 </manifest>

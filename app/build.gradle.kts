@@ -43,7 +43,7 @@ android {
     defaultConfig {
         applicationId = "com.naira.assistant"
         minSdk = 26
-        targetSdk = 28
+        targetSdk = 37
         versionCode = 10011
         versionName = "0.0.11-shagor"
 
@@ -108,6 +108,10 @@ android {
 
     // Ktor-এর META-INF ডুপ্লিকেট ক্ল্যাশ ঠেকায়
     packaging {
+        jniLibs {
+            // Extract native libraries (PROot exec/loader/talloc) to disk so ProcessBuilder can run them.
+            useLegacyPackaging = true
+        }
         resources {
             excludes += setOf(
                 "META-INF/INDEX.LIST",
@@ -156,6 +160,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.datetime)
     implementation(libs.commons.text)
+    implementation(libs.commons.compress)
     implementation(libs.quickjs)
 
     // এটা মিসিং ছিল — @Serializable চালাতে runtime লাগে

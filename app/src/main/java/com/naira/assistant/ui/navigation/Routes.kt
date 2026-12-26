@@ -40,4 +40,7 @@ sealed interface Screen : NavKey {
 
     @Serializable
     data object Memories : Screen
+
+    @Serializable
+    data object Terminal : Screen
 }

@@ -18,4 +18,16 @@
     <string name="auth_email_confirmed">Email confirmed. You can continue.</string>
     <string name="auth_email_confirmed_sign_in">Email link opened. Sign in to continue.</string>
     <string name="auth_callback_incomplete">Authentication link is incomplete</string>
+    <!-- Local Terminal (PRoot sandbox) -->
+    <string name="sandbox_distribution_busy">Stop running sandbox jobs and wait for current operations to finish before switching distributions.</string>
+    <string name="sandbox_snackbar_installed">Installed %s</string>
+    <string name="sandbox_snackbar_install_failed">Failed to install %s</string>
+    <string name="sandbox_snackbar_removed">Removed %s</string>
+    <string name="sandbox_snackbar_remove_failed">Failed to remove %s</string>
+    <string name="sandbox_snackbar_upgrade_done">Upgraded %d packages</string>
+    <string name="sandbox_snackbar_upgrade_none">Packages already up to date</string>
+    <string name="sandbox_snackbar_upgrade_failed">Upgrade failed</string>
+    <string name="sandbox_snackbar_reset">Terminal environment reset</string>
+    <string name="sandbox_snackbar_reset_failed">Reset failed</string>
+    <string name="sandbox_snackbar_error">Error: %s</string>
 </resources>

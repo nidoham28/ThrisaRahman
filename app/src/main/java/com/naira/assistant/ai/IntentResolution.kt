@@ -239,6 +239,12 @@ private class IntentRule(
                 "coin flip", "flip a coin", "yes or no", "heads or tails",
                 "random photo", "random picture", "surprise me with a photo",
             )),
+            IntentRule("terminal_management", "run a Linux terminal command", listOf(
+                "terminal", "shell command", "bash", "linux command", "command line",
+                "run command", "run a command", "install package", "list files",
+                "grep", "find files", "working directory", "টার্মিনাল", "শেল",
+                "টার্মিনালে", "কমান্ড চালাও",
+            )),
         )
     }
 }
