@@ -7,7 +7,6 @@ import android.content.Context
 import android.database.Cursor
 import android.provider.CalendarContract
 import com.naira.assistant.tool.CommandExecution.jsonStringArg
-import com.naira.assistant.domain.FunctionCall
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
@@ -41,22 +40,22 @@ object CalendarToolExecutor {
     // ------------------------------------------------------------------
 
     fun executeCreateCalendarEvent(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context
     ): JsonObject {
-        val title = jsonStringArg(call, "title")?.trim()
+        val title = jsonStringArg(args, "title")?.trim()
             ?.takeIf { it.isNotBlank() }
             ?: return error("Argument 'title' is required and must not be blank.")
 
-        val startTimeMs = extractLongArg(call, "start_time_ms")
+        val startTimeMs = extractLongArg(args, "start_time_ms")
             ?: return error("Argument 'start_time_ms' is required and must be a valid integer.")
 
         if (startTimeMs <= 0L) {
             return error("Argument 'start_time_ms' must be a positive Unix timestamp in milliseconds.")
         }
 
-        val allDay = if (call.args.containsKey("all_day")) {
-            extractBooleanArg(call, "all_day")
+        val allDay = if (args.containsKey("all_day")) {
+            extractBooleanArg(args, "all_day")
                 ?: return error("Argument 'all_day' must be a boolean.")
         } else {
             false
@@ -67,8 +66,8 @@ object CalendarToolExecutor {
             startTimeMs
         }
         val start = localStartTimeMs
-        val endTimeMs = if (call.args.containsKey("end_time_ms")) {
-            val requestedEnd = extractLongArg(call, "end_time_ms")
+        val endTimeMs = if (args.containsKey("end_time_ms")) {
+            val requestedEnd = extractLongArg(args, "end_time_ms")
                 ?: return error("Argument 'end_time_ms' must be a valid integer.")
             if (allDay) normalizeAllDayTimestamp(requestedEnd) else requestedEnd
         } else {
@@ -80,14 +79,14 @@ object CalendarToolExecutor {
             return error("Event end time must be later than its start time.")
         }
 
-        val description = if (call.args.containsKey("description")) {
-            rawStringArg(call, "description")
+        val description = if (args.containsKey("description")) {
+            rawStringArg(args, "description")
                 ?: return error("Argument 'description' must be a string.")
         } else {
             ""
         }.trim()
-        val location = if (call.args.containsKey("location")) {
-            rawStringArg(call, "location")
+        val location = if (args.containsKey("location")) {
+            rawStringArg(args, "location")
                 ?: return error("Argument 'location' must be a string.")
         } else {
             ""
@@ -148,20 +147,20 @@ object CalendarToolExecutor {
     // ------------------------------------------------------------------
 
     fun executeListCalendarEvents(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context
     ): JsonObject {
         val now = System.currentTimeMillis()
 
-        val startFromMs = if (call.args.containsKey("start_from_ms")) {
-            extractLongArg(call, "start_from_ms")
+        val startFromMs = if (args.containsKey("start_from_ms")) {
+            extractLongArg(args, "start_from_ms")
                 ?: return error("Argument 'start_from_ms' must be an integer.")
         } else {
             startOfToday()
         }
 
-        val endToMs = if (call.args.containsKey("end_to_ms")) {
-            extractLongArg(call, "end_to_ms")
+        val endToMs = if (args.containsKey("end_to_ms")) {
+            extractLongArg(args, "end_to_ms")
                 ?: return error("Argument 'end_to_ms' must be an integer.")
         } else {
             now + 30L * DAY_MS
@@ -171,14 +170,14 @@ object CalendarToolExecutor {
             return error("Invalid date range. The end time must be later than the start time.")
         }
 
-        val query = if (call.args.containsKey("query")) {
-            rawStringArg(call, "query")
+        val query = if (args.containsKey("query")) {
+            rawStringArg(args, "query")
                 ?: return error("Argument 'query' must be a string.")
         } else {
             null
         }?.trim()
-        val limit = if (call.args.containsKey("limit")) {
-            extractIntArg(call, "limit")
+        val limit = if (args.containsKey("limit")) {
+            extractIntArg(args, "limit")
                 ?: return error("Argument 'limit' must be an integer.")
         } else {
             DEFAULT_LIMIT
@@ -248,10 +247,10 @@ object CalendarToolExecutor {
     // ------------------------------------------------------------------
 
     fun executeGetCalendarEvent(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context
     ): JsonObject {
-        val eventId = extractLongArg(call, "event_id")
+        val eventId = extractLongArg(args, "event_id")
             ?.takeIf { it > 0L }
             ?: return error("Argument 'event_id' must be a positive integer.")
 
@@ -295,48 +294,48 @@ object CalendarToolExecutor {
     // ------------------------------------------------------------------
 
     fun executeUpdateCalendarEvent(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context
     ): JsonObject {
-        val eventId = extractLongArg(call, "event_id")
+        val eventId = extractLongArg(args, "event_id")
             ?.takeIf { it > 0L }
             ?: return error("Argument 'event_id' must be a positive integer.")
 
         val values = ContentValues()
 
-        if (call.args.containsKey("title")) {
-            val title = rawStringArg(call, "title")
+        if (args.containsKey("title")) {
+            val title = rawStringArg(args, "title")
                 ?: return error("Argument 'title' must be a string.")
             if (title.isBlank()) return error("Event title cannot be blank.")
             values.put(CalendarContract.Events.TITLE, title.trim())
         }
 
-        if (call.args.containsKey("description")) {
-            val description = rawStringArg(call, "description")
+        if (args.containsKey("description")) {
+            val description = rawStringArg(args, "description")
                 ?: return error("Argument 'description' must be a string.")
             values.put(CalendarContract.Events.DESCRIPTION, description.trim())
         }
 
-        if (call.args.containsKey("location")) {
-            val location = rawStringArg(call, "location")
+        if (args.containsKey("location")) {
+            val location = rawStringArg(args, "location")
                 ?: return error("Argument 'location' must be a string.")
             values.put(CalendarContract.Events.EVENT_LOCATION, location.trim())
         }
 
-        val newStart = if (call.args.containsKey("start_time_ms")) {
-            extractLongArg(call, "start_time_ms")
+        val newStart = if (args.containsKey("start_time_ms")) {
+            extractLongArg(args, "start_time_ms")
                 ?: return error("Argument 'start_time_ms' must be an integer.")
         } else {
             null
         }
-        val newEnd = if (call.args.containsKey("end_time_ms")) {
-            extractLongArg(call, "end_time_ms")
+        val newEnd = if (args.containsKey("end_time_ms")) {
+            extractLongArg(args, "end_time_ms")
                 ?: return error("Argument 'end_time_ms' must be an integer.")
         } else {
             null
         }
-        val newAllDay = if (call.args.containsKey("all_day")) {
-            extractBooleanArg(call, "all_day")
+        val newAllDay = if (args.containsKey("all_day")) {
+            extractBooleanArg(args, "all_day")
                 ?: return error("Argument 'all_day' must be a boolean.")
         } else {
             null
@@ -468,10 +467,10 @@ object CalendarToolExecutor {
     // ------------------------------------------------------------------
 
     fun executeDeleteCalendarEvent(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context
     ): JsonObject {
-        val eventId = extractLongArg(call, "event_id")
+        val eventId = extractLongArg(args, "event_id")
             ?.takeIf { it > 0L }
             ?: return error("Argument 'event_id' must be a positive integer.")
 
@@ -587,34 +586,34 @@ object CalendarToolExecutor {
     // ------------------------------------------------------------------
 
     private fun extractLongArg(
-        call: FunctionCall,
+        args: JsonObject,
         key: String
     ): Long? = runCatching {
-        val element = call.args[key] ?: return null
+        val element = args[key] ?: return null
         element.jsonPrimitive.longOrNull
             ?: element.jsonPrimitive.content.trim().toLongOrNull()
     }.getOrNull()
 
     private fun extractIntArg(
-        call: FunctionCall,
+        args: JsonObject,
         key: String
     ): Int? = runCatching {
-        val element = call.args[key] ?: return null
+        val element = args[key] ?: return null
         element.jsonPrimitive.intOrNull
             ?: element.jsonPrimitive.content.trim().toIntOrNull()
     }.getOrNull()
 
     private fun extractBooleanArg(
-        call: FunctionCall,
+        args: JsonObject,
         key: String
     ): Boolean? = runCatching {
-        val element = call.args[key] ?: return null
+        val element = args[key] ?: return null
         element.jsonPrimitive.booleanOrNull
             ?: element.jsonPrimitive.content.trim().toBooleanStrictOrNull()
     }.getOrNull()
 
-    private fun rawStringArg(call: FunctionCall, key: String): String? {
-        val value = call.args[key] as? kotlinx.serialization.json.JsonPrimitive
+    private fun rawStringArg(args: JsonObject, key: String): String? {
+        val value = args[key] as? kotlinx.serialization.json.JsonPrimitive
             ?: return null
         return value.content.takeIf { value.isString }
     }

@@ -392,7 +392,7 @@ class WakeWordForegroundService : Service() {
             apiKeyProvider = { assistantViewModel.liveApiKey() },
             instructionsProvider = { assistantViewModel.liveInstructions() },
             functionDeclarations = { assistantViewModel.liveFunctionDeclarations() },
-            executeTool = { call -> assistantViewModel.executeLiveTool(call) },
+            executeTool = { name, args -> assistantViewModel.executeLiveTool(name, args) },
             onUserTranscript = { heard -> liveHeardTranscript = heard },
             onAssistantTranscript = { spoken ->
                 assistantViewModel.recordLiveTurn(liveHeardTranscript, spoken)

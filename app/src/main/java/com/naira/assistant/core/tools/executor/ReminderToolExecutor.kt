@@ -6,7 +6,6 @@ import com.naira.assistant.core.database.reminder.ReminderPriority
 import com.naira.assistant.core.database.reminder.ReminderRepository
 import com.naira.assistant.core.database.reminder.ReminderStatus
 import com.naira.assistant.tool.CommandExecution.jsonStringArg
-import com.naira.assistant.domain.FunctionCall
 import kotlinx.serialization.json.*
 
 /**
@@ -30,15 +29,15 @@ object ReminderToolExecutor {
     // ----------------------------------------------------------------
 
     suspend fun executeCreateReminder(
-        call: FunctionCall,
+        args: JsonObject,
         repo: ReminderRepository,
     ): JsonObject {
-        val title = jsonStringArg(call, "title")
+        val title = jsonStringArg(args, "title")
             ?.trim()
             ?.takeIf(String::isNotBlank)
             ?: return error("'title' is required.")
 
-        val triggerAtMs = extractLongArg(call, "trigger_at_ms")
+        val triggerAtMs = extractLongArg(args, "trigger_at_ms")
             ?: return error("'trigger_at_ms' must be a valid Unix timestamp in milliseconds.")
 
         // Tolerate a few seconds of device clock skew instead of failing a
@@ -47,8 +46,8 @@ object ReminderToolExecutor {
             return error("The reminder time must be in the future.")
         }
 
-        val recurrenceValue = if (call.args.containsKey("recurrence")) {
-            rawStringArg(call, "recurrence")
+        val recurrenceValue = if (args.containsKey("recurrence")) {
+            rawStringArg(args, "recurrence")
                 ?: return error("'recurrence' must be a non-empty string.")
         } else {
             null
@@ -58,8 +57,8 @@ object ReminderToolExecutor {
         }
         val recurrence = RecurrenceType.fromId(recurrenceValue)
 
-        val recurrenceInterval = if (call.args.containsKey("recurrence_interval")) {
-            extractIntArg(call, "recurrence_interval")
+        val recurrenceInterval = if (args.containsKey("recurrence_interval")) {
+            extractIntArg(args, "recurrence_interval")
                 ?: return error("'recurrence_interval' must be an integer.")
         } else {
             0
@@ -73,8 +72,8 @@ object ReminderToolExecutor {
             return error("'recurrence_interval' cannot be negative.")
         }
 
-        val priorityValue = if (call.args.containsKey("priority")) {
-            jsonStringArg(call, "priority")
+        val priorityValue = if (args.containsKey("priority")) {
+            jsonStringArg(args, "priority")
                 ?: return error("'priority' must be a non-empty string.")
         } else {
             "normal"
@@ -84,14 +83,14 @@ object ReminderToolExecutor {
             return error("Invalid priority. Allowed values: ${validPriorities.joinToString()}.")
         }
 
-        val description = if (call.args.containsKey("description")) {
-            rawStringArg(call, "description")
+        val description = if (args.containsKey("description")) {
+            rawStringArg(args, "description")
                 ?: return error("'description' must be a string.")
         } else {
             ""
         }
-        val tags = if (call.args.containsKey("tags")) {
-            parseToolTags(call.args.getValue("tags"))
+        val tags = if (args.containsKey("tags")) {
+            parseToolTags(args.getValue("tags"))
                 ?: return error("'tags' must be a string or an array of strings.")
         } else {
             emptyList()
@@ -119,23 +118,23 @@ object ReminderToolExecutor {
     // ----------------------------------------------------------------
 
     suspend fun executeUpdateReminder(
-        call: FunctionCall,
+        args: JsonObject,
         repo: ReminderRepository,
     ): JsonObject {
-        val id = extractLongArg(call, "id")
+        val id = extractLongArg(args, "id")
             ?.takeIf { it > 0 }
             ?: return error("A valid positive reminder 'id' is required.")
 
-        val triggerAtMs = extractLongArg(call, "trigger_at_ms")
+        val triggerAtMs = extractLongArg(args, "trigger_at_ms")
 
-        if (call.args.containsKey("trigger_at_ms")) {
+        if (args.containsKey("trigger_at_ms")) {
             if (triggerAtMs == null || triggerAtMs <= System.currentTimeMillis()) {
                 return error("'trigger_at_ms' must be a valid future timestamp.")
             }
         }
 
-        val recurrence = if (call.args.containsKey("recurrence")) {
-            val value = rawStringArg(call, "recurrence")
+        val recurrence = if (args.containsKey("recurrence")) {
+            val value = rawStringArg(args, "recurrence")
                 ?: return error("'recurrence' must be a non-empty string.")
             if (value !in validRecurrences) {
                 return error("Invalid recurrence. Allowed values: ${validRecurrences.joinToString()}.")
@@ -145,8 +144,8 @@ object ReminderToolExecutor {
             null
         }
 
-        val recurrenceInterval = if (call.args.containsKey("recurrence_interval")) {
-            extractIntArg(call, "recurrence_interval")
+        val recurrenceInterval = if (args.containsKey("recurrence_interval")) {
+            extractIntArg(args, "recurrence_interval")
                 ?: return error("'recurrence_interval' must be an integer.")
         } else {
             null
@@ -160,8 +159,8 @@ object ReminderToolExecutor {
             return error("'recurrence_interval' is required when setting custom recurrence.")
         }
 
-        val priority = if (call.args.containsKey("priority")) {
-            val value = jsonStringArg(call, "priority")
+        val priority = if (args.containsKey("priority")) {
+            val value = jsonStringArg(args, "priority")
                 ?: return error("'priority' cannot be empty.")
 
             if (value !in validPriorities) {
@@ -173,22 +172,22 @@ object ReminderToolExecutor {
             null
         }
 
-        val title = if (call.args.containsKey("title")) {
-            jsonStringArg(call, "title")
+        val title = if (args.containsKey("title")) {
+            jsonStringArg(args, "title")
                 ?.trim()
                 ?.takeIf(String::isNotBlank)
                 ?: return error("'title' must be a non-empty string.")
         } else {
             null
         }
-        val description = if (call.args.containsKey("description")) {
-            rawStringArg(call, "description")
+        val description = if (args.containsKey("description")) {
+            rawStringArg(args, "description")
                 ?: return error("'description' must be a string.")
         } else {
             null
         }
-        val tags = if (call.args.containsKey("tags")) {
-            parseToolTags(call.args.getValue("tags"))
+        val tags = if (args.containsKey("tags")) {
+            parseToolTags(args.getValue("tags"))
                 ?: return error("'tags' must be a string or an array of strings.")
         } else {
             null
@@ -217,10 +216,10 @@ object ReminderToolExecutor {
     // ----------------------------------------------------------------
 
     suspend fun executeDeleteReminder(
-        call: FunctionCall,
+        args: JsonObject,
         repo: ReminderRepository,
     ): JsonObject {
-        val id = extractLongArg(call, "id")
+        val id = extractLongArg(args, "id")
             ?.takeIf { it > 0 }
             ?: return error("A valid positive reminder 'id' is required.")
 
@@ -241,23 +240,23 @@ object ReminderToolExecutor {
     // ----------------------------------------------------------------
 
     suspend fun executeListReminders(
-        call: FunctionCall,
+        args: JsonObject,
         repo: ReminderRepository,
     ): JsonObject {
-        val status = if (call.args.containsKey("status")) {
-            jsonStringArg(call, "status")
+        val status = if (args.containsKey("status")) {
+            jsonStringArg(args, "status")
                 ?: return error("'status' must be a non-empty string.")
         } else {
             "active"
         }
-        val priority = if (call.args.containsKey("priority")) {
-            jsonStringArg(call, "priority")
+        val priority = if (args.containsKey("priority")) {
+            jsonStringArg(args, "priority")
                 ?: return error("'priority' must be a non-empty string.")
         } else {
             null
         }
-        val limit = if (call.args.containsKey("limit")) {
-            extractIntArg(call, "limit") ?: return error("'limit' must be an integer.")
+        val limit = if (args.containsKey("limit")) {
+            extractIntArg(args, "limit") ?: return error("'limit' must be an integer.")
         } else {
             20
         }
@@ -300,22 +299,22 @@ object ReminderToolExecutor {
     // ----------------------------------------------------------------
 
     suspend fun executeSearchReminders(
-        call: FunctionCall,
+        args: JsonObject,
         repo: ReminderRepository,
     ): JsonObject {
-        val query = jsonStringArg(call, "query")
+        val query = jsonStringArg(args, "query")
             ?.trim()
             ?.takeIf(String::isNotBlank)
             ?: return error("'query' is required and cannot be blank.")
 
-        val status = if (call.args.containsKey("status")) {
-            jsonStringArg(call, "status")
+        val status = if (args.containsKey("status")) {
+            jsonStringArg(args, "status")
                 ?: return error("'status' must be a non-empty string.")
         } else {
             null
         }
-        val limit = if (call.args.containsKey("limit")) {
-            extractIntArg(call, "limit") ?: return error("'limit' must be an integer.")
+        val limit = if (args.containsKey("limit")) {
+            extractIntArg(args, "limit") ?: return error("'limit' must be an integer.")
         } else {
             10
         }
@@ -350,14 +349,14 @@ object ReminderToolExecutor {
     // ----------------------------------------------------------------
 
     suspend fun executeSnoozeReminder(
-        call: FunctionCall,
+        args: JsonObject,
         repo: ReminderRepository,
     ): JsonObject {
-        val id = extractLongArg(call, "id")
+        val id = extractLongArg(args, "id")
             ?.takeIf { it > 0 }
             ?: return error("A valid positive reminder 'id' is required.")
 
-        val until = extractLongArg(call, "snooze_until_ms")
+        val until = extractLongArg(args, "snooze_until_ms")
             ?: return error("'snooze_until_ms' must be a valid Unix timestamp.")
 
         if (until <= System.currentTimeMillis()) {
@@ -379,10 +378,10 @@ object ReminderToolExecutor {
     // ----------------------------------------------------------------
 
     suspend fun executeMarkReminderDone(
-        call: FunctionCall,
+        args: JsonObject,
         repo: ReminderRepository,
     ): JsonObject {
-        val id = extractLongArg(call, "id")
+        val id = extractLongArg(args, "id")
             ?.takeIf { it > 0 }
             ?: return error("A valid positive reminder 'id' is required.")
 
@@ -423,10 +422,10 @@ object ReminderToolExecutor {
     }
 
     private fun extractLongArg(
-        call: FunctionCall,
+        args: JsonObject,
         key: String,
     ): Long? {
-        val primitive = call.args[key] as? JsonPrimitive ?: return null
+        val primitive = args[key] as? JsonPrimitive ?: return null
         if (primitive.isString && primitive.content.isBlank()) return null
 
         return primitive.longOrNull
@@ -434,18 +433,18 @@ object ReminderToolExecutor {
     }
 
     private fun extractIntArg(
-        call: FunctionCall,
+        args: JsonObject,
         key: String,
     ): Int? {
-        val primitive = call.args[key] as? JsonPrimitive ?: return null
+        val primitive = args[key] as? JsonPrimitive ?: return null
         if (primitive.isString && primitive.content.isBlank()) return null
 
         return primitive.intOrNull
             ?: primitive.content.trim().toIntOrNull()
     }
 
-    private fun rawStringArg(call: FunctionCall, key: String): String? {
-        val value = call.args[key] as? JsonPrimitive ?: return null
+    private fun rawStringArg(args: JsonObject, key: String): String? {
+        val value = args[key] as? JsonPrimitive ?: return null
         return value.content.takeIf { value.isString }
     }
 

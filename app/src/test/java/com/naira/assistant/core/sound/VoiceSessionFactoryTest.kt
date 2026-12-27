@@ -1,5 +1,7 @@
 package com.naira.assistant.core.sound
 
+import com.naira.assistant.domain.tool.name
+import com.naira.assistant.domain.tool.description
 import com.naira.assistant.tool.ToolRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

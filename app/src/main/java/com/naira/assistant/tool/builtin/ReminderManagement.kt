@@ -1,9 +1,11 @@
-﻿package com.naira.assistant.tool.builtin
+package com.naira.assistant.tool.builtin
 
 import ai.koog.agents.core.tools.annotations.LLMDescription
-import com.naira.assistant.tool.domain.ToolBlueprint
+import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.domain.tool.ToolFunction
+import com.naira.assistant.domain.tool.ToolParameters
+import com.naira.assistant.domain.tool.ToolProperty
 import com.naira.assistant.tool.domain.callback.ReminderStore
-import com.naira.assistant.tool.domain.toolBlueprint
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -86,15 +88,35 @@ data class ReminderManagementArgs(
     val snooze_until_ms: Long? = null,
 )
 
-fun reminderManagementToolBlueprint(): ToolBlueprint = toolBlueprint<ReminderManagementArgs>(
-    name = REMINDER_MANAGEMENT_TOOL_NAME,
-    description = """
-        **Purpose:** Creates, reads, updates, searches, lists, snoozes, completes, and deletes reminders.
-        **Mandatory trigger:** Use for reminders the user wants to save, find, inspect, change, snooze, complete, or remove.
-        **No guessing:** Use exact IDs from reminder results; do not infer which reminder to change.
-        **Do not use (negative rule):** Do not create, complete, or delete a reminder unless the user's intent explicitly asks for it.
-        **Prerequisites:** Use action `create_reminders`, `read_reminders`, `update_reminders`, `delete_reminders`, `list_reminders`, `search_reminders`, `snooze_reminders`, or `mark_reminders_done`.
-    """.trimIndent(),
+fun reminderManagementToolDefinition(): ToolDefinition = ToolDefinition(
+    function = ToolFunction(
+        name = REMINDER_MANAGEMENT_TOOL_NAME,
+        description = """
+            **Purpose:** Creates, reads, updates, searches, lists, snoozes, completes, and deletes reminders.
+            **Mandatory trigger:** Use for reminders the user wants to save, find, inspect, change, snooze, complete, or remove.
+            **No guessing:** Use exact IDs from reminder results; do not infer which reminder to change.
+            **Do not use (negative rule):** Do not create, complete, or delete a reminder unless the user's intent explicitly asks for it.
+            **Prerequisites:** Use action `create_reminders`, `read_reminders`, `update_reminders`, `delete_reminders`, `list_reminders`, `search_reminders`, `snooze_reminders`, or `mark_reminders_done`.
+        """.trimIndent(),
+        parameters = ToolParameters(
+            properties = mapOf(
+                "action" to ToolProperty("string", "Reminder capability to run. One of: create_reminders, read_reminders, update_reminders, delete_reminders, list_reminders, search_reminders, snooze_reminders, mark_reminders_done."),
+                "title" to ToolProperty("string", "Short reminder title."),
+                "description" to ToolProperty("string", "Optional reminder details."),
+                "trigger_at_ms" to ToolProperty("integer", "Future Unix timestamp in milliseconds."),
+                "recurrence" to ToolProperty("string", "Repeat pattern. One of: none, daily, weekly, monthly, yearly, custom, weekdays, weekends."),
+                "recurrence_interval" to ToolProperty("integer", "Custom recurrence interval in minutes."),
+                "priority" to ToolProperty("string", "Reminder priority. One of: low, normal, high, urgent."),
+                "tags" to ToolProperty("string", "Optional comma-separated tags."),
+                "id" to ToolProperty("integer", "Existing reminder ID."),
+                "status" to ToolProperty("string", "Status filter; defaults to active. One of: active, done, snoozed, cancelled, all."),
+                "limit" to ToolProperty("integer", "Maximum results."),
+                "query" to ToolProperty("string", "Search phrase."),
+                "snooze_until_ms" to ToolProperty("integer", "Future Unix timestamp in milliseconds to snooze until."),
+            ),
+            required = listOf("action"),
+        ),
+    ),
 )
 
 internal suspend fun executeReminderManagement(

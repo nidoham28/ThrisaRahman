@@ -5,7 +5,6 @@ import com.naira.assistant.core.database.todo.TodoItem
 import com.naira.assistant.core.database.todo.TodoPriority
 import com.naira.assistant.core.database.todo.TodoRepository
 import com.naira.assistant.tool.CommandExecution.jsonStringArg
-import com.naira.assistant.domain.FunctionCall
 import kotlinx.serialization.json.*
 
 /**
@@ -22,16 +21,16 @@ object TodoToolExecutor {
     // ----------------------------------------------------------------
 
     suspend fun executeCreateTodo(
-        call: FunctionCall,
+        args: JsonObject,
         repo: TodoRepository,
     ): JsonObject {
-        val title = jsonStringArg(call, "title")
+        val title = jsonStringArg(args, "title")
             ?.trim()
             ?.takeIf(String::isNotBlank)
             ?: return error("'title' is required and cannot be blank.")
 
-        val dueAtMs = if (call.args.containsKey("due_at_ms")) {
-            extractLongArg(call, "due_at_ms")
+        val dueAtMs = if (args.containsKey("due_at_ms")) {
+            extractLongArg(args, "due_at_ms")
                 ?: return error("'due_at_ms' must be an integer.")
         } else {
             0L
@@ -41,8 +40,8 @@ object TodoToolExecutor {
             return error("'due_at_ms' cannot be negative.")
         }
 
-        val priorityValue = if (call.args.containsKey("priority")) {
-            jsonStringArg(call, "priority")
+        val priorityValue = if (args.containsKey("priority")) {
+            jsonStringArg(args, "priority")
                 ?: return error("'priority' must be a non-empty string.")
         } else {
             "normal"
@@ -54,21 +53,21 @@ object TodoToolExecutor {
             )
         }
 
-        val listName = if (call.args.containsKey("list_name")) {
-            jsonStringArg(call, "list_name")
+        val listName = if (args.containsKey("list_name")) {
+            jsonStringArg(args, "list_name")
                 ?.trim()
                 ?.takeIf(String::isNotBlank)
                 ?: return error("'list_name' must be a non-empty string.")
         } else {
             "inbox"
         }
-        val notes = if (call.args.containsKey("notes")) {
-            rawStringArg(call, "notes") ?: return error("'notes' must be a string.")
+        val notes = if (args.containsKey("notes")) {
+            rawStringArg(args, "notes") ?: return error("'notes' must be a string.")
         } else {
             ""
         }
-        val tags = if (call.args.containsKey("tags")) {
-            parseToolTags(call.args.getValue("tags"))
+        val tags = if (args.containsKey("tags")) {
+            parseToolTags(args.getValue("tags"))
                 ?: return error("'tags' must be a string or an array of strings.")
         } else {
             emptyList()
@@ -95,44 +94,44 @@ object TodoToolExecutor {
     // ----------------------------------------------------------------
 
     suspend fun executeUpdateTodo(
-        call: FunctionCall,
+        args: JsonObject,
         repo: TodoRepository,
     ): JsonObject {
-        val id = extractLongArg(call, "id")
+        val id = extractLongArg(args, "id")
             ?.takeIf { it > 0L }
             ?: return error("A valid positive task 'id' is required.")
 
-        val title = if (call.args.containsKey("title")) {
-            jsonStringArg(call, "title")
+        val title = if (args.containsKey("title")) {
+            jsonStringArg(args, "title")
                 ?.trim()
                 ?.takeIf(String::isNotBlank)
                 ?: return error("'title' cannot be blank.")
         } else {
             null
         }
-        val notes = if (call.args.containsKey("notes")) {
-            rawStringArg(call, "notes") ?: return error("'notes' must be a string.")
+        val notes = if (args.containsKey("notes")) {
+            rawStringArg(args, "notes") ?: return error("'notes' must be a string.")
         } else {
             null
         }
 
-        val done = if (call.args.containsKey("done")) {
-            extractBooleanArg(call, "done")
+        val done = if (args.containsKey("done")) {
+            extractBooleanArg(args, "done")
                 ?: return error("'done' must be a valid boolean.")
         } else {
             null
         }
 
-        val dueAtMs = if (call.args.containsKey("due_at_ms")) {
-            extractLongArg(call, "due_at_ms")
+        val dueAtMs = if (args.containsKey("due_at_ms")) {
+            extractLongArg(args, "due_at_ms")
                 ?.takeIf { it >= 0L }
                 ?: return error("'due_at_ms' must be a non-negative integer.")
         } else {
             null
         }
 
-        val priority = if (call.args.containsKey("priority")) {
-            val value = jsonStringArg(call, "priority")
+        val priority = if (args.containsKey("priority")) {
+            val value = jsonStringArg(args, "priority")
                 ?: return error("'priority' must be a valid string.")
 
             if (value !in validPriorities) {
@@ -146,8 +145,8 @@ object TodoToolExecutor {
             null
         }
 
-        val listName = if (call.args.containsKey("list_name")) {
-            jsonStringArg(call, "list_name")
+        val listName = if (args.containsKey("list_name")) {
+            jsonStringArg(args, "list_name")
                 ?.trim()
                 ?.takeIf(String::isNotBlank)
                 ?: return error("'list_name' cannot be blank.")
@@ -155,8 +154,8 @@ object TodoToolExecutor {
             null
         }
 
-        val tags = if (call.args.containsKey("tags")) {
-            parseToolTags(call.args.getValue("tags"))
+        val tags = if (args.containsKey("tags")) {
+            parseToolTags(args.getValue("tags"))
                 ?: return error("'tags' must be a string or an array of strings.")
         } else {
             null
@@ -194,10 +193,10 @@ object TodoToolExecutor {
     // ----------------------------------------------------------------
 
     suspend fun executeDeleteTodo(
-        call: FunctionCall,
+        args: JsonObject,
         repo: TodoRepository,
     ): JsonObject {
-        val id = extractLongArg(call, "id")
+        val id = extractLongArg(args, "id")
             ?.takeIf { it > 0L }
             ?: return error("A valid positive task 'id' is required.")
 
@@ -218,13 +217,13 @@ object TodoToolExecutor {
     // ----------------------------------------------------------------
 
     suspend fun executeListTodos(
-        call: FunctionCall,
+        args: JsonObject,
         repo: TodoRepository,
     ): JsonObject {
         // Accept both JSON booleans and the documented string values; models
         // frequently send a bare boolean for a tri-state filter.
-        val doneFilter = if (call.args.containsKey("done")) {
-            val text = (call.args["done"] as? JsonPrimitive)
+        val doneFilter = if (args.containsKey("done")) {
+            val text = (args["done"] as? JsonPrimitive)
                 ?.takeIf { it.isString || it.booleanOrNull != null }
                 ?.content
                 ?.lowercase()
@@ -240,8 +239,8 @@ object TodoToolExecutor {
             false
         }
 
-        val priority = if (call.args.containsKey("priority")) {
-            jsonStringArg(call, "priority")
+        val priority = if (args.containsKey("priority")) {
+            jsonStringArg(args, "priority")
                 ?: return error("'priority' must be a non-empty string.")
         } else {
             null
@@ -256,8 +255,8 @@ object TodoToolExecutor {
             )
         }
 
-        val requestedListName = if (call.args.containsKey("list_name")) {
-            jsonStringArg(call, "list_name")
+        val requestedListName = if (args.containsKey("list_name")) {
+            jsonStringArg(args, "list_name")
                 ?.trim()
                 ?: return error("'list_name' must be a non-empty string or 'all'.")
         } else {
@@ -265,8 +264,8 @@ object TodoToolExecutor {
         }
         val listName = requestedListName?.takeUnless { it == "all" }
 
-        val limit = if (call.args.containsKey("limit")) {
-            extractIntArg(call, "limit") ?: return error("'limit' must be an integer.")
+        val limit = if (args.containsKey("limit")) {
+            extractIntArg(args, "limit") ?: return error("'limit' must be an integer.")
         } else {
             20
         }
@@ -299,24 +298,24 @@ object TodoToolExecutor {
     // ----------------------------------------------------------------
 
     suspend fun executeSearchTodos(
-        call: FunctionCall,
+        args: JsonObject,
         repo: TodoRepository,
     ): JsonObject {
-        val query = jsonStringArg(call, "query")
+        val query = jsonStringArg(args, "query")
             ?.trim()
             ?.takeIf(String::isNotBlank)
             ?: return error("'query' is required and cannot be blank.")
 
-        val listName = if (call.args.containsKey("list_name")) {
-            jsonStringArg(call, "list_name")
+        val listName = if (args.containsKey("list_name")) {
+            jsonStringArg(args, "list_name")
                 ?.trim()
                 ?: return error("'list_name' must be a string.")
         } else {
             null
         }?.takeUnless(String::isBlank)
 
-        val limit = if (call.args.containsKey("limit")) {
-            extractIntArg(call, "limit") ?: return error("'limit' must be an integer.")
+        val limit = if (args.containsKey("limit")) {
+            extractIntArg(args, "limit") ?: return error("'limit' must be an integer.")
         } else {
             10
         }
@@ -345,10 +344,10 @@ object TodoToolExecutor {
     // ----------------------------------------------------------------
 
     suspend fun executeMarkTodoDone(
-        call: FunctionCall,
+        args: JsonObject,
         repo: TodoRepository,
     ): JsonObject {
-        val id = extractLongArg(call, "id")
+        val id = extractLongArg(args, "id")
             ?.takeIf { it > 0L }
             ?: return error("A valid positive task 'id' is required.")
 
@@ -367,10 +366,10 @@ object TodoToolExecutor {
     // ----------------------------------------------------------------
 
     suspend fun executeMarkTodoUndone(
-        call: FunctionCall,
+        args: JsonObject,
         repo: TodoRepository,
     ): JsonObject {
-        val id = extractLongArg(call, "id")
+        val id = extractLongArg(args, "id")
             ?.takeIf { it > 0L }
             ?: return error("A valid positive task 'id' is required.")
 
@@ -406,36 +405,36 @@ object TodoToolExecutor {
     }
 
     private fun extractLongArg(
-        call: FunctionCall,
+        args: JsonObject,
         key: String,
     ): Long? {
-        val primitive = call.args[key] as? JsonPrimitive ?: return null
+        val primitive = args[key] as? JsonPrimitive ?: return null
 
         return primitive.longOrNull
             ?: primitive.content.trim().toLongOrNull()
     }
 
     private fun extractIntArg(
-        call: FunctionCall,
+        args: JsonObject,
         key: String,
     ): Int? {
-        val primitive = call.args[key] as? JsonPrimitive ?: return null
+        val primitive = args[key] as? JsonPrimitive ?: return null
 
         return primitive.intOrNull
             ?: primitive.content.trim().toIntOrNull()
     }
 
     private fun extractBooleanArg(
-        call: FunctionCall,
+        args: JsonObject,
         key: String,
     ): Boolean? {
-        val primitive = call.args[key] as? JsonPrimitive ?: return null
+        val primitive = args[key] as? JsonPrimitive ?: return null
 
         return primitive.booleanOrNull
     }
 
-    private fun rawStringArg(call: FunctionCall, key: String): String? {
-        val value = call.args[key] as? JsonPrimitive ?: return null
+    private fun rawStringArg(args: JsonObject, key: String): String? {
+        val value = args[key] as? JsonPrimitive ?: return null
         return value.content.takeIf { value.isString }
     }
 

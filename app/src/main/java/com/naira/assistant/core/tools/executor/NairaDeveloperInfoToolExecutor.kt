@@ -2,7 +2,6 @@
 package com.naira.assistant.core.tools.executor
 
 import com.naira.assistant.tool.CommandExecution
-import com.naira.assistant.domain.FunctionCall
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -10,8 +9,8 @@ import kotlinx.serialization.json.put
 /**
  * Provides public identity and developer information about Naira Assistant.
  */
-internal fun executeNairaDeveloperInfo(call: FunctionCall): JsonObject {
-    val topic = CommandExecution.jsonStringArg(call, "topic")
+internal fun executeNairaDeveloperInfo(args: JsonObject): JsonObject {
+    val topic = CommandExecution.jsonStringArg(args, "topic")
         ?.trim()
         ?.lowercase()
         ?: return buildJsonObject {

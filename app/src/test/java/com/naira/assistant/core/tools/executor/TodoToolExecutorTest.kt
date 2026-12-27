@@ -3,7 +3,6 @@ package com.naira.assistant.core.tools.executor
 import com.naira.assistant.core.database.todo.TodoItem
 import com.naira.assistant.core.database.todo.TodoPriority
 import com.naira.assistant.core.database.todo.TodoRepository
-import com.naira.assistant.domain.FunctionCall
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
@@ -16,14 +15,11 @@ class TodoToolExecutorTest {
     @Test
     fun `all list filters are passed to repository as no filter`() = runBlocking {
         val repo = RecordingTodoRepository()
-        val call = FunctionCall(
-            name = "list_todos",
-            args = buildJsonObject {
+        val call = buildJsonObject {
                 put("done", "all")
                 put("priority", "all")
                 put("list_name", "all")
-            },
-        )
+            }
 
         TodoToolExecutor.executeListTodos(call, repo)
 

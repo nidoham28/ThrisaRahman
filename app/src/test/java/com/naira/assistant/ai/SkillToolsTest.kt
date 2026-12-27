@@ -1,5 +1,8 @@
 package com.naira.assistant.ai
 
+import com.naira.assistant.domain.tool.name
+import com.naira.assistant.domain.tool.description
+import com.naira.assistant.domain.tool.parameters
 import com.naira.assistant.core.tools.skill.SkillCatalog
 import com.naira.assistant.core.tools.skill.SkillDefinition
 import com.naira.assistant.core.tools.skill.SkillOrigin
@@ -22,20 +25,20 @@ import org.junit.Test
  */
 class SkillToolsTest {
 
-    private fun blueprints(): List<com.naira.assistant.tool.domain.ToolBlueprint> =
-        SkillTools.blueprints(emptySet())
+    private fun definitions(): List<com.naira.assistant.domain.tool.ToolDefinition> =
+        SkillTools.definitions(emptySet())
 
     @Test
     fun `only the two skill tools are advertised`() {
         assertEquals(
             setOf("find_skills", "get_skill"),
-            blueprints().map { it.name }.toSet(),
+            definitions().map { it.name }.toSet(),
         )
     }
 
     @Test
     fun `find skills requires a goal and does not cap the result count`() {
-        val find = blueprints().single { it.name == "find_skills" }
+        val find = definitions().single { it.name == "find_skills" }
         val properties = find.parameters.getValue("properties").jsonObject
         val limit = properties.getValue("limit").jsonObject
         val tags = properties.getValue("tags").jsonObject
@@ -53,8 +56,8 @@ class SkillToolsTest {
 
     @Test
     fun `skill tools are guidance and app tools are directly declared`() {
-        val findSkills = blueprints().single { it.name == "find_skills" }
-        val getSkill = blueprints().single { it.name == "get_skill" }
+        val findSkills = definitions().single { it.name == "find_skills" }
+        val getSkill = definitions().single { it.name == "get_skill" }
 
         assertTrue(findSkills.description.startsWith("SKILL SEARCH"))
         assertTrue(findSkills.description.contains("get_skill"))
@@ -65,7 +68,7 @@ class SkillToolsTest {
 
     @Test
     fun `get skill requires an id`() {
-        val get = blueprints().single { it.name == "get_skill" }
+        val get = definitions().single { it.name == "get_skill" }
 
         assertTrue(
             get.parameters.getValue("required").jsonArray.any {

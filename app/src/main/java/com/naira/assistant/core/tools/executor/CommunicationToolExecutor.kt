@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.naira.assistant.tool.CommandExecution.jsonStringArg
-import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.EmailContact
 import com.naira.assistant.domain.settings.EmailContactStorage
 import kotlinx.serialization.json.JsonObject
@@ -30,11 +29,11 @@ import java.util.Locale
 object CommunicationToolExecutor {
 
     fun executeFindEmailContact(
-        call: FunctionCall,
+        args: JsonObject,
         storage: EmailContactStorage,
         userId: String?,
     ): JsonObject {
-        val argument = call.args["query"] as? JsonPrimitive
+        val argument = args["query"] as? JsonPrimitive
             ?: return error("'query' must be a contact name or email address.")
         if (!argument.isString) return error("'query' must be a contact name or email address.")
 
@@ -61,20 +60,20 @@ object CommunicationToolExecutor {
     }
 
     fun executeComposeEmail(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context,
         contacts: List<EmailContact> = emptyList(),
     ): JsonObject {
-        val body = stringArgument(call, "body")
+        val body = stringArgument(args, "body")
             ?: return error("Provide the email body before opening the mail composer.")
         if (body.isBlank()) return error("The email body cannot be empty.")
 
-        val toValue = optionalStringArgument(call, "to")
-        if (call.args.containsKey("to") && toValue == null) {
+        val toValue = optionalStringArgument(args, "to")
+        if (args.containsKey("to") && toValue == null) {
             return error("'to' must be a string.")
         }
-        val subject = optionalStringArgument(call, "subject")
-        if (call.args.containsKey("subject") && subject == null) {
+        val subject = optionalStringArgument(args, "subject")
+        if (args.containsKey("subject") && subject == null) {
             return error("'subject' must be a string.")
         }
 
@@ -112,18 +111,18 @@ object CommunicationToolExecutor {
     }
 
     fun executeComposeMessage(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context,
     ): JsonObject {
-        val body = jsonStringArg(call, "body")
+        val body = jsonStringArg(args, "body")
             ?: return error("Provide the text message before opening the messaging app.")
         if (body.isBlank()) return error("The text message cannot be empty.")
 
-        if (call.args["phone_number"] != null && optionalStringArgument(call, "phone_number") == null) {
+        if (args["phone_number"] != null && optionalStringArgument(args, "phone_number") == null) {
             return error("'phone_number' must be a string.")
         }
 
-        val phone = optionalStringArgument(call, "phone_number")?.trim().orEmpty()
+        val phone = optionalStringArgument(args, "phone_number")?.trim().orEmpty()
         if (phone.isNotEmpty() && !isValidPhoneNumber(phone)) {
             return error(
                 "The phone number is invalid. Use digits and optionally " +
@@ -154,18 +153,18 @@ object CommunicationToolExecutor {
     }
 
     fun executeShareText(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context,
     ): JsonObject {
-        val text = jsonStringArg(call, "text")
+        val text = jsonStringArg(args, "text")
             ?: return error("Provide text to share.")
         if (text.isBlank()) return error("The text to share cannot be empty.")
 
-        if (call.args["title"] != null && optionalStringArgument(call, "title") == null) {
+        if (args["title"] != null && optionalStringArgument(args, "title") == null) {
             return error("'title' must be a string.")
         }
 
-        val title = optionalStringArgument(call, "title")
+        val title = optionalStringArgument(args, "title")
             ?.trim()
             ?.ifBlank { DEFAULT_SHARE_TITLE }
             ?: DEFAULT_SHARE_TITLE
@@ -190,15 +189,15 @@ object CommunicationToolExecutor {
         }
     }
 
-    private fun optionalStringArgument(call: FunctionCall, key: String): String? {
-        val value = call.args[key] ?: return null
+    private fun optionalStringArgument(args: JsonObject, key: String): String? {
+        val value = args[key] ?: return null
         val primitive = value as? JsonPrimitive ?: return null
         if (!primitive.isString) return null
         return primitive.content
     }
 
-    private fun stringArgument(call: FunctionCall, key: String): String? {
-        val value = call.args[key] as? JsonPrimitive ?: return null
+    private fun stringArgument(args: JsonObject, key: String): String? {
+        val value = args[key] as? JsonPrimitive ?: return null
         if (!value.isString) return null
         return value.content
     }

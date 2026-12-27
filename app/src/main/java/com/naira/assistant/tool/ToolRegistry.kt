@@ -1,24 +1,24 @@
 package com.naira.assistant.tool
 
+import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.tool.builtin.alarmManagementToolDefinition
+import com.naira.assistant.tool.builtin.calendarManagementToolDefinition
+import com.naira.assistant.tool.builtin.communicateManagementToolDefinition
+import com.naira.assistant.tool.builtin.deviceManagementToolDefinition
+import com.naira.assistant.tool.builtin.liveCricketReportToolDefinition
+import com.naira.assistant.tool.builtin.liveWeatherReportToolDefinition
+import com.naira.assistant.tool.builtin.multimediaManagementToolDefinition
+import com.naira.assistant.tool.builtin.nairaInformationToolDefinition
+import com.naira.assistant.tool.builtin.notesManagementToolDefinition
+import com.naira.assistant.tool.builtin.phoneControlToolDefinition
+import com.naira.assistant.tool.builtin.randomManagementToolDefinition
+import com.naira.assistant.tool.builtin.reminderManagementToolDefinition
+import com.naira.assistant.tool.builtin.todoManagementToolDefinition
+import com.naira.assistant.tool.builtin.wikipediaManagementToolDefinition
+import com.naira.assistant.presentation.terminal.tool.terminalManagementToolDefinition
 import com.naira.assistant.tool.util.ToolSearchEngine
-import com.naira.assistant.tool.builtin.notesManagementToolBlueprint
-import com.naira.assistant.tool.builtin.todoManagementToolBlueprint
-import com.naira.assistant.tool.builtin.calendarManagementToolBlueprint
-import com.naira.assistant.tool.builtin.alarmManagementToolBlueprint
-import com.naira.assistant.tool.builtin.reminderManagementToolBlueprint
-import com.naira.assistant.tool.builtin.deviceManagementToolBlueprint
-import com.naira.assistant.tool.builtin.phoneControlToolBlueprint
-import com.naira.assistant.tool.builtin.multimediaManagementToolBlueprint
-import com.naira.assistant.tool.builtin.liveCricketReportToolBlueprint
-import com.naira.assistant.tool.builtin.liveWeatherReportToolBlueprint
-import com.naira.assistant.tool.builtin.randomManagementToolBlueprint
-import com.naira.assistant.tool.builtin.communicateManagementToolBlueprint
-import com.naira.assistant.tool.builtin.nairaInformationToolBlueprint
-import com.naira.assistant.tool.builtin.wikipediaManagementToolBlueprint
-import com.naira.assistant.presentation.terminal.tool.terminalManagementToolBlueprint
-import com.naira.assistant.tool.domain.ToolBlueprint
 
-/** The app-wide catalog of class-based Koog tool definitions. */
+/** The app-wide catalog of tool definitions. */
 object ToolRegistry {
 
     @Volatile
@@ -41,60 +41,60 @@ object ToolRegistry {
         "terminal_management",
     )
 
-    val definitions: List<ToolBlueprint> = listOf(
-        notesManagementToolBlueprint(),
-        todoManagementToolBlueprint(),
-        calendarManagementToolBlueprint(),
-        alarmManagementToolBlueprint(),
-        reminderManagementToolBlueprint(),
-        deviceManagementToolBlueprint(),
-        phoneControlToolBlueprint(),
-        multimediaManagementToolBlueprint(),
-        communicateManagementToolBlueprint(),
-        liveCricketReportToolBlueprint(),
-        nairaInformationToolBlueprint(),
-        wikipediaManagementToolBlueprint(),
-        liveWeatherReportToolBlueprint(),
-        randomManagementToolBlueprint(),
-        terminalManagementToolBlueprint(),
+    val definitions: List<ToolDefinition> = listOf(
+        notesManagementToolDefinition(),
+        todoManagementToolDefinition(),
+        calendarManagementToolDefinition(),
+        alarmManagementToolDefinition(),
+        reminderManagementToolDefinition(),
+        deviceManagementToolDefinition(),
+        phoneControlToolDefinition(),
+        multimediaManagementToolDefinition(),
+        communicateManagementToolDefinition(),
+        liveCricketReportToolDefinition(),
+        nairaInformationToolDefinition(),
+        wikipediaManagementToolDefinition(),
+        liveWeatherReportToolDefinition(),
+        randomManagementToolDefinition(),
+        terminalManagementToolDefinition(),
     ).also { registered ->
-        val duplicateNames = registered.groupingBy(ToolBlueprint::name)
+        val duplicateNames = registered.groupingBy { it.function.name }
             .eachCount()
             .filterValues { it > 1 }
             .keys
         require(duplicateNames.isEmpty()) {
             "Tool names must be unique: ${duplicateNames.joinToString()}"
         }
-        require(registered.all { it.name.isNotBlank() && it.description.isNotBlank() }) {
+        require(registered.all { it.function.name.isNotBlank() && it.function.description.isNotBlank() }) {
             "Every registered tool must have a name and a useful description."
         }
         check(settingsPermissionRequiredNames.all { required ->
-            registered.any { it.name == required }
+            registered.any { it.function.name == required }
         }) {
             "A settings-permission tool is missing from the registry."
         }
     }
 
-    private val definitionsByName: Map<String, ToolBlueprint> by lazy {
-        definitions.associateBy(ToolBlueprint::name)
+    private val definitionsByName: Map<String, ToolDefinition> by lazy {
+        definitions.associateBy { it.function.name }
     }
 
-    fun find(name: String): ToolBlueprint? = definitionsByName[name]
+    fun find(name: String): ToolDefinition? = definitionsByName[name]
 
     fun isParallelizable(name: String): Boolean = name in parallelizableToolNames
 
     fun customPluginForTool(name: String): String? =
         customPluginTools.entries.firstOrNull { name in it.value }?.key
 
-    fun definitionsForInstalledCustomPlugins(installedPluginIds: Set<String>): List<ToolBlueprint> =
-        definitions.filter { spec ->
-            customPluginForTool(spec.name)?.let(installedPluginIds::contains) ?: true
+    fun definitionsForInstalledCustomPlugins(installedPluginIds: Set<String>): List<ToolDefinition> =
+        definitions.filter { tool ->
+            customPluginForTool(tool.function.name)?.let(installedPluginIds::contains) ?: true
         }
 
     fun search(
         query: String,
         topK: Int = 5,
-    ): List<ToolBlueprint> =
+    ): List<ToolDefinition> =
         (activeSearchEngine ?: synchronized(this) {
             activeSearchEngine ?: ToolSearchEngine(definitions).also { activeSearchEngine = it }
         }).search(query, topK)

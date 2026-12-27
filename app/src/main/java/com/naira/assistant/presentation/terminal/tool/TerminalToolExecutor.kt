@@ -1,14 +1,13 @@
 package com.naira.assistant.presentation.terminal.tool
 
 import android.content.Context
-import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.sandbox.SandboxManager
 import com.naira.assistant.sandbox.SandboxRuntime
 import com.naira.assistant.presentation.terminal.tool.result.ShellLimits
 import com.naira.assistant.presentation.terminal.tool.result.json.ShellToolJson
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Routes `terminal_management` actions into the on-device PRoot sandbox (ported from Agora's
@@ -20,8 +19,8 @@ import kotlinx.serialization.json.decodeFromJsonElement
 object TerminalToolExecutor {
 
     /** Runs one terminal action against the process-shared sandbox. */
-    suspend fun execute(call: FunctionCall, context: Context): TerminalOutcome =
-        executeWith(call) { managerOrNull(context.applicationContext) }
+    suspend fun execute(rawArgs: JsonObject, context: Context): TerminalOutcome =
+        executeWith(rawArgs) { managerOrNull(context.applicationContext) }
 
     /**
      * Runs one terminal action and returns both forms of the result:
@@ -32,20 +31,20 @@ object TerminalToolExecutor {
      * fake manager here instead of the Android-backed one.
      */
     internal suspend fun executeWith(
-        call: FunctionCall,
+        rawArgs: JsonObject,
         managerProvider: () -> SandboxManager?,
     ): TerminalOutcome {
         val args = try {
-            TerminalCallBudget.json.decodeFromJsonElement(TerminalManagementArgs.serializer(), call.args)
+            TerminalCallBudget.json.decodeFromJsonElement(TerminalManagementArgs.serializer(), rawArgs)
         } catch (error: Exception) {
             val message = ShellToolJson.error("terminal_management", "Invalid arguments: ${error.message}")
             return TerminalOutcome(envelope = message, modelText = message)
         }
-        val argumentsJson = call.args.toString()
+        val argumentsJson = rawArgs.toString()
         val action = args.action.wireName
         val envelope = try {
             withCallBudget(TerminalCallBudget.CALL_TIMEOUT_MS, action) {
-                dispatch(args, call.args, managerProvider)
+                dispatch(args, rawArgs, managerProvider)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

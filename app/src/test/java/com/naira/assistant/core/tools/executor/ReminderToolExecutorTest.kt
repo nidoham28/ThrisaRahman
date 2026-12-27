@@ -5,7 +5,6 @@ import com.naira.assistant.core.database.reminder.ReminderItem
 import com.naira.assistant.core.database.reminder.ReminderPriority
 import com.naira.assistant.core.database.reminder.ReminderRepository
 import com.naira.assistant.core.database.reminder.ReminderStatus
-import com.naira.assistant.domain.FunctionCall
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.add
@@ -21,13 +20,10 @@ class ReminderToolExecutorTest {
     @Test
     fun `all list filters are passed to repository as no filter`() = runBlocking {
         val repo = RecordingReminderRepository()
-        val call = FunctionCall(
-            name = "list_reminders",
-            args = buildJsonObject {
+        val call = buildJsonObject {
                 put("status", "all")
                 put("priority", "all")
-            },
-        )
+            }
 
         ReminderToolExecutor.executeListReminders(call, repo)
 
@@ -38,13 +34,10 @@ class ReminderToolExecutorTest {
     @Test
     fun `all search status is passed to repository as no filter`() = runBlocking {
         val repo = RecordingReminderRepository()
-        val call = FunctionCall(
-            name = "search_reminders",
-            args = buildJsonObject {
+        val call = buildJsonObject {
                 put("query", "medicine")
                 put("status", "all")
-            },
-        )
+            }
 
         ReminderToolExecutor.executeSearchReminders(call, repo)
 
@@ -55,14 +48,11 @@ class ReminderToolExecutorTest {
     @Test
     fun `empty description and tags explicitly clear reminder fields`() = runBlocking {
         val repo = RecordingReminderRepository()
-        val call = FunctionCall(
-            name = "update_reminder",
-            args = buildJsonObject {
+        val call = buildJsonObject {
                 put("id", 4)
                 put("description", "")
                 put("tags", "")
-            },
-        )
+            }
 
         ReminderToolExecutor.executeUpdateReminder(call, repo)
 
@@ -73,16 +63,13 @@ class ReminderToolExecutorTest {
     @Test
     fun `malformed tags are rejected without updating a reminder`() = runBlocking {
         val repo = RecordingReminderRepository()
-        val call = FunctionCall(
-            name = "update_reminder",
-            args = buildJsonObject {
+        val call = buildJsonObject {
                 put("id", 4)
                 put("tags", buildJsonArray {
                     add("valid")
                     add(7)
                 })
-            },
-        )
+            }
 
         ReminderToolExecutor.executeUpdateReminder(call, repo)
 

@@ -10,12 +10,10 @@ import ai.koog.prompt.message.Message
 import ai.koog.prompt.message.MessagePart
 import ai.koog.prompt.message.ResponseMetaInfo
 import ai.koog.prompt.streaming.StreamFrame
-import ai.koog.prompt.streaming.buildStreamFrameFlow
 import com.naira.assistant.ai.AgentEvent
 import com.naira.assistant.ai.AgentFinishReason
-import com.naira.assistant.ai.AssistantGenerationParams
 import com.naira.assistant.ai.AssistantSampling
-import com.naira.assistant.ai.AssistantToolResult
+import com.naira.assistant.domain.tool.ToolExecutionResult
 import com.naira.assistant.ai.RetryPolicy
 import com.naira.assistant.ai.chat.ToolApprovalState
 import com.naira.assistant.ai.chat.UIMessage
@@ -23,19 +21,14 @@ import com.naira.assistant.ai.chat.UIMessagePart
 import com.naira.assistant.ai.core.ReasoningLevel
 import com.naira.assistant.ai.model.Model
 import com.naira.assistant.ai.model.ModelAbility
-import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.AssistantProvider
-import com.naira.assistant.tool.LookupArgs
-import com.naira.assistant.tool.domain.toolBlueprint
-import com.naira.assistant.tool.lookupBlueprint
+import com.naira.assistant.tool.lookupDefinition
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -56,9 +49,9 @@ class KoogAgentRunnerTest {
 
     @Test
     fun `runs tool call through Koog agent and completes with final text`() = runBlocking {
-        val blueprint = lookupBlueprint()
-        val registry = createKoogToolRegistry(listOf(blueprint), executeTool = { call ->
-            AssistantToolResult(buildJsonObject { put("result", "found:${call.args["query"]}") })
+        val blueprint = lookupDefinition()
+        val registry = createKoogToolRegistry(listOf(blueprint), executeTool = { _, args ->
+            ToolExecutionResult(text = buildJsonObject { put("result", "found:${args["query"]}") }.toString())
         })
         val client = FakeLLMClient(
             responses = listOf(
@@ -114,9 +107,9 @@ class KoogAgentRunnerTest {
 
     @Test
     fun `streams tool call, executes it, and appends the assistant reply to the Koog prompt`() = runBlocking {
-        val blueprint = lookupBlueprint()
-        val registry = createKoogToolRegistry(listOf(blueprint), executeTool = { call ->
-            AssistantToolResult(buildJsonObject { put("result", "found:${call.args["query"]}") })
+        val blueprint = lookupDefinition()
+        val registry = createKoogToolRegistry(listOf(blueprint), executeTool = { _, args ->
+            ToolExecutionResult(text = buildJsonObject { put("result", "found:${args["query"]}") }.toString())
         })
         val client = FakeLLMClient(
             responses = emptyList(),
@@ -169,24 +162,23 @@ class KoogAgentRunnerTest {
 
     @Test
     fun `pauses with awaiting approval when a tool needs permission`() = runBlocking {
-        val blueprint = toolBlueprint<LookupArgs>(
-            name = "lookup",
-            description = "Look up a value",
-            approval = { true },
-        )
+        val definition = com.naira.assistant.presentation.terminal.tool.terminalManagementToolDefinition()
         var executed = false
-        val registry = createKoogToolRegistry(listOf(blueprint), executeTool = {
-            executed = true
-            AssistantToolResult(JsonObject(emptyMap()))
-        })
+        val registry = createKoogToolRegistry(
+            definitions = listOf(definition),
+            executeTool = { _, _ ->
+                executed = true
+                ToolExecutionResult(text = JsonObject(emptyMap()).toString())
+            },
+        )
         val client = FakeLLMClient(
             responses = listOf(
                 Message.Assistant(
                     parts = listOf(
                         MessagePart.Tool.Call(
                             id = "call-1",
-                            tool = "lookup",
-                            args = """{"query":"x"}""",
+                            tool = definition.function.name,
+                            args = """{"action":"shell_exec","command":"ls"}""",
                         ),
                     ),
                     metaInfo = ResponseMetaInfo(Clock.System.now()),

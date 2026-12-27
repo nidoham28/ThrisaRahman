@@ -7,7 +7,6 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.ActivityNotFoundException
 import com.naira.assistant.tool.CommandExecution.jsonStringArg
-import com.naira.assistant.domain.FunctionCall
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
@@ -33,25 +32,25 @@ object AppToolExecutor {
     // ---------------------------------------------------------
 
     fun executeListInstalledApps(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context
     ): JsonObject {
-        val query = if (call.args.containsKey("query")) {
-            jsonStringArg(call, "query")
+        val query = if (args.containsKey("query")) {
+            jsonStringArg(args, "query")
                 ?: return error("'query' must be a string.")
         } else {
             null
         }?.trim()?.takeIf(String::isNotBlank)
 
-        val includeSystem = if (call.args.containsKey("include_system_apps")) {
-            extractBooleanArg(call, "include_system_apps")
+        val includeSystem = if (args.containsKey("include_system_apps")) {
+            extractBooleanArg(args, "include_system_apps")
                 ?: return error("'include_system_apps' must be a boolean.")
         } else {
             false
         }
 
-        val limit = if (call.args.containsKey("limit")) {
-            extractIntArg(call, "limit") ?: return error("'limit' must be an integer.")
+        val limit = if (args.containsKey("limit")) {
+            extractIntArg(args, "limit") ?: return error("'limit' must be an integer.")
         } else {
             DEFAULT_LIMIT
         }
@@ -112,11 +111,11 @@ object AppToolExecutor {
     // ---------------------------------------------------------
 
     fun executeCheckAppInstalled(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context
     ): JsonObject {
-        val appName = if (call.args.containsKey("app_name")) {
-            jsonStringArg(call, "app_name")
+        val appName = if (args.containsKey("app_name")) {
+            jsonStringArg(args, "app_name")
                 ?.trim()
                 ?.takeIf(String::isNotBlank)
                 ?: return error("'app_name' must be a non-empty string.")
@@ -124,8 +123,8 @@ object AppToolExecutor {
             null
         }
 
-        val packageName = if (call.args.containsKey("package_name")) {
-            jsonStringArg(call, "package_name")
+        val packageName = if (args.containsKey("package_name")) {
+            jsonStringArg(args, "package_name")
                 ?.trim()
                 ?.takeIf(String::isNotBlank)
                 ?: return error("'package_name' must be a non-empty string.")
@@ -252,11 +251,11 @@ object AppToolExecutor {
     // ---------------------------------------------------------
 
     fun executeOpenApp(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context
     ): JsonObject {
-        val appName = if (call.args.containsKey("app_name")) {
-            jsonStringArg(call, "app_name")
+        val appName = if (args.containsKey("app_name")) {
+            jsonStringArg(args, "app_name")
                 ?.trim()
                 ?.takeIf(String::isNotBlank)
                 ?: return error("'app_name' must be a non-empty string.")
@@ -264,8 +263,8 @@ object AppToolExecutor {
             null
         }
 
-        val packageName = if (call.args.containsKey("package_name")) {
-            jsonStringArg(call, "package_name")
+        val packageName = if (args.containsKey("package_name")) {
+            jsonStringArg(args, "package_name")
                 ?.trim()
                 ?.takeIf(String::isNotBlank)
                 ?: return error("'package_name' must be a non-empty string.")
@@ -508,22 +507,22 @@ object AppToolExecutor {
         }
 
     private fun extractIntArg(
-        call: FunctionCall,
+        args: JsonObject,
         key: String
     ): Int? {
         return runCatching {
-            val element = call.args[key] ?: return null
+            val element = args[key] ?: return null
             element.jsonPrimitive.intOrNull
                 ?: element.jsonPrimitive.content.trim().toIntOrNull()
         }.getOrNull()
     }
 
     private fun extractBooleanArg(
-        call: FunctionCall,
+        args: JsonObject,
         key: String
     ): Boolean? {
         return runCatching {
-            val element = call.args[key] ?: return null
+            val element = args[key] ?: return null
             element.jsonPrimitive.booleanOrNull
                 ?: element.jsonPrimitive.content
                     .trim()

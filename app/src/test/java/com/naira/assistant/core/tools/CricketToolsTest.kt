@@ -1,8 +1,10 @@
 package com.naira.assistant.core.tools
 
+import com.naira.assistant.domain.tool.name
+import com.naira.assistant.domain.tool.description
 import com.naira.assistant.tool.ToolRegistry
 import com.naira.assistant.core.service.cricket.CricApiService
-import com.naira.assistant.tool.domain.toKotlinxJsonObject
+import com.naira.assistant.domain.tool.parameters
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -18,7 +20,7 @@ class CricketToolsTest {
     fun `live cricket report groups score actions and declares a scorecard match id`() {
         val tool = ToolRegistry.find("live_cricket_report")
             ?: error("The live cricket report must be registered.")
-        val properties = tool.parameters.toKotlinxJsonObject()["properties"]?.jsonObject
+        val properties = tool.parameters["properties"]?.jsonObject
             ?: error("The live cricket tool must declare properties.")
 
         assertEquals(

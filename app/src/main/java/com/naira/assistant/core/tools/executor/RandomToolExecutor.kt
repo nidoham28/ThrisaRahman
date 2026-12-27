@@ -12,7 +12,6 @@ import android.os.Build
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
-import com.naira.assistant.domain.FunctionCall
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -49,9 +48,9 @@ object RandomToolExecutor {
     // random_number
     // ---------------------------------------------------------
 
-    fun executeRandomNumber(call: FunctionCall): JsonObject {
-        val min = numberArg(call, "min") ?: DEFAULT_MIN
-        val max = numberArg(call, "max") ?: DEFAULT_MAX
+    fun executeRandomNumber(args: JsonObject): JsonObject {
+        val min = numberArg(args, "min") ?: DEFAULT_MIN
+        val max = numberArg(args, "max") ?: DEFAULT_MAX
 
         if (min > max) {
             return error(
@@ -82,10 +81,10 @@ object RandomToolExecutor {
     // random_boolean
     // ---------------------------------------------------------
 
-    fun executeRandomBoolean(call: FunctionCall): JsonObject {
+    fun executeRandomBoolean(args: JsonObject): JsonObject {
         val result = random.nextBoolean()
 
-        val guessArg = call.args["guess"]
+        val guessArg = args["guess"]
         val guess = when {
             guessArg == null || guessArg is JsonNull -> null
             else -> parseGuess(guessArg)
@@ -110,7 +109,7 @@ object RandomToolExecutor {
     // random_picture
     // ---------------------------------------------------------
 
-    fun executeRandomPicture(call: FunctionCall, context: Context): RandomPictureResult {
+    fun executeRandomPicture(args: JsonObject, context: Context): RandomPictureResult {
         val appContext = context.applicationContext
 
         if (!hasImageReadPermission(appContext)) {
@@ -166,8 +165,8 @@ object RandomToolExecutor {
     // Argument parsing
     // ---------------------------------------------------------
 
-    private fun numberArg(call: FunctionCall, key: String): Long? {
-        val primitive = call.args[key] as? JsonPrimitive ?: return null
+    private fun numberArg(args: JsonObject, key: String): Long? {
+        val primitive = args[key] as? JsonPrimitive ?: return null
         if (primitive is JsonNull) return null
         primitive.longOrNull?.let { return it }
         if (primitive.isString) return primitive.content.trim().toLongOrNull()

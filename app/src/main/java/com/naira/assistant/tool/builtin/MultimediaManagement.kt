@@ -1,9 +1,10 @@
 package com.naira.assistant.tool.builtin
 
 import ai.koog.agents.core.tools.annotations.LLMDescription
-import com.naira.assistant.tool.domain.ToolBlueprint
-import com.naira.assistant.tool.domain.toolBlueprint
-import com.naira.assistant.tool.domain.universalToolDescription
+import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.domain.tool.ToolFunction
+import com.naira.assistant.domain.tool.ToolParameters
+import com.naira.assistant.domain.tool.ToolProperty
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -73,12 +74,29 @@ data class MultimediaManagementArgs(
     val steps: Int? = null,
 )
 
-fun multimediaManagementToolBlueprint(): ToolBlueprint = toolBlueprint<MultimediaManagementArgs>(
-    name = MULTIMEDIA_MANAGEMENT_TOOL_NAME,
-    description = universalToolDescription(
-        purpose = "Searches, inspects and plays streams, controls current playback, adjusts media volume, and reports media status.",
-        trigger = "The user asks to find or play a stream, control active media, change or inspect media volume, or check playback status.",
-        notFor = "Use `phone_control` to open an app or control the phone alert.",
-        prerequisite = "Set `action` to `search_stream`, `get_stream_info`, `play_stream_audio`, `play_stream_video`, `control_stream_playback`, `media_playback_control`, `media_volume_control`, or `get_media_status`. Stream playback and media changes use the matching arguments.",
+fun multimediaManagementToolDefinition(): ToolDefinition = ToolDefinition(
+    function = ToolFunction(
+        name = MULTIMEDIA_MANAGEMENT_TOOL_NAME,
+        description = """
+            - **Purpose:** Searches, inspects and plays streams, controls current playback, adjusts media volume, and reports media status.
+            - **Mandatory trigger:** The user asks to find or play a stream, control active media, change or inspect media volume, or check playback status.
+            - **No guessing:** When this tool applies, answer only from its result; never infer missing data or claim success without confirmation.
+            - **Do not use (negative rule):** Use `phone_control` to open an app or control the phone alert.
+            - **Prerequisites:** Set `action` to `search_stream`, `get_stream_info`, `play_stream_audio`, `play_stream_video`, `control_stream_playback`, `media_playback_control`, `media_volume_control`, or `get_media_status`. Stream playback and media changes use the matching arguments.
+        """.trimIndent(),
+        parameters = ToolParameters(
+            properties = mapOf(
+                "action" to ToolProperty("string", "Media capability to run. One of: search_stream, get_stream_info, play_stream_audio, play_stream_video, control_stream_playback, media_playback_control, media_volume_control, get_media_status."),
+                "query" to ToolProperty("string", "Stream search text or the text used to pick the first matching stream."),
+                "video" to ToolProperty("string", "Stream watch URL or 11-character video ID for stream information or playback."),
+                "kind" to ToolProperty("string", "Result content type for search_stream. One of: all, videos, channels, playlists."),
+                "limit" to ToolProperty("integer", "Maximum number of stream search results."),
+                "operation" to ToolProperty("string", "Playback command or media volume operation for the selected action. One of: status, play, pause, toggle_play_pause, stop, next_track, previous_track, fast_forward, rewind, raise, lower, set_level, mute, unmute, get."),
+                "seconds" to ToolProperty("integer", "Seek duration for fast_forward or rewind, from 5 to 120 seconds."),
+                "level_percent" to ToolProperty("integer", "Target media volume percentage for set_level."),
+                "steps" to ToolProperty("integer", "Number of media volume steps for raise or lower."),
+            ),
+            required = listOf("action"),
+        ),
     ),
 )

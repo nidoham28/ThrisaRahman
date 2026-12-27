@@ -1,37 +1,26 @@
-﻿package com.naira.assistant.ai
+package com.naira.assistant.ai
 
-import ai.koog.agents.core.tools.annotations.LLMDescription
 import com.naira.assistant.core.tools.skill.SkillCatalog
 import com.naira.assistant.core.tools.skill.SkillDefinition
 import com.naira.assistant.core.tools.skill.SkillStep
-import com.naira.assistant.tool.domain.AgentToolResult
-import com.naira.assistant.tool.domain.ToolBlueprint
-import com.naira.assistant.tool.domain.directToolBlueprint
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
+import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.domain.tool.ToolExecutionResult
+import com.naira.assistant.domain.tool.ToolFunction
+import com.naira.assistant.domain.tool.ToolParameters
+import com.naira.assistant.domain.tool.ToolProperty
+import com.naira.assistant.domain.tool.ToolProvider
+import com.naira.assistant.domain.tool.parseToolArguments
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-
-@Serializable
-data class FindSkillsArgs(
-    @property:LLMDescription("The user's goal or topic in plain words. Describe the outcome, not a tool name.")
-    val query: String,
-    @property:LLMDescription("Top number of matching skill files to return. Omit for the default.")
-    val limit: Int? = null,
-    @property:LLMDescription("Optional discovery tags inferred from the request, such as \"image create\", \"phone control\", \"calendar\", or \"weather\".")
-    val tags: List<String>? = null,
-)
-
-@Serializable
-data class GetSkillArgs(
-    @property:LLMDescription("Exact `id` from a find_skills result. Never invent an id.")
-    val skill_id: String,
-)
 
 /**
  * The two tools for searching and reading written procedural guidance.
@@ -42,9 +31,6 @@ data class GetSkillArgs(
  *   developer or the user. They return prose — rules, ordered steps, pitfalls, house knowledge.
  * - App capabilities are declared directly to the model with their JSON schemas.
  *
- * The skill finder cannot provide app capabilities or tool schemas; those are declared directly
- * to the model. It only supplies written procedures and domain-specific guidance.
- *
  * Neither skill tool acts. Each concrete app tool still passes through the normal dispatcher,
  * which owns argument validation and permission gating.
  */
@@ -54,61 +40,70 @@ internal object SkillTools {
     const val GET_SKILL = "get_skill"
 
     /** Tool definitions advertised alongside the app's directly callable tools. */
-    fun blueprints(
-        availableToolNames: Set<String>,
+    fun definitions(
+        availableNames: Set<String>,
         resolvedRequest: ResolvedRequest? = null,
         /** Tool name → what to tell a user who asks for it while it is switched off. */
         unavailableToolGuidance: Map<String, String> = emptyMap(),
-    ): List<ToolBlueprint> {
-        val cache = ConcurrentHashMap<String, JsonObject>()
-        return listOf(
-            directToolBlueprint<FindSkillsArgs>(
+    ): List<ToolDefinition> = listOf(
+        ToolDefinition(
+            function = ToolFunction(
                 name = FIND_SKILLS,
                 description = "SKILL SEARCH (guidance, not capabilities). Fallback when no " +
                     "skill listed in <skills> fits: pass the user's goal and optional tags to " +
                     "get matching skill ids. Read a chosen id fully with get_skill before " +
                     "following it. Skip for greetings and ordinary chat.",
-            ) { args ->
-                val rawQuery = args.query.trim()
-                val limit = (args.limit ?: SkillCatalog.DEFAULT_SEARCH_LIMIT).coerceAtLeast(1)
-                val tags = args.tags.orEmpty()
-                    .mapNotNull { it.trim().takeIf(String::isNotBlank) }
-                val query = if (rawQuery.isBlank() ||
-                    resolvedRequest?.message?.contains(rawQuery, ignoreCase = true) == true
-                ) {
-                    listOfNotNull(
-                        resolvedRequest?.searchQuery?.takeIf(String::isNotBlank),
-                        rawQuery,
-                    ).joinToString(" ").trim()
-                } else {
-                    rawQuery
-                }
-                val cacheKey = "skill|$limit|${tags.sorted().joinToString("|")}|" +
-                    query.lowercase(Locale.ROOT)
-                val result = cache[cacheKey]
-                    ?: findSkillsResult(query, limit, tags, availableToolNames, unavailableToolGuidance)
-                        .also { cache[cacheKey] = it }
-                AgentToolResult(result.toString())
-            },
-            directToolBlueprint<GetSkillArgs>(
+                parameters = ToolParameters(
+                    properties = mapOf(
+                        "query" to ToolProperty(
+                            "string",
+                            "The user's goal or topic in plain words. Describe the outcome, not a tool name.",
+                        ),
+                        "limit" to ToolProperty(
+                            "integer",
+                            "Top number of matching skill files to return. Omit for the default.",
+                        ),
+                        "tags" to ToolProperty(
+                            type = "array",
+                            description = "Optional discovery tags inferred from the request, such as \"image create\", \"phone control\", \"calendar\", or \"weather\".",
+                            items = ToolProperty("string", "One discovery tag."),
+                        ),
+                    ),
+                    required = listOf("query"),
+                ),
+            ),
+        ),
+        ToolDefinition(
+            function = ToolFunction(
                 name = GET_SKILL,
                 description = "Read the full playbook for one skill id from <skills> or " +
                     "find_skills: selection rules, ordered steps with tool arguments, knowledge " +
                     "and pitfalls. Guidance only; call each named registered tool directly.",
-            ) { args ->
-                AgentToolResult(
-                    getSkillResult(args.skill_id.trim(), availableToolNames).toString(),
-                )
-            },
-        )
-    }
+                parameters = ToolParameters(
+                    properties = mapOf(
+                        "skill_id" to ToolProperty(
+                            "string",
+                            "Exact `id` from a find_skills result. Never invent an id.",
+                        ),
+                    ),
+                    required = listOf("skill_id"),
+                ),
+            ),
+        ),
+    )
+
+    fun provider(
+        availableNames: Set<String>,
+        resolvedRequest: ResolvedRequest? = null,
+        unavailableToolGuidance: Map<String, String> = emptyMap(),
+    ): ToolProvider = SkillToolProvider(
+        availableNames = availableNames,
+        resolvedRequest = resolvedRequest,
+        unavailableToolGuidance = unavailableToolGuidance,
+    )
 
     /**
      * Builds the `find_skills` response: matching skills as compact summaries.
-     *
-     * Skills that need a tool missing from [availableTools] are not returned. One that would have
-     * matched is named under `unavailable` with [unavailableToolGuidance] for its tool, so the
-     * model tells the user what to do instead of reading a playbook it cannot follow.
      */
     fun findSkillsResult(
         query: String,
@@ -155,9 +150,6 @@ internal object SkillTools {
 
     /**
      * Builds the `get_skill` response: the complete playbook for one skill.
-     *
-     * Unknown ids return `found: false` plus the catalog ids, so a hallucinated id self-corrects
-     * in one round instead of dead-ending the turn.
      */
     fun getSkillResult(skillId: String, availableTools: Set<String>): JsonObject {
         val skill = SkillCatalog.find(skillId)
@@ -225,6 +217,56 @@ internal object SkillTools {
             put("optional", optional)
             put("available", state.available)
             put("permission_required", state.permissionRequired)
+        }
+    }
+
+    private class SkillToolProvider(
+        private val availableNames: Set<String>,
+        private val resolvedRequest: ResolvedRequest?,
+        private val unavailableToolGuidance: Map<String, String>,
+    ) : ToolProvider {
+        private val cache = ConcurrentHashMap<String, JsonObject>()
+
+        override fun definitions(): List<ToolDefinition> =
+            SkillTools.definitions(availableNames, resolvedRequest, unavailableToolGuidance)
+
+        override fun handles(name: String): Boolean = name == FIND_SKILLS || name == GET_SKILL
+
+        override suspend fun executeOneShotResult(name: String, arguments: String): ToolExecutionResult {
+            val args = parseToolArguments(arguments)
+            return when (name) {
+                FIND_SKILLS -> {
+                    val rawQuery = args["query"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                    val limit = (args["limit"]?.jsonPrimitive?.intOrNull ?: SkillCatalog.DEFAULT_SEARCH_LIMIT)
+                        .coerceAtLeast(1)
+                    val tags = args["tags"]?.jsonArray.orEmpty()
+                        .mapNotNull { it.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotBlank) }
+                    val query = if (rawQuery.isBlank() ||
+                        resolvedRequest?.message?.contains(rawQuery, ignoreCase = true) == true
+                    ) {
+                        listOfNotNull(
+                            resolvedRequest?.searchQuery?.takeIf(String::isNotBlank),
+                            rawQuery,
+                        ).joinToString(" ").trim()
+                    } else {
+                        rawQuery
+                    }
+                    val cacheKey = "skill|$limit|${tags.sorted().joinToString("|")}|" +
+                        query.lowercase(Locale.ROOT)
+                    val result = cache[cacheKey]
+                        ?: findSkillsResult(query, limit, tags, availableNames, unavailableToolGuidance)
+                            .also { cache[cacheKey] = it }
+                    ToolExecutionResult(text = result.toString(), response = result)
+                }
+
+                GET_SKILL -> {
+                    val skillId = args["skill_id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                    val result = getSkillResult(skillId, availableNames)
+                    ToolExecutionResult(text = result.toString(), response = result)
+                }
+
+                else -> ToolExecutionResult(text = "Unknown tool: $name", isError = true)
+            }
         }
     }
 }

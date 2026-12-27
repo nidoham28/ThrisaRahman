@@ -1,6 +1,5 @@
 package com.naira.assistant.presentation.terminal.tool
 
-import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.sandbox.RootfsInstallPhase
 import com.naira.assistant.sandbox.SandboxDistribution
 import com.naira.assistant.sandbox.SandboxManager
@@ -222,9 +221,8 @@ class TerminalToolExecutorTest {
 
     // ── helpers ───────────────────────────────────────────────
 
-    private fun call(action: String, vararg args: Pair<String, Any?>): FunctionCall = FunctionCall(
-        name = TERMINAL_MANAGEMENT_TOOL_NAME,
-        args = buildJsonObject {
+    private fun call(action: String, vararg args: Pair<String, Any?>): JsonObject =
+        buildJsonObject {
             put("action", action)
             args.forEach { (key, value) ->
                 when (value) {
@@ -233,8 +231,7 @@ class TerminalToolExecutorTest {
                     else -> error("Unsupported test argument $key=$value")
                 }
             }
-        },
-    )
+        }
 
     /** Enough of the sandbox contract for the executor's routing; every action is recorded. */
     private class FakeSandboxManager : SandboxManager {

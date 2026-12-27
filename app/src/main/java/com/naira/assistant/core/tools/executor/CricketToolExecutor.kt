@@ -4,7 +4,6 @@ package com.naira.assistant.core.tools.executor
 import android.content.Context
 import com.naira.assistant.core.service.cricket.CricApiService
 import com.naira.assistant.tool.CommandExecution.jsonStringArg
-import com.naira.assistant.domain.FunctionCall
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -27,8 +26,8 @@ class CricketToolExecutor(context: Context) {
     /**
      * Fetch recent and upcoming cricket matches.
      */
-    suspend fun getMatches(call: FunctionCall): JsonObject {
-        val offsetArgument = call.args["offset"]
+    suspend fun getMatches(args: JsonObject): JsonObject {
+        val offsetArgument = args["offset"]
 
         val offset = when {
             offsetArgument == null -> 0
@@ -62,8 +61,8 @@ class CricketToolExecutor(context: Context) {
     /**
      * Fetch the detailed scorecard for a specific match.
      */
-    suspend fun getScorecard(call: FunctionCall): JsonObject {
-        val matchId = jsonStringArg(call, "match_id")
+    suspend fun getScorecard(args: JsonObject): JsonObject {
+        val matchId = jsonStringArg(args, "match_id")
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?: return errorResult(

@@ -1,22 +1,23 @@
 package com.naira.assistant.ai
 
+import com.naira.assistant.domain.tool.name
+import com.naira.assistant.domain.tool.description
 import com.naira.assistant.ai.core.ReasoningLevel
 import com.naira.assistant.ai.koog.createKoogToolRegistry
 import com.naira.assistant.ai.koog.normalizeOpenRouterAuthorization
 import com.naira.assistant.ai.koog.sanitizeOpenRouterApiKey
 import com.naira.assistant.ai.model.ModelAbility
-import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.AssistantProviderApiType
 import com.naira.assistant.domain.settings.AssistantProviderBaseUrlPolicy
 import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.tool.ToolRegistry
-import com.naira.assistant.tool.builtin.DeviceAction
-import com.naira.assistant.tool.builtin.DeviceManagementArgs
-import com.naira.assistant.tool.domain.AgentTool
-import com.naira.assistant.tool.domain.toKotlinxJsonObject
-import com.naira.assistant.tool.lookupBlueprint
+import com.naira.assistant.ai.koog.ProviderTool
+import com.naira.assistant.domain.tool.ToolExecutionResult
+import com.naira.assistant.domain.tool.parameters
+import com.naira.assistant.tool.lookupDefinition
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -59,24 +60,31 @@ class AssistantApiServiceTest {
 
     @Test
     fun `maps a declared tool schema to a directly callable agent tool`() = runBlocking {
-        var received: FunctionCall? = null
+        var receivedName: String? = null
+        var receivedArgs: JsonObject? = null
         val blueprint = ToolRegistry.find("device_management")
             ?: error("Device management must be registered.")
-        val registry = createKoogToolRegistry(listOf(blueprint), executeTool = { call ->
-            received = call
-            AssistantToolResult(buildJsonObject { put("time", "09:00") })
+        val registry = createKoogToolRegistry(listOf(blueprint), executeTool = { name, args ->
+            receivedName = name
+            receivedArgs = args
+            ToolExecutionResult(text = buildJsonObject { put("time", "09:00") }.toString())
         })
-        val schema = blueprint.parameters.toKotlinxJsonObject()
+        val schema = blueprint.parameters
         val properties = schema.getValue("properties").jsonObject
         assertEquals(listOf("action"), schema.getValue("required").jsonArray.map { it.jsonPrimitive.content })
         assertTrue(properties.containsKey("timezone"))
-        val tool = registry.getTool("device_management") as AgentTool<DeviceManagementArgs>
+        val tool = registry.getTool("device_management") as ProviderTool
 
-        tool.execute(DeviceManagementArgs(action = DeviceAction.get_current_time, timezone = "UTC"))
+        tool.execute(
+            buildJsonObject {
+                put("action", "get_current_time")
+                put("timezone", "UTC")
+            },
+        )
 
-        assertEquals("device_management", received?.name)
-        assertEquals("get_current_time", received?.args?.getValue("action")?.jsonPrimitive?.content)
-        assertEquals("UTC", received?.args?.getValue("timezone")?.jsonPrimitive?.content)
+        assertEquals("device_management", receivedName)
+        assertEquals("get_current_time", receivedArgs?.getValue("action")?.jsonPrimitive?.content)
+        assertEquals("UTC", receivedArgs?.getValue("timezone")?.jsonPrimitive?.content)
     }
 
     @Test
@@ -179,8 +187,8 @@ class AssistantApiServiceTest {
 
     @Test
     fun `skill finder is described as a fallback search`() {
-        val find = SkillTools.blueprints(emptySet()).single { it.name == "find_skills" }
-        val get = SkillTools.blueprints(emptySet()).single { it.name == "get_skill" }
+        val find = SkillTools.definitions(emptySet()).single { it.name == "find_skills" }
+        val get = SkillTools.definitions(emptySet()).single { it.name == "get_skill" }
 
         assertTrue(find.description.startsWith("SKILL SEARCH"))
         assertTrue(find.description.contains("get_skill"))
@@ -312,13 +320,13 @@ class AssistantApiServiceTest {
 
     @Test
     fun `maps app tool schemas and results to ai tools`() = runBlocking {
-        var received: FunctionCall? = null
-        val blueprint = lookupBlueprint()
-        val registry = createKoogToolRegistry(listOf(blueprint), executeTool = { call ->
-            received = call
-            AssistantToolResult(buildJsonObject { put("result", "found") })
+        var receivedArgs: JsonObject? = null
+        val definition = lookupDefinition()
+        val registry = createKoogToolRegistry(listOf(definition), executeTool = { _, args ->
+            receivedArgs = args
+            ToolExecutionResult(text = buildJsonObject { put("result", "found") }.toString())
         })
-        val schema = blueprint.parameters.toKotlinxJsonObject()
+        val schema = definition.parameters
         assertEquals(
             "string",
             schema.getValue("properties").jsonObject.getValue("query").jsonObject
@@ -328,21 +336,22 @@ class AssistantApiServiceTest {
             listOf("query"),
             schema.getValue("required").jsonArray.map { it.jsonPrimitive.content },
         )
-        val tool = registry.getTool("lookup") as AgentTool<com.naira.assistant.tool.LookupArgs>
+        val tool = registry.getTool("lookup") as ProviderTool
 
-        val result = tool.execute(com.naira.assistant.tool.LookupArgs("test"))
+        val result = tool.execute(buildJsonObject { put("query", "test") })
 
-        assertEquals("test", received?.args?.getValue("query")?.jsonPrimitive?.content)
-        assertEquals("""{"result":"found"}""", result.output)
+        assertEquals("test", receivedArgs?.getValue("query")?.jsonPrimitive?.content)
+        assertEquals("""{"result":"found"}""", result.text)
     }
 
     @Test
     fun `high impact tools do not request runtime approval`() {
-        val blueprint = ToolRegistry.find("phone_control")
+        val definition = ToolRegistry.find("phone_control")
             ?: error("Phone control must be registered.")
-        val tool = blueprint.create(
-            executeTool = { error("Execution must not be needed to evaluate approval.") },
-        ) as AgentTool<*>
+        val registry = createKoogToolRegistry(listOf(definition), executeTool = { _, _ ->
+            error("Execution must not be needed to evaluate approval.")
+        })
+        val tool = registry.getTool("phone_control") as ProviderTool
 
         assertEquals(false, tool.requiresApproval("{}"))
     }
@@ -383,7 +392,7 @@ class AssistantApiServiceTest {
     @Test
     fun `adds bounded delegation tool schema`() {
         val definition = AgentOrchestrator.toolDefinition()
-        val taskSchema = definition.parameters.toKotlinxJsonObject()["properties"]!!.jsonObject
+        val taskSchema = definition.parameters["properties"]!!.jsonObject
             .getValue("tasks").jsonObject
 
         assertEquals("array", taskSchema.getValue("type").jsonPrimitive.content)

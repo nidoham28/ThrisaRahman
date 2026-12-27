@@ -1,8 +1,10 @@
 package com.naira.assistant.core.tools.executor
 
+import com.naira.assistant.domain.tool.parameters
+import com.naira.assistant.domain.tool.name
+import com.naira.assistant.domain.tool.description
 import com.naira.assistant.tool.ToolRegistry
 import com.naira.assistant.core.tools.executor.NotificationToolExecutor.MessageArguments
-import com.naira.assistant.domain.FunctionCall
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -64,10 +66,7 @@ class NotificationToolExecutorTest {
     @Test
     fun `toast accepts and trims a short message`() {
         val parsed = NotificationToolExecutor.parseToastArguments(
-            FunctionCall(
-                name = "show_toast",
-                args = buildJsonObject { put("message", "  Saved to notes.  ") },
-            ),
+            buildJsonObject { put("message", "  Saved to notes.  ") },
         )
 
         assertEquals(MessageArguments.Valid("Naira", "Saved to notes."), parsed)
@@ -84,7 +83,7 @@ class NotificationToolExecutorTest {
 
         calls.forEach { args ->
             val parsed = NotificationToolExecutor.parseToastArguments(
-                FunctionCall(name = "show_toast", args = args),
+                args,
             )
             assertTrue("$args must be rejected.", parsed is MessageArguments.Invalid)
             assertTrue(
@@ -96,12 +95,9 @@ class NotificationToolExecutorTest {
     @Test
     fun `toast rejects text longer than android shows and points at notifications`() {
         val parsed = NotificationToolExecutor.parseToastArguments(
-            FunctionCall(
-                name = "show_toast",
-                args = buildJsonObject {
+            buildJsonObject {
                     put("message", "x".repeat(NotificationToolExecutor.MAX_TOAST_CHARS + 1))
                 },
-            ),
         )
 
         val error = (parsed as MessageArguments.Invalid).error
@@ -114,7 +110,7 @@ class NotificationToolExecutorTest {
         val message = "x".repeat(NotificationToolExecutor.MAX_TOAST_CHARS)
 
         val parsed = NotificationToolExecutor.parseToastArguments(
-            FunctionCall(name = "show_toast", args = buildJsonObject { put("message", message) }),
+            buildJsonObject { put("message", message) },
         )
 
         assertEquals(MessageArguments.Valid("Naira", message), parsed)
@@ -140,7 +136,7 @@ class NotificationToolExecutorTest {
 
         calls.forEach { args ->
             val parsed = NotificationToolExecutor.parseNotificationArguments(
-                FunctionCall(name = "show_notification", args = args),
+                args,
             )
             assertEquals(MessageArguments.Valid("Naira", "Report ready."), parsed)
         }
@@ -149,13 +145,10 @@ class NotificationToolExecutorTest {
     @Test
     fun `notification keeps a provided title`() {
         val parsed = NotificationToolExecutor.parseNotificationArguments(
-            FunctionCall(
-                name = "show_notification",
-                args = buildJsonObject {
+            buildJsonObject {
                     put("message", "3 files archived.")
                     put("title", "  Backup done ")
                 },
-            ),
         )
 
         assertEquals(MessageArguments.Valid("Backup done", "3 files archived."), parsed)
@@ -164,13 +157,10 @@ class NotificationToolExecutorTest {
     @Test
     fun `notification rejects a non-string title`() {
         val parsed = NotificationToolExecutor.parseNotificationArguments(
-            FunctionCall(
-                name = "show_notification",
-                args = buildJsonObject {
+            buildJsonObject {
                     put("message", "Done.")
                     put("title", JsonPrimitive(7))
                 },
-            ),
         )
 
         assertTrue((parsed as MessageArguments.Invalid).error.contains("'title' must be a string"))
@@ -179,27 +169,21 @@ class NotificationToolExecutorTest {
     @Test
     fun `notification rejects an over-long title or body`() {
         val longTitle = NotificationToolExecutor.parseNotificationArguments(
-            FunctionCall(
-                name = "show_notification",
-                args = buildJsonObject {
+            buildJsonObject {
                     put("message", "Done.")
                     put(
                         "title",
                         "t".repeat(NotificationToolExecutor.MAX_NOTIFICATION_TITLE_CHARS + 1),
                     )
                 },
-            ),
         )
         val longBody = NotificationToolExecutor.parseNotificationArguments(
-            FunctionCall(
-                name = "show_notification",
-                args = buildJsonObject {
+            buildJsonObject {
                     put(
                         "message",
                         "m".repeat(NotificationToolExecutor.MAX_NOTIFICATION_BODY_CHARS + 1),
                     )
                 },
-            ),
         )
 
         assertTrue((longTitle as MessageArguments.Invalid).error.contains("Title is limited"))
@@ -211,7 +195,7 @@ class NotificationToolExecutorTest {
     @Test
     fun `notification requires a message`() {
         val parsed = NotificationToolExecutor.parseNotificationArguments(
-            FunctionCall(name = "show_notification", args = buildJsonObject {}),
+            buildJsonObject {},
         )
 
         assertTrue((parsed as MessageArguments.Invalid).error.contains("'message' is required"))

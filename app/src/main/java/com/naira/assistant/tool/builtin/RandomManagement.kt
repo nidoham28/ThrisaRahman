@@ -1,9 +1,10 @@
 package com.naira.assistant.tool.builtin
 
 import ai.koog.agents.core.tools.annotations.LLMDescription
-import com.naira.assistant.tool.domain.ToolBlueprint
-import com.naira.assistant.tool.domain.toolBlueprint
-import com.naira.assistant.tool.domain.universalToolDescription
+import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.domain.tool.ToolFunction
+import com.naira.assistant.domain.tool.ToolParameters
+import com.naira.assistant.domain.tool.ToolProperty
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -29,12 +30,24 @@ data class RandomManagementArgs(
     val guess: Boolean? = null,
 )
 
-fun randomManagementToolBlueprint(): ToolBlueprint = toolBlueprint<RandomManagementArgs>(
-    name = RANDOM_MANAGEMENT_TOOL_NAME,
-    description = universalToolDescription(
-        purpose = "Generates a device-side random number or boolean, or selects a random photo from the device.",
-        trigger = "The user requests a random number, coin flip or yes/no outcome, or a random photo from their library.",
-        notFor = "Never invent a random outcome or describe a photo before the tool returns it. This does not generate or edit images.",
-        prerequisite = "Set `action` to `random_number`, `random_boolean`, or `random_picture`. Photo/media permission is required only for `random_picture`.",
+fun randomManagementToolDefinition(): ToolDefinition = ToolDefinition(
+    function = ToolFunction(
+        name = RANDOM_MANAGEMENT_TOOL_NAME,
+        description = """
+            - **Purpose:** Generates a device-side random number or boolean, or selects a random photo from the device.
+            - **Mandatory trigger:** The user requests a random number, coin flip or yes/no outcome, or a random photo from their library.
+            - **No guessing:** When this tool applies, answer only from its result; never infer missing data or claim success without confirmation.
+            - **Do not use (negative rule):** Never invent a random outcome or describe a photo before the tool returns it. This does not generate or edit images.
+            - **Prerequisites:** Set `action` to `random_number`, `random_boolean`, or `random_picture`. Photo/media permission is required only for `random_picture`.
+        """.trimIndent(),
+        parameters = ToolParameters(
+            properties = mapOf(
+                "action" to ToolProperty("string", "Random capability to run. One of: random_number, random_boolean, random_picture."),
+                "min" to ToolProperty("integer", "Inclusive random-number lower bound; defaults to 1."),
+                "max" to ToolProperty("integer", "Inclusive random-number upper bound; defaults to 100."),
+                "guess" to ToolProperty("boolean", "The user's explicit true/false guess, if one was made."),
+            ),
+            required = listOf("action"),
+        ),
     ),
 )

@@ -1,5 +1,8 @@
 package com.naira.assistant.core.tools.executor
 
+import com.naira.assistant.domain.tool.parameters
+import com.naira.assistant.domain.tool.name
+import com.naira.assistant.domain.tool.description
 import com.naira.assistant.tool.ToolRegistry
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject

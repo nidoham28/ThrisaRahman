@@ -17,56 +17,26 @@ import com.naira.assistant.ai.model.ModelRegistry
 import com.naira.assistant.ai.memory.KoogMemoryRequest
 import com.naira.assistant.ai.memory.SqliteMemoryStorage
 import com.naira.assistant.ai.util.ImageEncodeCache
-import com.naira.assistant.core.tools.skill.SkillCatalog
-import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.domain.settings.AssistantVoice
-import com.naira.assistant.tool.domain.ToolBlueprint
+import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.domain.tool.ToolExecutionResult
+import com.naira.assistant.domain.tool.parseToolArguments
+import com.naira.assistant.tool.provider.builtInToolProviders
 import ai.koog.agents.core.tools.ToolRegistry as KoogToolRegistry
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import me.rerere.tts.model.AudioChunk
 import me.rerere.tts.model.TTSRequest
 import me.rerere.tts.provider.TTSManager
 import me.rerere.tts.provider.TTSProviderSetting
-
-data class AssistantToolResult(
-    val response: JsonObject,
-    val image: ByteArray? = null,
-    val imageMimeType: String = "image/jpeg",
-    val text: String? = null,
-) {
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (javaClass != other?.javaClass) return false
-        other as AssistantToolResult
-        if (response != other.response) return false
-        if (!image.contentEquals(other.image)) return false
-        if (imageMimeType != other.imageMimeType) return false
-        if (text != other.text) return false
-        return true
-    }
-
-    override fun hashCode(): Int {
-        var result = response.hashCode()
-        result = 31 * result + (image?.contentHashCode() ?: 0)
-        result = 31 * result + imageMimeType.hashCode()
-        result = 31 * result + (text?.hashCode() ?: 0)
-        return result
-    }
-}
 
 class AssistantApiService(context: Context) : AutoCloseable {
     private val appContext = context.applicationContext
@@ -85,8 +55,8 @@ class AssistantApiService(context: Context) : AutoCloseable {
         apiKey: String,
         messages: List<UIMessage>,
         systemPrompt: String,
-        toolDefinitions: List<ToolBlueprint>,
-        executeTool: suspend (FunctionCall) -> AssistantToolResult,
+        toolDefinitions: List<ToolDefinition>,
+        executeTool: suspend (String, JsonObject) -> ToolExecutionResult,
         streaming: Boolean = true,
         provider: AssistantProvider = AssistantProvider.GEMINI,
         modelId: String = provider.defaultModelId,
@@ -105,14 +75,22 @@ class AssistantApiService(context: Context) : AutoCloseable {
 
         val setting = createAssistantProviderSetting(provider, apiKey, providerBaseUrl)
         val model = createAssistantModel(modelId)
-        val availableToolNames = toolDefinitions.map(ToolBlueprint::name).toSet()
-        val skillTools = SkillTools.blueprints(availableToolNames, resolvedRequest, unavailableToolGuidance)
+        val availableToolNames = toolDefinitions.map { it.function.name }.toSet()
+        val skillTools = SkillTools.definitions(availableToolNames, resolvedRequest, unavailableToolGuidance)
+        val skillProvider = SkillTools.provider(availableToolNames, resolvedRequest, unavailableToolGuidance)
         val allTools = toolDefinitions + skillTools
         val supportsTools = ModelAbility.TOOL in model.abilities
+        val providers = buildList {
+            add(skillProvider)
+            addAll(builtInToolProviders { name, arguments ->
+                executeTool(name, parseToolArguments(arguments))
+            })
+        }
         val koogToolRegistry = if (supportsTools) {
             createKoogToolRegistry(
-                blueprints = allTools,
+                definitions = allTools,
                 executeTool = executeTool,
+                providers = providers,
             )
         } else {
             null

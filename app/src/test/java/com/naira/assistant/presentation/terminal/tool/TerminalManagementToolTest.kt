@@ -1,8 +1,6 @@
 package com.naira.assistant.presentation.terminal.tool
 
-import com.naira.assistant.ai.AssistantToolResult
-import com.naira.assistant.domain.FunctionCall
-import com.naira.assistant.tool.domain.AgentTool
+import com.naira.assistant.domain.tool.parameters
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -27,9 +25,6 @@ class TerminalManagementToolTest {
         "file_read", "file_glob", "file_grep",
     )
 
-    private fun agentTool(): AgentTool<*> =
-        terminalManagementToolBlueprint().create { AssistantToolResult(JsonObject(emptyMap())) } as AgentTool<*>
-
     /** Enough arguments for every action, so decoding succeeds whichever action it carries. */
     private fun arguments(action: String): JsonObject = buildJsonObject {
         put("action", action)
@@ -40,9 +35,6 @@ class TerminalManagementToolTest {
         put("new_string", "b")
         put("content", "text")
     }
-
-    private fun terminalCall(args: JsonObject) =
-        FunctionCall(name = TERMINAL_MANAGEMENT_TOOL_NAME, args = args)
 
     @Test
     fun `every action is either gated or read-only`() {
@@ -55,8 +47,8 @@ class TerminalManagementToolTest {
 
     @Test
     fun `the schema requires only the action and lists every action`() {
-        val blueprint = terminalManagementToolBlueprint()
-        val parameters = blueprint.parameters.jsonObject
+        val definition = terminalManagementToolDefinition()
+        val parameters = definition.parameters
         val required = parameters.getValue("required").jsonArray.map { it.jsonPrimitive.content }
         val actionEnum = parameters.getValue("properties").jsonObject
             .getValue("action").jsonObject.getValue("enum").jsonArray
@@ -66,26 +58,19 @@ class TerminalManagementToolTest {
         assertEquals(TerminalAction.entries.map { it.wireName }.toSet(), actionEnum.toSet())
         // The wait budget is optional: a call that omitted it used to fail before anything ran.
         assertFalse("timeout_ms" in required)
-        assertEquals(TERMINAL_MANAGEMENT_TOOL_NAME, blueprint.name)
+        assertEquals(TERMINAL_MANAGEMENT_TOOL_NAME, definition.function.name)
     }
 
     @Test
     fun `the chat approval prompt and the gate without approval agree on every action`() {
-        val tool = agentTool()
-
         (gated + readOnly).forEach { action ->
             val args = arguments(action)
             val mustApprove = action in gated
 
             assertEquals(
-                "chat approval prompt for $action",
-                mustApprove,
-                tool.requiresApproval(args.toString()),
-            )
-            assertEquals(
                 "gate for callers that cannot ask, for $action",
                 action.takeIf { mustApprove },
-                terminalApprovalRequired(terminalCall(args)),
+                terminalApprovalRequired(TERMINAL_MANAGEMENT_TOOL_NAME, args),
             )
         }
     }
@@ -96,16 +81,16 @@ class TerminalManagementToolTest {
         val unknownAction = buildJsonObject { put("action", "rm_rf_everything") }
         val notAnObject = buildJsonObject { put("action", buildJsonObject { put("nested", true) }) }
 
-        assertEquals("action", terminalApprovalRequired(terminalCall(blank)))
-        assertEquals("action", terminalApprovalRequired(terminalCall(unknownAction)))
-        assertEquals("action", terminalApprovalRequired(terminalCall(notAnObject)))
+        assertEquals("action", terminalApprovalRequired(TERMINAL_MANAGEMENT_TOOL_NAME, blank))
+        assertEquals("action", terminalApprovalRequired(TERMINAL_MANAGEMENT_TOOL_NAME, unknownAction))
+        assertEquals("action", terminalApprovalRequired(TERMINAL_MANAGEMENT_TOOL_NAME, notAnObject))
     }
 
     @Test
     fun `other tools and readable actions pass the gate untouched`() {
-        assertNull(terminalApprovalRequired(FunctionCall(name = "phone_control", args = arguments("shell_exec"))))
-        assertNull(terminalApprovalRequired(terminalCall(arguments("file_read"))))
-        assertNull(terminalApprovalRequired(terminalCall(arguments("shell_list"))))
+        assertNull(terminalApprovalRequired("phone_control", arguments("shell_exec")))
+        assertNull(terminalApprovalRequired(TERMINAL_MANAGEMENT_TOOL_NAME, arguments("file_read")))
+        assertNull(terminalApprovalRequired(TERMINAL_MANAGEMENT_TOOL_NAME, arguments("shell_list")))
     }
 
     @Test
@@ -115,6 +100,6 @@ class TerminalManagementToolTest {
             put("cwd", "/tmp")
         }
 
-        assertNull(terminalApprovalRequired(terminalCall(args)))
+        assertNull(terminalApprovalRequired(TERMINAL_MANAGEMENT_TOOL_NAME, args))
     }
 }

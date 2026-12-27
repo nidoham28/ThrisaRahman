@@ -1,18 +1,17 @@
 package com.naira.assistant.tool
 
-import com.naira.assistant.tool.domain.ToolBlueprint
-import com.naira.assistant.tool.domain.toKotlinxJsonObject
+import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.domain.tool.parameters
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
-import kotlin.collections.iterator
 
 /** JSON Schema subset validation for tool arguments before handler dispatch. */
 object ToolExecutor {
-    fun validate(spec: ToolBlueprint, arguments: JsonObject): String? {
-        val parameters = spec.parameters.toKotlinxJsonObject()
+    fun validate(spec: ToolDefinition, arguments: JsonObject): String? {
+        val parameters = spec.parameters
         val properties = parameters["properties"] as? JsonObject ?: return null
         val required = (parameters["required"] as? JsonArray).orEmpty()
             .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }

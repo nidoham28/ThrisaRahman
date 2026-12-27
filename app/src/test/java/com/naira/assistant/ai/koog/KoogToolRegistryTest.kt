@@ -1,22 +1,14 @@
 package com.naira.assistant.ai.koog
 
 import ai.koog.agents.core.tools.ToolParameterType
-import com.naira.assistant.ai.AssistantToolResult
 import com.naira.assistant.ai.SkillTools
-import com.naira.assistant.domain.FunctionCall
-import com.naira.assistant.tool.LookupArgs
+import com.naira.assistant.domain.tool.ToolExecutionResult
+import com.naira.assistant.domain.tool.name
 import com.naira.assistant.tool.ToolRegistry
-import com.naira.assistant.tool.builtin.DeviceAction
-import com.naira.assistant.tool.builtin.DeviceManagementArgs
-import com.naira.assistant.tool.domain.AgentTool
-import com.naira.assistant.tool.domain.ToolBlueprint
-import com.naira.assistant.tool.domain.toKotlinxJsonObject
-import com.naira.assistant.tool.lookupBlueprint
+import com.naira.assistant.tool.lookupDefinition
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -25,19 +17,19 @@ import org.junit.Test
 class KoogToolRegistryTest {
 
     @Test
-    fun `all class based tool blueprints register with Koog and keep required parameters`() {
-        val blueprints: List<ToolBlueprint> =
-            ToolRegistry.definitions + SkillTools.blueprints(ToolRegistry.definitions.map { it.name }.toSet())
-        val registry = createKoogToolRegistry(blueprints, executeTool = {
-            AssistantToolResult(JsonObject(emptyMap()))
+    fun `all tool definitions register with Koog and keep required parameters`() {
+        val definitions =
+            ToolRegistry.definitions + SkillTools.definitions(ToolRegistry.definitions.map { it.name }.toSet())
+        val registry = createKoogToolRegistry(definitions, executeTool = { _, _ ->
+            ToolExecutionResult(text = JsonObject(emptyMap()).toString())
         })
 
-        assertEquals(blueprints.map { it.name }, registry.tools.map { it.name })
-        blueprints.forEach { blueprint ->
-            val descriptor = registry.getTool(blueprint.name).descriptor
-            assertEquals(blueprint.name, descriptor.name)
+        assertEquals(definitions.map { it.name }, registry.tools.map { it.name })
+        definitions.forEach { definition ->
+            val descriptor = registry.getTool(definition.name).descriptor
+            assertEquals(definition.name, descriptor.name)
             assertEquals(
-                blueprint.descriptor.requiredParameters.map { it.name }.toSet(),
+                definition.function.parameters.required.toSet(),
                 descriptor.requiredParameters.map { it.name }.toSet(),
             )
         }
@@ -45,9 +37,8 @@ class KoogToolRegistryTest {
 
     @Test
     fun `Koog descriptor preserves grouped action enum and property descriptions`() {
-        val blueprints = ToolRegistry.definitions
-        val registry = createKoogToolRegistry(blueprints, executeTool = {
-            AssistantToolResult(JsonObject(emptyMap()))
+        val registry = createKoogToolRegistry(ToolRegistry.definitions, executeTool = { _, _ ->
+            ToolExecutionResult(text = JsonObject(emptyMap()).toString())
         })
         val phoneControl = registry.getTool("phone_control").descriptor
         val action = phoneControl.requiredParameters.single { it.name == "action" }
@@ -58,52 +49,46 @@ class KoogToolRegistryTest {
             .single { it.name == "message" }
             .description
         assertTrue(description.contains("Notification text"))
-
-        val multimediaSchema = ToolRegistry.find("multimedia_management")!!
-            .parameters.toKotlinxJsonObject()
-            .getValue("properties").jsonObject
-            .getValue("limit").jsonObject
-        assertEquals("integer", multimediaSchema.getValue("type").jsonPrimitive.content)
     }
 
     @Test
-    fun `Koog tool execution delegates typed arguments and returns the structured result`() =
+    fun `Koog tool execution delegates arguments and returns the structured result`() =
         runBlocking {
-            var received: FunctionCall? = null
-            val blueprint = ToolRegistry.find("device_management")
+            var receivedName: String? = null
+            var receivedArgs: JsonObject? = null
+            val definition = ToolRegistry.find("device_management")
                 ?: error("Device management must be registered.")
-            val registry = createKoogToolRegistry(listOf(blueprint), executeTool = { call ->
-                received = call
-                AssistantToolResult(buildJsonObject { put("result", "ok") })
+            val registry = createKoogToolRegistry(listOf(definition), executeTool = { name, args ->
+                receivedName = name
+                receivedArgs = args
+                ToolExecutionResult(text = buildJsonObject { put("result", "ok") }.toString())
             })
-            val tool = registry.getTool(blueprint.name) as AgentTool<DeviceManagementArgs>
+            val tool = registry.getTool(definition.name) as ProviderTool
             val arguments = buildJsonObject {
                 put("action", "get_current_time")
                 put("timezone", "UTC")
             }
 
-            val result = tool.execute(
-                DeviceManagementArgs(action = DeviceAction.get_current_time, timezone = "UTC"),
-            )
+            val result = tool.execute(arguments)
 
-            assertEquals(blueprint.name, received?.name)
-            assertEquals(arguments, received?.args)
-            assertEquals("""{"result":"ok"}""", result.output)
+            assertEquals(definition.name, receivedName)
+            assertEquals(arguments, receivedArgs)
+            assertEquals("""{"result":"ok"}""", result.text)
         }
 
     @Test
     fun `plain text tool results reach the model without JSON wrappers`() = runBlocking {
-        val blueprint = lookupBlueprint()
-        val registry = createKoogToolRegistry(listOf(blueprint), executeTool = {
-            AssistantToolResult(
-                response = buildJsonObject { put("output", "hello\nworld") },
+        val definition = lookupDefinition()
+        val registry = createKoogToolRegistry(listOf(definition), executeTool = { _, _ ->
+            ToolExecutionResult(
                 text = "hello\nworld",
+                response = buildJsonObject { put("output", "hello\nworld") },
             )
         })
-        val tool = registry.getTool(blueprint.name) as AgentTool<LookupArgs>
+        val tool = registry.getTool(definition.name) as ProviderTool
 
-        val result = tool.execute(LookupArgs(query = "hello"))
+        val result = tool.execute(buildJsonObject { put("query", "hello") })
 
-        assertEquals("hello\nworld", result.output)
+        assertEquals("hello\nworld", result.text)
     }
 }

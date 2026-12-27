@@ -7,7 +7,6 @@ import android.content.Intent
 import android.provider.AlarmClock
 import com.naira.assistant.core.database.alarm.AlarmItem
 import com.naira.assistant.core.database.alarm.AlarmRepository
-import com.naira.assistant.domain.FunctionCall
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -30,14 +29,14 @@ object AlarmToolExecutor {
     // ------------------------------------------------------------
 
     suspend fun executeCreateAlarm(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context,
         repo: AlarmRepository,
     ): JsonObject {
-        val hour = extractIntArg(call, "hour")
+        val hour = extractIntArg(args, "hour")
             ?: return error("'hour' is required and must be an integer.")
 
-        val minute = extractIntArg(call, "minute")
+        val minute = extractIntArg(args, "minute")
             ?: return error("'minute' is required and must be an integer.")
 
         if (hour !in 0..23) {
@@ -48,13 +47,13 @@ object AlarmToolExecutor {
             return error("'minute' must be between 0 and 59.")
         }
 
-        val label = if (call.args.containsKey("label")) {
-            extractStringArg(call, "label")
+        val label = if (args.containsKey("label")) {
+            extractStringArg(args, "label")
                 ?: return error("'label' must be a string.")
         } else ""
 
-        val days = if (call.args.containsKey("days")) {
-            parseDaysArg(call, "days")
+        val days = if (args.containsKey("days")) {
+            parseDaysArg(args, "days")
                 ?: return error(
                     "Invalid 'days'. Use everyday, daily, weekdays, weekends, " +
                             "exact day names or 3-letter abbreviations (sun, mon, tue, wed, thu, fri, sat), " +
@@ -62,14 +61,14 @@ object AlarmToolExecutor {
                 )
         } else emptyList()
 
-        val vibrate = if (call.args.containsKey("vibrate")) {
-            extractBooleanArg(call, "vibrate")
+        val vibrate = if (args.containsKey("vibrate")) {
+            extractBooleanArg(args, "vibrate")
                 ?: return error("'vibrate' must be a boolean.")
         } else {
             true
         }
-        val skipUi = if (call.args.containsKey("skip_ui")) {
-            extractBooleanArg(call, "skip_ui")
+        val skipUi = if (args.containsKey("skip_ui")) {
+            extractBooleanArg(args, "skip_ui")
                 ?: return error("'skip_ui' must be a boolean.")
         } else {
             true
@@ -137,17 +136,17 @@ object AlarmToolExecutor {
     // ------------------------------------------------------------
 
     suspend fun executeListAlarms(
-        call: FunctionCall,
+        args: JsonObject,
         repo: AlarmRepository,
     ): JsonObject {
-        val enabledOnly = if (call.args.containsKey("enabled_only")) {
-            extractBooleanArg(call, "enabled_only")
+        val enabledOnly = if (args.containsKey("enabled_only")) {
+            extractBooleanArg(args, "enabled_only")
                 ?: return error("'enabled_only' must be a boolean.")
         } else {
             false
         }
-        val limit = if (call.args.containsKey("limit")) {
-            extractIntArg(call, "limit")
+        val limit = if (args.containsKey("limit")) {
+            extractIntArg(args, "limit")
                 ?: return error("'limit' must be an integer.")
         } else {
             20
@@ -192,10 +191,10 @@ object AlarmToolExecutor {
     // ------------------------------------------------------------
 
     suspend fun executeGetAlarm(
-        call: FunctionCall,
+        args: JsonObject,
         repo: AlarmRepository,
     ): JsonObject {
-        val id = extractLongArg(call, "id")
+        val id = extractLongArg(args, "id")
             ?: return error("'id' is required and must be an integer.")
 
         if (id <= 0) return error("'id' must be greater than zero.")
@@ -220,23 +219,23 @@ object AlarmToolExecutor {
     // ------------------------------------------------------------
 
     suspend fun executeUpdateAlarm(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context,
         repo: AlarmRepository,
     ): JsonObject {
-        val id = extractLongArg(call, "id")
+        val id = extractLongArg(args, "id")
             ?: return error("'id' is required and must be an integer.")
 
         if (id <= 0) return error("'id' must be greater than zero.")
 
         // Validate explicitly supplied fields.
-        val hour = if (call.args.containsKey("hour")) {
-            extractIntArg(call, "hour")
+        val hour = if (args.containsKey("hour")) {
+            extractIntArg(args, "hour")
                 ?: return error("'hour' must be an integer.")
         } else null
 
-        val minute = if (call.args.containsKey("minute")) {
-            extractIntArg(call, "minute")
+        val minute = if (args.containsKey("minute")) {
+            extractIntArg(args, "minute")
                 ?: return error("'minute' must be an integer.")
         } else null
 
@@ -248,13 +247,13 @@ object AlarmToolExecutor {
             return error("'minute' must be between 0 and 59.")
         }
 
-        val label = if (call.args.containsKey("label")) {
-            extractStringArg(call, "label")
+        val label = if (args.containsKey("label")) {
+            extractStringArg(args, "label")
                 ?: return error("'label' must be a string.")
         } else null
 
-        val days = if (call.args.containsKey("days")) {
-            parseDaysArg(call, "days")
+        val days = if (args.containsKey("days")) {
+            parseDaysArg(args, "days")
                 ?: return error(
                     "Invalid 'days'. Use everyday, daily, weekdays, weekends, " +
                         "exact day names or 3-letter abbreviations (sun, mon, tue, wed, thu, fri, sat), " +
@@ -262,13 +261,13 @@ object AlarmToolExecutor {
                 )
         } else null
 
-        val enabled = if (call.args.containsKey("enabled")) {
-            extractBooleanArg(call, "enabled")
+        val enabled = if (args.containsKey("enabled")) {
+            extractBooleanArg(args, "enabled")
                 ?: return error("'enabled' must be a boolean.")
         } else null
 
-        val vibrate = if (call.args.containsKey("vibrate")) {
-            extractBooleanArg(call, "vibrate")
+        val vibrate = if (args.containsKey("vibrate")) {
+            extractBooleanArg(args, "vibrate")
                 ?: return error("'vibrate' must be a boolean.")
         } else null
 
@@ -364,10 +363,10 @@ object AlarmToolExecutor {
     // ------------------------------------------------------------
 
     suspend fun executeDeleteAlarm(
-        call: FunctionCall,
+        args: JsonObject,
         repo: AlarmRepository,
     ): JsonObject {
-        val id = extractLongArg(call, "id")
+        val id = extractLongArg(args, "id")
             ?: return error("'id' is required and must be an integer.")
 
         if (id <= 0) return error("'id' must be greater than zero.")
@@ -403,10 +402,10 @@ object AlarmToolExecutor {
     // ------------------------------------------------------------
 
     fun executeSetTimer(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context,
     ): JsonObject {
-        val lengthSeconds = extractIntArg(call, "length_seconds")
+        val lengthSeconds = extractIntArg(args, "length_seconds")
             ?: return error("'length_seconds' is required and must be an integer.")
 
         if (lengthSeconds <= 0) {
@@ -419,13 +418,13 @@ object AlarmToolExecutor {
             return error("'length_seconds' must be at most $MAX_TIMER_SECONDS (24 hours).")
         }
 
-        val label = if (call.args.containsKey("label")) {
-            extractStringArg(call, "label")
+        val label = if (args.containsKey("label")) {
+            extractStringArg(args, "label")
                 ?: return error("'label' must be a string.")
         } else ""
 
-        val skipUi = if (call.args.containsKey("skip_ui")) {
-            extractBooleanArg(call, "skip_ui")
+        val skipUi = if (args.containsKey("skip_ui")) {
+            extractBooleanArg(args, "skip_ui")
                 ?: return error("'skip_ui' must be a boolean.")
         } else {
             true
@@ -560,40 +559,40 @@ object AlarmToolExecutor {
     // ------------------------------------------------------------
 
     private fun extractIntArg(
-        call: FunctionCall,
+        args: JsonObject,
         key: String,
     ): Int? {
-        val value = call.args[key] as? JsonPrimitive ?: return null
+        val value = args[key] as? JsonPrimitive ?: return null
 
         return value.intOrNull
             ?: value.content.toIntOrNull()
     }
 
     private fun extractLongArg(
-        call: FunctionCall,
+        args: JsonObject,
         key: String,
     ): Long? {
-        val value = call.args[key] as? JsonPrimitive ?: return null
+        val value = args[key] as? JsonPrimitive ?: return null
 
         return value.longOrNull
             ?: value.content.toLongOrNull()
     }
 
     private fun extractBooleanArg(
-        call: FunctionCall,
+        args: JsonObject,
         key: String,
     ): Boolean? {
-        val value = call.args[key] as? JsonPrimitive ?: return null
+        val value = args[key] as? JsonPrimitive ?: return null
 
         return value.booleanOrNull
             ?: value.content.toBooleanStrictOrNull()
     }
 
     private fun extractStringArg(
-        call: FunctionCall,
+        args: JsonObject,
         key: String,
     ): String? {
-        val value = call.args[key] as? JsonPrimitive ?: return null
+        val value = args[key] as? JsonPrimitive ?: return null
 
         return if (value.isString) value.content else null
     }
@@ -603,10 +602,10 @@ object AlarmToolExecutor {
     // ------------------------------------------------------------
 
     private fun parseDaysArg(
-        call: FunctionCall,
+        args: JsonObject,
         key: String,
     ): List<Int>? {
-        val element = call.args[key] ?: return emptyList()
+        val element = args[key] ?: return emptyList()
         val primitive = element as? JsonPrimitive ?: return null
 
         if (!primitive.isString) return null

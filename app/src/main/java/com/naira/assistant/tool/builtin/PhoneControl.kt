@@ -1,9 +1,10 @@
 package com.naira.assistant.tool.builtin
 
 import ai.koog.agents.core.tools.annotations.LLMDescription
-import com.naira.assistant.tool.domain.ToolBlueprint
-import com.naira.assistant.tool.domain.toolBlueprint
-import com.naira.assistant.tool.domain.universalToolDescription
+import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.domain.tool.ToolFunction
+import com.naira.assistant.domain.tool.ToolParameters
+import com.naira.assistant.domain.tool.ToolProperty
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -99,12 +100,40 @@ data class PhoneControlArgs(
     val message: String? = null,
 )
 
-fun phoneControlToolBlueprint(): ToolBlueprint = toolBlueprint<PhoneControlArgs>(
-    name = PHONE_CONTROL_TOOL_NAME,
-    description = universalToolDescription(
-        purpose = "Reads and controls the phone screen, lists or opens apps, captures screenshots, manages the phone alert, and posts notifications.",
-        trigger = "The user asks to interact with the phone screen, inspect or capture it, list or open apps, ring the phone, or post a notification.",
-        notFor = "Do not interact with private or sensitive content beyond the user's request. Do not submit a final destructive action without the user's authorization.",
-        prerequisite = "Set `action` to the requested capability. Use a fresh screenshot before coordinate-based actions. Screen actions require Accessibility access; notifications require notification permission.",
+fun phoneControlToolDefinition(): ToolDefinition = ToolDefinition(
+    function = ToolFunction(
+        name = PHONE_CONTROL_TOOL_NAME,
+        description = """
+            - **Purpose:** Reads and controls the phone screen, lists or opens apps, captures screenshots, manages the phone alert, and posts notifications.
+            - **Mandatory trigger:** The user asks to interact with the phone screen, inspect or capture it, list or open apps, ring the phone, or post a notification.
+            - **No guessing:** When this tool applies, answer only from its result; never infer missing data or claim success without confirmation.
+            - **Do not use (negative rule):** Do not interact with private or sensitive content beyond the user's request. Do not submit a final destructive action without the user's authorization.
+            - **Prerequisites:** Set `action` to the requested capability. Use a fresh screenshot before coordinate-based actions. Screen actions require Accessibility access; notifications require notification permission.
+        """.trimIndent(),
+        parameters = ToolParameters(
+            properties = mapOf(
+                "action" to ToolProperty("string", "Phone capability to run. One of: read_screen, tap, long_press, set_text, scroll, swipe, back, home, recents, notifications, quick_settings, list_apps, open_app, capture_screen, phone_alert_control, show_notification, show_toast."),
+                "x" to ToolProperty("number", "Screen x coordinate for tap, long_press, or swipe start."),
+                "y" to ToolProperty("number", "Screen y coordinate for tap, long_press, or swipe start."),
+                "x2" to ToolProperty("number", "Screen x coordinate for swipe destination."),
+                "y2" to ToolProperty("number", "Screen y coordinate for swipe destination."),
+                "tap_count" to ToolProperty("integer", "Use 1 for a tap or 2 for a coordinate-based double tap; use 1 with a semantic target."),
+                "target" to ToolProperty("string", "Visible accessibility label for a semantic tap, text field, or scroll container."),
+                "direction" to ToolProperty("string", "For scroll: up/down for the screen, or forward/backward for a target container. One of: up, down, forward, backward."),
+                "text" to ToolProperty("string", "Text to enter into the focused or targeted field."),
+                "duration_ms" to ToolProperty("integer", "Swipe duration in milliseconds; defaults to 300."),
+                "query" to ToolProperty("string", "Optional app name or package filter for list_apps."),
+                "include_system_apps" to ToolProperty("boolean", "Include system and non-launchable apps in list_apps."),
+                "limit" to ToolProperty("integer", "Maximum list_apps results, from 1 to 100; defaults to 50."),
+                "app_name" to ToolProperty("string", "Display or common app name to open."),
+                "package_name" to ToolProperty("string", "Exact Android package name to open."),
+                "operation" to ToolProperty("string", "For phone_alert_control, start or stop the alert. One of: start, stop."),
+                "sound" to ToolProperty("string", "Phone alert sound pattern. One of: beep, ring, urgent."),
+                "duration_seconds" to ToolProperty("integer", "Phone alert duration, from 5 to 60 seconds."),
+                "title" to ToolProperty("string", "Notification heading; defaults to Naira."),
+                "message" to ToolProperty("string", "Notification text, up to 700 characters."),
+            ),
+            required = listOf("action"),
+        ),
     ),
 )

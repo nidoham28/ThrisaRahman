@@ -1,9 +1,10 @@
 package com.naira.assistant.tool.builtin
 
 import ai.koog.agents.core.tools.annotations.LLMDescription
-import com.naira.assistant.tool.domain.ToolBlueprint
-import com.naira.assistant.tool.domain.toolBlueprint
-import com.naira.assistant.tool.domain.universalToolDescription
+import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.domain.tool.ToolFunction
+import com.naira.assistant.domain.tool.ToolParameters
+import com.naira.assistant.domain.tool.ToolProperty
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -52,12 +53,26 @@ data class DeviceManagementArgs(
     val package_name: String? = null,
 )
 
-fun deviceManagementToolBlueprint(): ToolBlueprint = toolBlueprint<DeviceManagementArgs>(
-    name = DEVICE_MANAGEMENT_TOOL_NAME,
-    description = universalToolDescription(
-        purpose = "Reads current time and device information, controls device switches, and checks whether an app is installed.",
-        trigger = "The user asks for the current time, device or battery details, a flashlight/Wi-Fi/Bluetooth change, or whether an app is installed.",
-        notFor = "Do not change a device switch unless the user asks. Do not claim a switch changed when Android reports that user confirmation is still required.",
-        prerequisite = "Set `action` to the requested capability. For switch actions, set `operation` to `turn_on`, `turn_off`, or `check_status`. For app checks, supply `app_name` or `package_name`.",
+fun deviceManagementToolDefinition(): ToolDefinition = ToolDefinition(
+    function = ToolFunction(
+        name = DEVICE_MANAGEMENT_TOOL_NAME,
+        description = """
+            - **Purpose:** Reads current time and device information, controls device switches, and checks whether an app is installed.
+            - **Mandatory trigger:** The user asks for the current time, device or battery details, a flashlight/Wi-Fi/Bluetooth change, or whether an app is installed.
+            - **No guessing:** When this tool applies, answer only from its result; never infer missing data or claim success without confirmation.
+            - **Do not use (negative rule):** Do not change a device switch unless the user asks. Do not claim a switch changed when Android reports that user confirmation is still required.
+            - **Prerequisites:** Set `action` to the requested capability. For switch actions, set `operation` to `turn_on`, `turn_off`, or `check_status`. For app checks, supply `app_name` or `package_name`.
+        """.trimIndent(),
+        parameters = ToolParameters(
+            properties = mapOf(
+                "action" to ToolProperty("string", "Device capability to run. One of: get_current_time, get_device_info, control_flashlight, control_bluetooth, control_wifi, check_app_installed."),
+                "timezone" to ToolProperty("string", "Optional IANA timezone for get_current_time; defaults to Asia/Dhaka."),
+                "category" to ToolProperty("string", "get_device_info category. One of: device, battery, all."),
+                "operation" to ToolProperty("string", "Switch operation for control_flashlight, control_bluetooth, or control_wifi. One of: turn_on, turn_off, check_status."),
+                "app_name" to ToolProperty("string", "Display or common app name for check_app_installed."),
+                "package_name" to ToolProperty("string", "Exact Android package name for check_app_installed."),
+            ),
+            required = listOf("action"),
+        ),
     ),
 )

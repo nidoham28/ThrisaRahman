@@ -22,7 +22,9 @@ import com.naira.assistant.core.service.SupabaseAuthService
 import com.naira.assistant.ai.memory.SqliteMemoryStorage
 import com.naira.assistant.core.sync.SupabaseApiKeyStore
 import com.naira.assistant.tool.CommandExecution
-import com.naira.assistant.tool.ToolCallDispatcher
+import com.naira.assistant.tool.ToolDispatcher
+import com.naira.assistant.domain.tool.ToolExecutionResult
+import com.naira.assistant.domain.tool.parseToolArguments
 import com.naira.assistant.core.tools.skill.SkillCatalog
 import com.naira.assistant.core.tools.skill.SkillStore
 import com.naira.assistant.core.tools.skill.StoredSkill
@@ -63,14 +65,12 @@ import com.naira.assistant.ai.chat.ToolApprovalState
 import com.naira.assistant.ai.chat.UIMessage as AgentMessage
 import com.naira.assistant.ai.chat.UIMessagePart as AgentPart
 import androidx.core.net.toUri
-import com.naira.assistant.ai.AssistantToolResult
 import com.naira.assistant.ai.IntentResolver
 import com.naira.assistant.ai.ResolvedRequest
 import com.naira.assistant.ai.compactConversationHistory
 import com.naira.assistant.core.sound.VoiceSessionFactory
 import com.naira.assistant.core.sound.VideoPlaybackController
 import com.naira.assistant.core.sound.live.GeminiLiveFunctionDeclaration
-import com.naira.assistant.domain.FunctionCall
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -454,26 +454,27 @@ class AssistantViewModel(
     /**
      * Executes one live-session tool call.
      *
-     * Reuses [ToolCallDispatcher], so validation, screen/random-picture handling and
+     * Reuses [ToolDispatcher], so validation, screen/random-picture handling and
      * permission policy are exactly the same as the text path. One thing a voice session
      * cannot do is pause for the user's on-screen approval, so actions that need one are
      * refused there instead of running unapproved.
      */
-    suspend fun executeLiveTool(call: FunctionCall): JsonObject =
-        liveDispatcher.execute(call).response
+    suspend fun executeLiveTool(name: String, args: JsonObject): JsonObject =
+        liveDispatcher.execute(name, args).response
 
-    private val liveDispatcher: ToolCallDispatcher by lazy {
-        ToolCallDispatcher(
+    private val liveDispatcher: ToolDispatcher by lazy {
+        ToolDispatcher(
             context = appContext,
             executeRegisteredTool = toolExecutor,
-            executeSpecialists = { call ->
-                AssistantToolResult(
-                    buildJsonObject {
+            executeSpecialists = {
+                ToolExecutionResult(
+                    text = buildJsonObject {
                         put(
                             "error",
                             "Specialist delegation is not available in a live voice session.",
                         )
-                    },
+                    }.toString(),
+                    isError = true,
                 )
             },
             approvalsEnabled = false,
@@ -953,24 +954,25 @@ class AssistantViewModel(
         val requestHistory = context.requestHistory
         if (resumeMessage != null) pendingAgentRun = PendingAgentRun(context, resumeMessage)
 
-        val toolDispatcher = ToolCallDispatcher(
+        val toolDispatcher = ToolDispatcher(
             context = appContext,
             executeRegisteredTool = toolExecutor,
-            executeSpecialists = { call ->
-                val delegation = AgentOrchestrator.parseRequest(call.args)
+            executeSpecialists = { args ->
+                val delegation = AgentOrchestrator.parseRequest(args)
                 if (!AgentOrchestrator.canReserveSpecialists(
                         alreadyUsed = delegatedSpecialists,
                         requested = delegation.tasks.size,
                     )
                 ) {
-                    AssistantToolResult(
-                        buildJsonObject {
+                    ToolExecutionResult(
+                        text = buildJsonObject {
                             put(
                                 "error",
                                 "This assistant run has reached its limit of " +
                                         "${AgentOrchestrator.MAX_SPECIALISTS_PER_RUN} specialist tasks.",
                             )
-                        }
+                        }.toString(),
+                        isError = true,
                     )
                 } else {
                     delegatedSpecialists += delegation.tasks.size
@@ -1000,11 +1002,16 @@ class AssistantViewModel(
                             }
                         },
                     )
-                    AssistantToolResult(result)
+                    ToolExecutionResult(
+                        text = result.toString(),
+                        response = result,
+                    )
                 }
             },
         )
-        val executeTool = toolDispatcher::execute
+        val executeTool: suspend (String, JsonObject) -> ToolExecutionResult = { name, args ->
+            toolDispatcher.execute(name, args)
+        }
 
         assistantApi.streamChat(
             apiKey = context.apiKey,

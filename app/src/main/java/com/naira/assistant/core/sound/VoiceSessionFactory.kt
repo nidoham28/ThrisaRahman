@@ -3,10 +3,11 @@ package com.naira.assistant.core.sound
 import android.content.Context
 import com.naira.assistant.core.sound.live.GeminiLiveFunctionDeclaration
 import com.naira.assistant.core.sound.live.GeminiLiveSpec
-import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.SpeechSettingsStorage
-import com.naira.assistant.tool.domain.ToolBlueprint
-import com.naira.assistant.tool.domain.toKotlinxJsonObject
+import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.domain.tool.description
+import com.naira.assistant.domain.tool.name
+import com.naira.assistant.domain.tool.parameters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.json.JsonObject
 
@@ -31,7 +32,7 @@ object VoiceSessionFactory {
         apiKeyProvider: suspend () -> String?,
         instructionsProvider: suspend () -> String,
         functionDeclarations: () -> List<GeminiLiveFunctionDeclaration>,
-        executeTool: suspend (FunctionCall) -> JsonObject,
+        executeTool: suspend (String, JsonObject) -> JsonObject,
         onUserTranscript: (String) -> Unit = {},
         onAssistantTranscript: (String) -> Unit = {},
     ): VoiceSessionController =
@@ -63,7 +64,7 @@ object VoiceSessionFactory {
      * dropped here is a device action the live model can never call, with no visible error.
      */
     fun liveFunctionDeclarations(
-        definitions: List<ToolBlueprint>,
+        definitions: List<ToolDefinition>,
     ): List<GeminiLiveFunctionDeclaration> = definitions
         .asSequence()
         .filter { it.name.isNotBlank() && it.description.isNotBlank() }
@@ -71,9 +72,7 @@ object VoiceSessionFactory {
             GeminiLiveFunctionDeclaration(
                 name = definition.name,
                 description = definition.description,
-                parameters = GeminiSchemaSanitizer.sanitize(
-                    definition.parameters.toKotlinxJsonObject(),
-                ),
+                parameters = GeminiSchemaSanitizer.sanitize(definition.parameters),
             )
         }
         .toList()

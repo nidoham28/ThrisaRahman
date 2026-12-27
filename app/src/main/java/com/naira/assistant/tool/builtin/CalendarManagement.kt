@@ -1,9 +1,11 @@
 package com.naira.assistant.tool.builtin
 
 import ai.koog.agents.core.tools.annotations.LLMDescription
-import com.naira.assistant.tool.domain.ToolBlueprint
+import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.domain.tool.ToolFunction
+import com.naira.assistant.domain.tool.ToolParameters
+import com.naira.assistant.domain.tool.ToolProperty
 import com.naira.assistant.tool.domain.callback.CalendarStore
-import com.naira.assistant.tool.domain.toolBlueprint
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -41,15 +43,31 @@ data class CalendarManagementArgs(
     val limit: Int? = null,
 )
 
-fun calendarManagementToolBlueprint(): ToolBlueprint = toolBlueprint<CalendarManagementArgs>(
-    name = CALENDAR_MANAGEMENT_TOOL_NAME,
-    description = """
-        **Purpose:** Creates, reads, lists, updates, and deletes calendar events.
-        **Mandatory trigger:** Use for calendar events the user wants to add, find, inspect, change, or remove.
-        **No guessing:** Use exact event IDs from calendar results and validated timestamps.
-        **Do not use (negative rule):** Do not create, update, or delete events unless the user's request explicitly matches that action.
-        **Prerequisites:** Use action `create_calendar_events`, `read_calendar_events`, `list_calendar_events`, `update_calendar_events`, or `delete_calendar_events`.
-    """.trimIndent(),
+fun calendarManagementToolDefinition(): ToolDefinition = ToolDefinition(
+    function = ToolFunction(
+        name = CALENDAR_MANAGEMENT_TOOL_NAME,
+        description = """
+            **Purpose:** Creates, reads, lists, updates, and deletes calendar events.
+            **Mandatory trigger:** Use for calendar events the user wants to add, find, inspect, change, or remove.
+            **No guessing:** Use exact event IDs from calendar results and validated timestamps.
+            **Do not use (negative rule):** Do not create, update, or delete events unless the user's request explicitly matches that action.
+            **Prerequisites:** Use action `create_calendar_events`, `read_calendar_events`, `list_calendar_events`, `update_calendar_events`, or `delete_calendar_events`.
+        """.trimIndent(),
+        parameters = ToolParameters(
+            properties = mapOf(
+                "action" to ToolProperty("string", "Calendar capability to run. One of: create_calendar_events, read_calendar_events, list_calendar_events, update_calendar_events, delete_calendar_events."),
+                "title" to ToolProperty("string", "Event title."),
+                "start_time_ms" to ToolProperty("integer", "Positive start Unix timestamp in milliseconds."),
+                "end_time_ms" to ToolProperty("integer", "Optional end Unix timestamp in milliseconds."),
+                "all_day" to ToolProperty("boolean", "Whether this is an all-day event."),
+                "description" to ToolProperty("string", "Optional event description."),
+                "location" to ToolProperty("string", "Optional event location."),
+                "event_id" to ToolProperty("integer", "Existing calendar event ID."),
+                "limit" to ToolProperty("integer", "Maximum results."),
+            ),
+            required = listOf("action"),
+        ),
+    ),
 )
 
 internal suspend fun executeCalendarManagement(

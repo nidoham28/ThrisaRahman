@@ -8,7 +8,6 @@ import com.naira.assistant.core.util.canonicalWatchUrl
 import com.naira.assistant.core.util.extractYouTubeVideoId
 import com.naira.assistant.core.util.formatDurationText
 import com.naira.assistant.core.util.looksLikeYouTubeUrl
-import com.naira.assistant.domain.FunctionCall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -38,7 +37,7 @@ import org.schabi.newpipe.extractor.stream.VideoStream
  * Executes stream operations used by `multimedia_management`: search, stream
  * information, audio/video playback and stream playback control.
  *
- * Every network/parse call runs on [Dispatchers.IO]; NewPipeExtractor is a
+ * Every network/parse args runs on [Dispatchers.IO]; NewPipeExtractor is a
  * blocking library. Extraction failures are mapped to conditions the user can
  * act on (private, age-restricted, geo-blocked, premium, rate limited) instead
  * of a single generic message.
@@ -149,11 +148,11 @@ object StreamToolExecutor {
     // search_stream
     // ------------------------------------------------------------------
 
-    suspend fun executeSearch(call: FunctionCall): JsonObject {
-        val query = jsonStringArg(call, "query")?.trim()?.takeIf { it.isNotEmpty() }
+    suspend fun executeSearch(args: JsonObject): JsonObject {
+        val query = jsonStringArg(args, "query")?.trim()?.takeIf { it.isNotEmpty() }
             ?: return error("Provide a search `query`.")
 
-        val limitArg = call.args["limit"]
+        val limitArg = args["limit"]
         val limit = if (limitArg == null) {
             DEFAULT_SEARCH_LIMIT
         } else {
@@ -162,7 +161,7 @@ object StreamToolExecutor {
                 ?: return error("`limit` must be an integer between 1 and $MAX_SEARCH_LIMIT.")
         }
 
-        val contentFilter = searchContentFilter(jsonStringArg(call, "kind"))
+        val contentFilter = searchContentFilter(jsonStringArg(args, "kind"))
             ?: return error("`kind` must be all, videos, channels, or playlists.")
 
         val info = withContext(Dispatchers.IO) {
@@ -257,8 +256,8 @@ object StreamToolExecutor {
     // get_stream_info
     // ------------------------------------------------------------------
 
-    suspend fun executeVideoInfo(call: FunctionCall): JsonObject {
-        val videoArg = jsonStringArg(call, "video")
+    suspend fun executeVideoInfo(args: JsonObject): JsonObject {
+        val videoArg = jsonStringArg(args, "video")
             ?: return error("Provide a YouTube `video` URL or id.")
 
         val url = canonicalWatchUrl(videoArg)
@@ -323,8 +322,8 @@ object StreamToolExecutor {
     // play_stream_audio
     // ------------------------------------------------------------------
 
-    suspend fun executePlayAudio(call: FunctionCall): JsonObject {
-        val resolved = resolvePlayRequest(call) ?: return error(noSourceMessage())
+    suspend fun executePlayAudio(args: JsonObject): JsonObject {
+        val resolved = resolvePlayRequest(args) ?: return error(noSourceMessage())
         return startAudio(resolved)
     }
 
@@ -332,8 +331,8 @@ object StreamToolExecutor {
     // play_stream_video
     // ------------------------------------------------------------------
 
-    suspend fun executePlayVideo(call: FunctionCall): JsonObject {
-        val resolved = resolvePlayRequest(call) ?: return error(noSourceMessage())
+    suspend fun executePlayVideo(args: JsonObject): JsonObject {
+        val resolved = resolvePlayRequest(args) ?: return error(noSourceMessage())
 
         val prepared = withContext(Dispatchers.IO) {
             runCatching {
@@ -470,8 +469,8 @@ object StreamToolExecutor {
     // control_stream_playback
     // ------------------------------------------------------------------
 
-    fun executeControlAudio(call: FunctionCall): JsonObject {
-        val action = jsonStringArg(call, "action")?.trim()?.lowercase()
+    fun executeControlAudio(args: JsonObject): JsonObject {
+        val action = jsonStringArg(args, "action")?.trim()?.lowercase()
             ?: return error("Provide an `action`: status or stop.")
 
         return when (action) {
@@ -573,9 +572,9 @@ object StreamToolExecutor {
      * nothing usable was supplied *or* when the value cannot be resolved, so the
      * caller reports one clear failure instead of guessing.
      */
-    private suspend fun resolvePlayRequest(call: FunctionCall): ResolvedVideo? {
-        val videoArg = jsonStringArg(call, "video")
-        val queryArg = jsonStringArg(call, "query")
+    private suspend fun resolvePlayRequest(args: JsonObject): ResolvedVideo? {
+        val videoArg = jsonStringArg(args, "video")
+        val queryArg = jsonStringArg(args, "query")
         return when {
             videoArg != null && !looksLikeYouTubeUrl(videoArg) ->
                 extractYouTubeVideoId(videoArg)?.let(::resolvedFromId)

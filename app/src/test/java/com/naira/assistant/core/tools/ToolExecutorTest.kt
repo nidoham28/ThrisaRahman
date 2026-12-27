@@ -1,8 +1,10 @@
 package com.naira.assistant.core.tools
 
+import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.domain.tool.ToolFunction
+import com.naira.assistant.domain.tool.ToolParameters
+import com.naira.assistant.domain.tool.ToolProperty
 import com.naira.assistant.tool.ToolExecutor
-import com.naira.assistant.tool.domain.toolBlueprint
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -10,13 +12,20 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ToolExecutorTest {
-    @Serializable
-    private data class SampleArgs(
-        val name: String,
-        val count: Int? = null,
-    )
 
-    private val definition = toolBlueprint<SampleArgs>("sample", "sample")
+    private val definition = ToolDefinition(
+        function = ToolFunction(
+            name = "sample",
+            description = "sample",
+            parameters = ToolParameters(
+                properties = mapOf(
+                    "name" to ToolProperty("string", "Name"),
+                    "count" to ToolProperty("integer", "Count"),
+                ),
+                required = listOf("name"),
+            ),
+        ),
+    )
 
     @Test
     fun `validates missing required and incompatible types`() {

@@ -1,7 +1,6 @@
 ﻿package com.naira.assistant.core.tools
 
 import com.naira.assistant.core.tools.executor.RandomToolExecutor
-import com.naira.assistant.domain.FunctionCall
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
@@ -14,13 +13,10 @@ import org.junit.Test
 
 class RandomToolExecutorTest {
 
-    private fun call(args: kotlinx.serialization.json.JsonObject = buildJsonObject { }) =
-        FunctionCall(name = "random_tool", args = args)
-
     @Test
     fun `random number uses default range 1 to 100`() {
         repeat(100) {
-            val result = RandomToolExecutor.executeRandomNumber(call())
+            val result = RandomToolExecutor.executeRandomNumber(buildJsonObject { })
             assertTrue(result["success"]!!.jsonPrimitive.boolean)
             val number = result["number"]!!.jsonPrimitive.long
             assertTrue("number $number out of default range", number in 1..100)
@@ -36,7 +32,7 @@ class RandomToolExecutorTest {
             put("max", JsonPrimitive(5))
         }
         repeat(20) {
-            val result = RandomToolExecutor.executeRandomNumber(call(args))
+            val result = RandomToolExecutor.executeRandomNumber(args)
             assertEquals(5L, result["number"]!!.jsonPrimitive.long)
         }
 
@@ -45,7 +41,7 @@ class RandomToolExecutorTest {
             put("max", JsonPrimitive(10))
         }
         repeat(100) {
-            val result = RandomToolExecutor.executeRandomNumber(call(wide))
+            val result = RandomToolExecutor.executeRandomNumber(wide)
             val number = result["number"]!!.jsonPrimitive.long
             assertTrue("number $number out of range", number in -10..10)
         }
@@ -58,7 +54,7 @@ class RandomToolExecutorTest {
             put("max", JsonPrimitive("7"))
         }
         repeat(50) {
-            val result = RandomToolExecutor.executeRandomNumber(call(args))
+            val result = RandomToolExecutor.executeRandomNumber(args)
             val number = result["number"]!!.jsonPrimitive.long
             assertTrue("number $number out of range", number in 3..7)
         }
@@ -70,7 +66,7 @@ class RandomToolExecutorTest {
             put("min", JsonPrimitive(10))
             put("max", JsonPrimitive(1))
         }
-        val result = RandomToolExecutor.executeRandomNumber(call(args))
+        val result = RandomToolExecutor.executeRandomNumber(args)
         assertFalse(result["success"]!!.jsonPrimitive.boolean)
         assertTrue(result["error"]!!.jsonPrimitive.content.contains("min"))
     }
@@ -81,7 +77,7 @@ class RandomToolExecutorTest {
             put("min", JsonPrimitive(0))
             put("max", JsonPrimitive(2_000_000_000L))
         }
-        val result = RandomToolExecutor.executeRandomNumber(call(args))
+        val result = RandomToolExecutor.executeRandomNumber(args)
         assertFalse(result["success"]!!.jsonPrimitive.boolean)
         assertTrue(result["error"]!!.jsonPrimitive.content.contains("too large"))
     }
@@ -89,7 +85,7 @@ class RandomToolExecutorTest {
     @Test
     fun `random boolean reports consistent result and label`() {
         repeat(50) {
-            val result = RandomToolExecutor.executeRandomBoolean(call())
+            val result = RandomToolExecutor.executeRandomBoolean(buildJsonObject { })
             assertTrue(result["success"]!!.jsonPrimitive.boolean)
             val flipped = result["result"]!!.jsonPrimitive.boolean
             val label = result["result_label"]!!.jsonPrimitive.content
@@ -103,7 +99,7 @@ class RandomToolExecutorTest {
     fun `random boolean checks guess correctness`() {
         val guessingTrue = buildJsonObject { put("guess", JsonPrimitive(true)) }
         repeat(20) {
-            val result = RandomToolExecutor.executeRandomBoolean(call(guessingTrue))
+            val result = RandomToolExecutor.executeRandomBoolean(guessingTrue)
             val flipped = result["result"]!!.jsonPrimitive.boolean
             assertEquals(true, result["guess"]!!.jsonPrimitive.boolean)
             assertEquals(flipped, result["correct"]!!.jsonPrimitive.boolean)
@@ -111,7 +107,7 @@ class RandomToolExecutorTest {
 
         val guessingHeads = buildJsonObject { put("guess", JsonPrimitive("heads")) }
         repeat(20) {
-            val result = RandomToolExecutor.executeRandomBoolean(call(guessingHeads))
+            val result = RandomToolExecutor.executeRandomBoolean(guessingHeads)
             val flipped = result["result"]!!.jsonPrimitive.boolean
             assertEquals(flipped, result["correct"]!!.jsonPrimitive.boolean)
         }
@@ -120,7 +116,7 @@ class RandomToolExecutorTest {
     @Test
     fun `random boolean rejects unparseable guess`() {
         val args = buildJsonObject { put("guess", JsonPrimitive("maybe")) }
-        val result = RandomToolExecutor.executeRandomBoolean(call(args))
+        val result = RandomToolExecutor.executeRandomBoolean(args)
         assertFalse(result["success"]!!.jsonPrimitive.boolean)
         assertTrue(result["error"]!!.jsonPrimitive.content.contains("guess"))
     }

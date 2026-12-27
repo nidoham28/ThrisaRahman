@@ -6,7 +6,6 @@ import android.media.AudioManager
 import android.os.Build
 import android.view.KeyEvent
 import com.naira.assistant.tool.CommandExecution.jsonStringArg
-import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.presentation.main.WakeWordForegroundService
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
@@ -51,18 +50,18 @@ object MediaToolExecutor {
     // ------------------------------------------------------------------
 
     suspend fun executePhoneAlertControl(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context
     ): JsonObject {
-        val action = jsonStringArg(call, "action")
+        val action = jsonStringArg(args, "action")
             ?.trim()
             ?.lowercase()
             ?: return error("Please provide an action: 'start' or 'stop'.")
 
         return when (action) {
             "start" -> {
-                val durationArg = call.args["duration_seconds"]
-                val requestedDuration = extractIntArg(call, "duration_seconds")
+                val durationArg = args["duration_seconds"]
+                val requestedDuration = extractIntArg(args, "duration_seconds")
 
                 if (durationArg != null && requestedDuration == null) {
                     return error("'duration_seconds' must be an integer.")
@@ -76,14 +75,14 @@ object MediaToolExecutor {
                     )
 
                 if (
-                    call.args["sound"] != null &&
-                    jsonStringArg(call, "sound") == null
+                    args["sound"] != null &&
+                    jsonStringArg(args, "sound") == null
                 ) {
                     return error("'sound' must be 'beep', 'ring', or 'urgent'.")
                 }
 
                 val sound = resolvePhoneAlertSound(
-                    jsonStringArg(call, "sound")
+                    jsonStringArg(args, "sound")
                 ) ?: return error(
                     "Unknown sound. Choose 'beep', 'ring', or 'urgent'."
                 )
@@ -148,10 +147,10 @@ object MediaToolExecutor {
     // ------------------------------------------------------------------
 
     fun executeMediaPlaybackControl(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context
     ): JsonObject {
-        val action = jsonStringArg(call, "action")
+        val action = jsonStringArg(args, "action")
             ?.trim()
             ?.lowercase()
             ?: return error(
@@ -175,8 +174,8 @@ object MediaToolExecutor {
             )
         }
 
-        val secondsArg = call.args["seconds"]
-        val requestedSeconds = extractIntArg(call, "seconds")
+        val secondsArg = args["seconds"]
+        val requestedSeconds = extractIntArg(args, "seconds")
 
         if (
             action in setOf("fast_forward", "rewind") &&
@@ -251,10 +250,10 @@ object MediaToolExecutor {
     // ------------------------------------------------------------------
 
     fun executeMediaVolumeControl(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context
     ): JsonObject {
-        val action = jsonStringArg(call, "action")
+        val action = jsonStringArg(args, "action")
             ?.trim()
             ?.lowercase()
             ?: return error(
@@ -268,8 +267,8 @@ object MediaToolExecutor {
 
             when (action) {
                 "raise", "lower" -> {
-                    val stepsArg = call.args["steps"]
-                    val requestedSteps = extractIntArg(call, "steps")
+                    val stepsArg = args["steps"]
+                    val requestedSteps = extractIntArg(args, "steps")
 
                     if (stepsArg != null && requestedSteps == null) {
                         return error("'steps' must be an integer.")
@@ -311,7 +310,7 @@ object MediaToolExecutor {
                 }
 
                 "set_level" -> {
-                    val percent = extractIntArg(call, "level_percent")
+                    val percent = extractIntArg(args, "level_percent")
                         ?: return error(
                             "Please provide an integer 'level_percent' " +
                                     "between 0 and 100."
@@ -581,11 +580,11 @@ object MediaToolExecutor {
      * Returns null for missing or invalid values.
      */
     private fun extractIntArg(
-        call: FunctionCall,
+        args: JsonObject,
         key: String
     ): Int? {
         return runCatching {
-            val element = call.args[key] ?: return null
+            val element = args[key] ?: return null
             val primitive = element.jsonPrimitive
 
             primitive.intOrNull

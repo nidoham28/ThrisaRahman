@@ -14,7 +14,6 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.provider.Settings
 import com.naira.assistant.tool.CommandExecution.jsonStringArg
-import com.naira.assistant.domain.FunctionCall
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -41,10 +40,10 @@ object DeviceToggleToolExecutor {
     // ---------------------------------------------------------
 
     fun executeFlashlightControl(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context
     ): JsonObject {
-        val action = parseToggleAction(jsonStringArg(call, "action"))
+        val action = parseToggleAction(jsonStringArg(args, "action"))
             ?: return toggleActionError()
 
         val manager = context.applicationContext
@@ -191,10 +190,10 @@ object DeviceToggleToolExecutor {
     // ---------------------------------------------------------
 
     fun executeBluetoothControl(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context
     ): JsonObject {
-        val action = parseToggleAction(jsonStringArg(call, "action"))
+        val action = parseToggleAction(jsonStringArg(args, "action"))
             ?: return toggleActionError()
 
         val appContext = context.applicationContext
@@ -289,10 +288,10 @@ object DeviceToggleToolExecutor {
     // ---------------------------------------------------------
 
     fun executeWifiControl(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context
     ): JsonObject {
-        val action = parseToggleAction(jsonStringArg(call, "action"))
+        val action = parseToggleAction(jsonStringArg(args, "action"))
             ?: return toggleActionError()
 
         val appContext = context.applicationContext

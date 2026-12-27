@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import com.naira.assistant.core.notify.AssistantNotifier
 import com.naira.assistant.tool.CommandExecution.jsonStringArg
-import com.naira.assistant.domain.FunctionCall
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -46,8 +45,8 @@ object NotificationToolExecutor {
      * Pure on purpose: the rules are identical on every device, so they are asserted by unit
      * tests without a Context, and delivery stays the only device-dependent step.
      */
-    internal fun parseToastArguments(call: FunctionCall): MessageArguments {
-        val message = jsonStringArg(call, "message")
+    internal fun parseToastArguments(args: JsonObject): MessageArguments {
+        val message = jsonStringArg(args, "message")
             ?.trim()
             ?.takeIf(String::isNotEmpty)
             ?: return MessageArguments.Invalid("'message' is required and must be a non-empty string.")
@@ -62,15 +61,15 @@ object NotificationToolExecutor {
     }
 
     /** Validates `show_notification` arguments; a missing, null or blank title means the default. */
-    internal fun parseNotificationArguments(call: FunctionCall): MessageArguments {
-        val message = jsonStringArg(call, "message")
+    internal fun parseNotificationArguments(args: JsonObject): MessageArguments {
+        val message = jsonStringArg(args, "message")
             ?.trim()
             ?.takeIf(String::isNotEmpty)
             ?: return MessageArguments.Invalid("'message' is required and must be a non-empty string.")
 
         // A missing, explicit null, or blank title all mean "use the default"; only a
         // non-string value is an actual argument error.
-        val titleArg = call.args["title"]
+        val titleArg = args["title"]
         val title = when {
             titleArg == null || titleArg is JsonNull -> DEFAULT_TITLE
             titleArg is JsonPrimitive && titleArg.isString ->
@@ -93,11 +92,11 @@ object NotificationToolExecutor {
         return MessageArguments.Valid(title = title, message = message)
     }
 
-    suspend fun executeShowToast(call: FunctionCall, context: Context): JsonObject =
-        when (val arguments = parseToastArguments(call)) {
+    suspend fun executeShowToast(args: JsonObject, context: Context): JsonObject =
+        when (val arguments = parseToastArguments(args)) {
             is MessageArguments.Invalid -> error(arguments.error)
             is MessageArguments.Valid -> finish(
-                call = call,
+                args = args,
                 // AUTO, not a pinned toast: a toast cannot be seen while Naira has no visible
                 // screen, so the same request must reach the user as a notification instead.
                 delivery = AssistantNotifier.Delivery.AUTO,
@@ -107,11 +106,11 @@ object NotificationToolExecutor {
             )
         }
 
-    suspend fun executeShowNotification(call: FunctionCall, context: Context): JsonObject =
-        when (val arguments = parseNotificationArguments(call)) {
+    suspend fun executeShowNotification(args: JsonObject, context: Context): JsonObject =
+        when (val arguments = parseNotificationArguments(args)) {
             is MessageArguments.Invalid -> error(arguments.error)
             is MessageArguments.Valid -> finish(
-                call = call,
+                args = args,
                 delivery = AssistantNotifier.Delivery.NOTIFICATION,
                 title = arguments.title,
                 message = arguments.message,
@@ -120,7 +119,7 @@ object NotificationToolExecutor {
         }
 
     private suspend fun finish(
-        call: FunctionCall,
+        args: JsonObject,
         delivery: AssistantNotifier.Delivery,
         title: String,
         message: String,
@@ -136,7 +135,7 @@ object NotificationToolExecutor {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (exception: Exception) {
-            Log.w(TAG, "Tool '${call.name}' could not deliver its message.", exception)
+            Log.w(TAG, "Tool message could not deliver.", exception)
             return error(
                 "The message could not be shown: " +
                     (exception.message?.takeIf(String::isNotBlank)

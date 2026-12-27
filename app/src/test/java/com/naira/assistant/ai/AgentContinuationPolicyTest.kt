@@ -1,6 +1,7 @@
 package com.naira.assistant.ai
 
-import com.naira.assistant.tool.domain.universalToolDescription
+import com.naira.assistant.domain.tool.name
+import com.naira.assistant.domain.tool.description
 import com.naira.assistant.tool.ToolRegistry
 import com.naira.assistant.ai.AgentFinishReason
 import org.junit.Assert.assertEquals
@@ -97,18 +98,13 @@ class AgentHandoffWordingTest {
     }
 
     @Test
-    fun `universal description keeps the no-guessing rule`() {
-        val description = universalToolDescription(
-            purpose = "Test purpose.",
-            trigger = "Test trigger.",
-            notFor = "Test negative rule.",
-        )
-
-        assertTrue(description.contains("**Purpose:**"))
-        assertTrue(description.contains("**Mandatory trigger:**"))
-        assertTrue(description.contains("**No guessing:**"))
-        assertTrue(description.contains("**Do not use (negative rule):**"))
-        assertTrue(description.contains("**Prerequisites:**"))
+    fun `every tool description keeps the no-guessing rule`() {
+        ToolRegistry.definitions.forEach { tool ->
+            assertTrue(
+                "${tool.name} is missing the no-guessing rule.",
+                tool.description.contains("No guessing"),
+            )
+        }
     }
 
     @Test

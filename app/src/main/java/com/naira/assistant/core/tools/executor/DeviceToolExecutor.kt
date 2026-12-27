@@ -7,7 +7,6 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
 import com.naira.assistant.tool.CommandExecution.jsonStringArg
-import com.naira.assistant.domain.FunctionCall
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -26,12 +25,12 @@ object DeviceToolExecutor {
     private val validCategories = setOf("device", "battery", "all")
 
     fun executeGetDeviceInfo(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context
     ): JsonObject {
         // An explicit JSON null means "use the schema default", not an error.
-        val category = if (call.args.containsKey("category") && call.args["category"] !is JsonNull) {
-            jsonStringArg(call, "category")
+        val category = if (args.containsKey("category") && args["category"] !is JsonNull) {
+            jsonStringArg(args, "category")
                 ?.trim()
                 ?.lowercase(Locale.ROOT)
                 ?: return buildJsonObject {

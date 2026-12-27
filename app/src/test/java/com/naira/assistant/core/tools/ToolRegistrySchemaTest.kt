@@ -1,8 +1,10 @@
 package com.naira.assistant.core.tools
 
+import com.naira.assistant.domain.tool.name
+import com.naira.assistant.domain.tool.description
 import com.naira.assistant.tool.ToolRegistry
 import com.naira.assistant.ai.AgentOrchestrator
-import com.naira.assistant.tool.domain.toKotlinxJsonObject
+import com.naira.assistant.domain.tool.parameters
 import com.naira.assistant.tool.util.ToolSearchEngine
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
@@ -25,7 +27,7 @@ class ToolRegistrySchemaTest {
         assertTrue(tools.map { it.name }.toSet().size == tools.size)
 
         tools.forEach { tool ->
-            val parameters = tool.parameters.toKotlinxJsonObject()
+            val parameters = tool.parameters
             val properties = parameters["properties"] as? JsonObject
                 ?: error("${tool.name} must declare object properties.")
             val required = parameters["required"]?.jsonArray.orEmpty()
@@ -76,7 +78,7 @@ class ToolRegistrySchemaTest {
         expectedActions.forEach { (toolName, actions) ->
             val tool = ToolRegistry.find(toolName)
                 ?: error("$toolName must be registered.")
-            val actionNames = tool.parameters.toKotlinxJsonObject()
+            val actionNames = tool.parameters
                 .getValue("properties").jsonObject
                 .getValue("action").jsonObject
                 .getValue("enum").jsonArray
@@ -120,7 +122,7 @@ class ToolRegistrySchemaTest {
         groupedActions.forEach { (toolName, expectedActions) ->
             val tool = ToolRegistry.find(toolName)
                 ?: error("$toolName must be registered.")
-            val actions = tool.parameters.toKotlinxJsonObject()
+            val actions = tool.parameters
                 .getValue("properties").jsonObject
                 .getValue("action").jsonObject
                 .getValue("enum").jsonArray
@@ -170,7 +172,7 @@ class ToolRegistrySchemaTest {
     fun `live weather report requires a location and replaces the old tool name`() {
         val tool = ToolRegistry.find("live_weather_report")
             ?: error("The live weather report must be registered.")
-        val parameters = tool.parameters.toKotlinxJsonObject()
+        val parameters = tool.parameters
         val properties = parameters.getValue("properties").jsonObject
 
         assertTrue(parameters.getValue("required").jsonArray.any {
@@ -209,7 +211,7 @@ class ToolRegistrySchemaTest {
     @Test
     fun `all result limits declare integer parameters`() {
         val limits = ToolRegistry.definitions.mapNotNull { tool ->
-            val properties = tool.parameters.toKotlinxJsonObject()["properties"]?.jsonObject
+            val properties = tool.parameters["properties"]?.jsonObject
             properties?.get("limit")?.let { tool.name to it.jsonObject }
         }
 
@@ -230,7 +232,7 @@ class ToolRegistrySchemaTest {
     @Test
     fun `communication management groups actions and declares their arguments`() {
         val tool = ToolRegistry.definitions.single { it.name == "communicate_management" }
-        val parameters = tool.parameters.toKotlinxJsonObject()
+        val parameters = tool.parameters
         val properties = parameters.getValue("properties").jsonObject
         val query = properties.getValue("query").jsonObject
         val actions = properties.getValue("action").jsonObject
@@ -268,7 +270,7 @@ class ToolRegistrySchemaTest {
     fun `stream actions are declared by multimedia management`() {
         val tool = ToolRegistry.find("multimedia_management")
             ?: error("multimedia_management must remain the sole multimedia tool.")
-        val properties = tool.parameters.toKotlinxJsonObject()["properties"]?.jsonObject
+        val properties = tool.parameters["properties"]?.jsonObject
             ?: error("multimedia_management must declare object properties.")
         val actions = properties.getValue("action").jsonObject
             .getValue("enum").jsonArray
@@ -300,7 +302,7 @@ class ToolRegistrySchemaTest {
     fun `wikipedia management declares bounded search and article inputs`() {
         val tool = ToolRegistry.find("wikipedia_management")
             ?: error("Wikipedia management must be registered.")
-        val parameters = tool.parameters.toKotlinxJsonObject()
+        val parameters = tool.parameters
         val properties = parameters.getValue("properties").jsonObject
         val actions = properties.getValue("action").jsonObject
             .getValue("enum").jsonArray
@@ -327,7 +329,7 @@ class ToolRegistrySchemaTest {
     @Test
     fun `stream search limit is an integer parameter`() {
         val limit = ToolRegistry.find("multimedia_management")!!
-            .parameters.toKotlinxJsonObject().getValue("properties").jsonObject
+            .parameters.getValue("properties").jsonObject
             .getValue("limit").jsonObject
 
         assertEquals("integer", limit.getValue("type").jsonPrimitive.content)

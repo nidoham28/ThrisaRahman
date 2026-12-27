@@ -1,9 +1,10 @@
 package com.naira.assistant.ai
 
 import ai.koog.agents.core.tools.annotations.LLMDescription
-import com.naira.assistant.tool.domain.ToolBlueprint
-import com.naira.assistant.tool.domain.toolBlueprint
-import com.naira.assistant.tool.domain.universalToolDescription
+import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.domain.tool.ToolFunction
+import com.naira.assistant.domain.tool.ToolParameters
+import com.naira.assistant.domain.tool.ToolProperty
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -120,13 +121,44 @@ object AgentOrchestrator {
             requested in 1..MAX_SPECIALISTS &&
             alreadyUsed + requested <= MAX_SPECIALISTS_PER_RUN
 
-    fun toolDefinition(): ToolBlueprint = toolBlueprint<DelegateToSpecialistsArgs>(
-        name = DELEGATE_TOOL_NAME,
-        description = universalToolDescription(
-            purpose = "Delegates bounded analysis tasks to specialists and combines their results.",
-            trigger = "A complex request benefits from independent planner/analyst/reviewer input enough to justify extra model calls.",
-            notFor = "Do not use for simple questions or routine tool execution; specialists cannot use tools or delegate.",
-            prerequisite = "Provide 1-3 clear tasks with supported roles; choose `parallel` for independent tasks and `sequential` for dependent tasks. Specialists receive only each task and recent text context.",
+    fun toolDefinition(): ToolDefinition = ToolDefinition(
+        function = ToolFunction(
+            name = DELEGATE_TOOL_NAME,
+            description = """
+                - **Purpose:** Delegates bounded analysis tasks to specialists and combines their results.
+                - **Mandatory trigger:** A complex request benefits from independent planner/analyst/reviewer input enough to justify extra model calls.
+                - **No guessing:** When this tool applies, answer only from its result; never infer missing data or claim success without confirmation.
+                - **Do not use (negative rule):** Do not use for simple questions or routine tool execution; specialists cannot use tools or delegate.
+                - **Prerequisites:** Provide 1-3 clear tasks with supported roles; choose `parallel` for independent tasks and `sequential` for dependent tasks. Specialists receive only each task and recent text context.
+            """.trimIndent(),
+            parameters = ToolParameters(
+                properties = mapOf(
+                    "mode" to ToolProperty(
+                        "string",
+                        "parallel for independent tasks or sequential for dependent tasks. One of: parallel, sequential.",
+                    ),
+                    "tasks" to ToolProperty(
+                        type = "array",
+                        description = "One to three specialist tasks.",
+                        items = ToolProperty(
+                            type = "object",
+                            description = "One specialist task.",
+                            properties = mapOf(
+                                "role" to ToolProperty(
+                                    "string",
+                                    "Specialist role. One of: planner, analyst, reviewer.",
+                                ),
+                                "task" to ToolProperty(
+                                    "string",
+                                    "Clear self-contained task for the specialist.",
+                                ),
+                            ),
+                            required = listOf("role", "task"),
+                        ),
+                    ),
+                ),
+                required = listOf("mode", "tasks"),
+            ),
         ),
     )
 
@@ -178,19 +210,12 @@ object AgentOrchestrator {
 
 fun specialistContext(messages: List<UIMessage>): String {
     val recentText = messages.asReversed()
-        .asSequence()
-        .filter { it.role != MessageRole.SYSTEM }
-        .mapNotNull { message ->
-            val text = message.parts
-                .filterIsInstance<UIMessagePart.Text>()
-                .joinToString("\n") { it.text }
-                .trim()
-            text.takeIf(String::isNotEmpty)?.let { "[${message.role.name.lowercase()}] $it" }
+        .filter { it.role == MessageRole.USER || it.role == MessageRole.ASSISTANT }
+        .flatMap { message ->
+            message.parts.filterIsInstance<UIMessagePart.Text>().map { it.text }
         }
-        .take(8)
-        .toList()
-        .asReversed()
         .joinToString("\n")
-    return recentText.takeLast(AgentOrchestrator.MAX_CONTEXT_LENGTH)
+    return recentText.takeLast(MAX_CONTEXT_CHARS)
 }
 
+private const val MAX_CONTEXT_CHARS = 6_000

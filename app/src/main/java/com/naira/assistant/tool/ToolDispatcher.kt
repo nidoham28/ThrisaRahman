@@ -1,7 +1,6 @@
 package com.naira.assistant.tool
 
 import android.content.Context
-import com.naira.assistant.ai.AssistantToolResult
 import com.naira.assistant.ai.DELEGATE_TOOL_NAME
 import com.naira.assistant.core.database.alarm.SqliteAlarmDatabase
 import com.naira.assistant.core.database.note.SqliteNoteDatabase
@@ -38,9 +37,10 @@ import com.naira.assistant.core.tools.executor.TimeToolExecutor.executeGetCurren
 import com.naira.assistant.core.tools.executor.WikipediaToolExecutor
 import com.naira.assistant.core.tools.executor.executeNairaDeveloperInfo
 import com.naira.assistant.core.tools.executor.executeWeatherReport
-import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.EmailContactStorage
+import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.domain.tool.ToolExecutionResult
 import com.naira.assistant.presentation.terminal.tool.TERMINAL_MANAGEMENT_TOOL_NAME
 import com.naira.assistant.presentation.terminal.tool.TerminalAvailability
 import com.naira.assistant.presentation.terminal.tool.TerminalOffer
@@ -61,7 +61,6 @@ import com.naira.assistant.tool.database.AndroidCalendarStore
 import com.naira.assistant.tool.database.RepositoryReminderStore
 import com.naira.assistant.tool.database.SqliteNotesStore
 import com.naira.assistant.tool.database.SqliteTodoStore
-import com.naira.assistant.tool.domain.ToolBlueprint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -82,14 +81,15 @@ import kotlinx.serialization.json.put
 private val toolJson = Json { ignoreUnknownKeys = true }
 
 private suspend fun <T> executeManagementCall(
-    call: FunctionCall,
+    name: String,
+    args: JsonObject,
     deserializer: DeserializationStrategy<T>,
     execute: suspend (T) -> String,
 ): JsonObject {
     val arguments = try {
-        toolJson.decodeFromJsonElement(deserializer, call.args)
+        toolJson.decodeFromJsonElement(deserializer, args)
     } catch (error: Exception) {
-        return managementResult("Error: Invalid arguments for '${call.name}': ${error.message}")
+        return managementResult("Error: Invalid arguments for '$name': ${error.message}")
     }
     return managementResult(execute(arguments))
 }
@@ -116,11 +116,11 @@ private fun managementResult(result: String): JsonObject {
     }
 }
 
-/** Applies app-level tool policy and routes a model tool request to its handler. */
-class ToolCallDispatcher(
+/** Applies app-level tool policy and routes a tool request to its handler. */
+class ToolDispatcher(
     context: Context,
-    private val executeRegisteredTool: suspend (FunctionCall) -> JsonObject,
-    private val executeSpecialists: suspend (FunctionCall) -> AssistantToolResult,
+    private val executeRegisteredTool: suspend (String, JsonObject) -> JsonObject,
+    private val executeSpecialists: suspend (JsonObject) -> ToolExecutionResult,
     /**
      * Whether the caller can pause a tool call for the user's on-screen approval. The chat agent
      * runner can; the Live voice session cannot, so it must be refused actions that need one.
@@ -129,84 +129,81 @@ class ToolCallDispatcher(
 ) {
     private val appContext = context.applicationContext
 
-    private suspend fun executeRandomManagementTool(call: FunctionCall): AssistantToolResult {
-        val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
+    private suspend fun executeRandomManagementTool(name: String, args: JsonObject): ToolExecutionResult {
+        val action = (args["action"] as? JsonPrimitive)?.contentOrNull
         return if (action == "random_picture") {
-            executeRandomPictureTool(call)
+            executeRandomPictureTool(args)
         } else {
-            AssistantToolResult(executeRegisteredTool(call))
+            result(executeRegisteredTool(name, args))
         }
     }
 
-    suspend fun execute(call: FunctionCall): AssistantToolResult {
-        if (call.name == DELEGATE_TOOL_NAME) return executeSpecialists(call)
+    suspend fun execute(name: String, args: JsonObject): ToolExecutionResult {
+        if (name == DELEGATE_TOOL_NAME) return executeSpecialists(args)
 
-        if (!CommandExecution.isToolAvailable(appContext, call.name)) {
-            if (call.name == TERMINAL_MANAGEMENT_TOOL_NAME) {
+        if (!CommandExecution.isToolAvailable(appContext, name)) {
+            if (name == TERMINAL_MANAGEMENT_TOOL_NAME) {
                 val guidance = CommandExecution.terminalUnavailableGuidance(appContext)
                 if (guidance != null) {
-                    return AssistantToolResult(error("The local terminal is unavailable. $guidance"))
+                    return errorResult("The local terminal is unavailable. $guidance")
                 }
             }
-            return AssistantToolResult(error("This plugin is not installed. Set it up in Plugins before using it."))
+            return errorResult("This plugin is not installed. Set it up in Plugins before using it.")
         }
 
-        if (ToolRegistry.find(call.name) == null) {
-            return AssistantToolResult(error("Unknown tool '${call.name}'."))
+        val definition = ToolRegistry.find(name)
+            ?: return errorResult("Unknown tool '$name'.")
+
+        ToolExecutor.validate(definition, args)?.let { validationError ->
+            return errorResult(validationError)
         }
 
-        ToolExecutor.validate(checkNotNull(ToolRegistry.find(call.name)), call.args)?.let { validationError ->
-            return AssistantToolResult(error(validationError))
-        }
-
-        return when (call.name) {
-            "phone_control" -> executePhoneControlTool(call)
-            "random_management" -> executeRandomManagementTool(call)
-            TERMINAL_MANAGEMENT_TOOL_NAME -> executeTerminalManagementTool(call)
-            else -> AssistantToolResult(
-                if (call.name in ioBoundToolNames) {
-                    withContext(Dispatchers.IO) { executeRegisteredTool(call) }
+        return when (name) {
+            "phone_control" -> executePhoneControlTool(name, args)
+            "random_management" -> executeRandomManagementTool(name, args)
+            TERMINAL_MANAGEMENT_TOOL_NAME -> executeTerminalManagementTool(name, args)
+            else -> result(
+                if (name in ioBoundToolNames) {
+                    withContext(Dispatchers.IO) { executeRegisteredTool(name, args) }
                 } else {
-                    executeRegisteredTool(call)
+                    executeRegisteredTool(name, args)
                 }
             )
         }
     }
 
-    private suspend fun executeTerminalManagementTool(call: FunctionCall): AssistantToolResult {
+    private suspend fun executeTerminalManagementTool(name: String, args: JsonObject): ToolExecutionResult {
         // Approval is enforced by the chat agent runner before a call reaches this dispatcher.
         // A caller without that step must refuse gated actions rather than run them unapproved.
         if (!approvalsEnabled) {
-            terminalApprovalRequired(call)?.let { action ->
-                return AssistantToolResult(
-                    error(
-                        "'$action' needs the user's approval on screen before it can run, and this session " +
-                            "cannot ask for it. Ask the user to request it in the chat and confirm it there.",
-                    ),
+            terminalApprovalRequired(name, args)?.let { action ->
+                return errorResult(
+                    "'$action' needs the user's approval on screen before it can run, and this session " +
+                        "cannot ask for it. Ask the user to request it in the chat and confirm it there.",
                 )
             }
         }
         val outcome = try {
-            withContext(Dispatchers.IO) { TerminalToolExecutor.execute(call, appContext) }
+            withContext(Dispatchers.IO) { TerminalToolExecutor.execute(args, appContext) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (exception: Exception) {
-            return AssistantToolResult(toolFailure(call.name, exception))
+            return result(toolFailure(name, exception))
         }
         val response = runCatching {
             Json.parseToJsonElement(outcome.envelope) as? JsonObject
         }.getOrNull() ?: buildJsonObject { put("result", outcome.envelope) }
-        return AssistantToolResult(response = response, text = outcome.modelText)
+        return ToolExecutionResult(response = response, text = outcome.modelText)
     }
 
-    private suspend fun executePhoneControlTool(call: FunctionCall): AssistantToolResult {
-        val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
+    private suspend fun executePhoneControlTool(name: String, args: JsonObject): ToolExecutionResult {
+        val action = (args["action"] as? JsonPrimitive)?.contentOrNull
         return when (action) {
-            in screenPhoneActions -> executeScreenTool(call) { executeRegisteredTool(call) }
-            "list_apps", "open_app" -> AssistantToolResult(
-                withContext(Dispatchers.IO) { executeRegisteredTool(call) },
+            in screenPhoneActions -> executeScreenTool(name, args) { executeRegisteredTool(name, args) }
+            "list_apps", "open_app" -> result(
+                withContext(Dispatchers.IO) { executeRegisteredTool(name, args) },
             )
-            else -> AssistantToolResult(executeRegisteredTool(call))
+            else -> result(executeRegisteredTool(name, args))
         }
     }
 
@@ -216,17 +213,19 @@ class ToolCallDispatcher(
      * [execute] uncaught, and the last capture is still released to the caller.
      */
     private suspend fun executeScreenTool(
-        call: FunctionCall,
+        name: String,
+        args: JsonObject,
         block: suspend () -> JsonObject,
-    ): AssistantToolResult {
+    ): ToolExecutionResult {
         val response = try {
             block()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (exception: Exception) {
-            toolFailure(call.name, exception)
+            toolFailure(name, exception)
         }
-        return AssistantToolResult(
+        return ToolExecutionResult(
+            text = response.toString(),
             response = response,
             image = ScreenToolExecutor.consumeLastCapture(),
         )
@@ -237,17 +236,16 @@ class ToolCallDispatcher(
      * tools: exceptions become structured error JSON, and the picked photo is
      * attached to the result for display in the conversation.
      */
-    private suspend fun executeRandomPictureTool(
-        call: FunctionCall,
-    ): AssistantToolResult {
+    private suspend fun executeRandomPictureTool(args: JsonObject): ToolExecutionResult {
         val outcome = try {
-            withContext(Dispatchers.IO) { RandomToolExecutor.executeRandomPicture(call, appContext) }
+            withContext(Dispatchers.IO) { RandomToolExecutor.executeRandomPicture(args, appContext) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (exception: Exception) {
-            RandomPictureResult(toolFailure(call.name, exception), null)
+            RandomPictureResult(toolFailure("random_management", exception), null)
         }
-        return AssistantToolResult(
+        return ToolExecutionResult(
+            text = outcome.response.toString(),
             response = outcome.response,
             image = outcome.image,
             imageMimeType = "image/jpeg",
@@ -279,36 +277,44 @@ class ToolCallDispatcher(
         put("error", message)
     }
 
+    private fun errorResult(message: String): ToolExecutionResult =
+        ToolExecutionResult(text = error(message).toString(), isError = true)
+
+    private fun result(response: JsonObject): ToolExecutionResult = ToolExecutionResult(
+        text = response.toString(),
+        response = response,
+    )
 }
 
 object CommandExecution {
 
     private fun executeCommunicationManagement(
-        call: FunctionCall,
+        name: String,
+        args: JsonObject,
         context: Context,
         emailContactStorage: EmailContactStorage,
         userId: String?,
     ): JsonObject {
-        val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
+        val action = (args["action"] as? JsonPrimitive)?.contentOrNull
             ?: return buildJsonObject {
                 put("success", false)
                 put("error", "A valid communication action is required.")
             }
-        val actionCall = managementActionCall(call, action)
+        val actionArgs = managementActionArgs(args, action)
 
         return when (action) {
             "find_email_contact" ->
-                executeFindEmailContact(actionCall, emailContactStorage, userId)
+                executeFindEmailContact(actionArgs, emailContactStorage, userId)
 
             "compose_email" ->
                 executeComposeEmail(
-                    actionCall,
+                    actionArgs,
                     context,
                     emailContactStorage.getContacts(userId),
                 )
 
-            "compose_message" -> executeComposeMessage(actionCall, context)
-            "share_text" -> executeShareText(actionCall, context)
+            "compose_message" -> executeComposeMessage(actionArgs, context)
+            "share_text" -> executeShareText(actionArgs, context)
             else -> buildJsonObject {
                 put("success", false)
                 put("error", "Unknown communication action '$action'.")
@@ -317,16 +323,16 @@ object CommandExecution {
     }
 
     private suspend fun executeMultimediaManagement(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context,
     ): JsonObject {
-        val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
+        val action = (args["action"] as? JsonPrimitive)?.contentOrNull
             ?: return buildJsonObject {
                 put("success", false)
                 put("error", "A valid multimedia management action is required.")
             }
-        val actionCall = managementActionCall(
-            call,
+        val actionArgs = managementActionArgs(
+            args,
             action,
             useOperation = action in setOf(
                 "media_playback_control",
@@ -335,14 +341,14 @@ object CommandExecution {
             ),
         )
         return when (action) {
-            "media_playback_control" -> executeMediaPlaybackControl(actionCall, context)
-            "media_volume_control" -> executeMediaVolumeControl(actionCall, context)
+            "media_playback_control" -> executeMediaPlaybackControl(actionArgs, context)
+            "media_volume_control" -> executeMediaVolumeControl(actionArgs, context)
             "get_media_status" -> executeGetMediaStatus(context)
-            "search_stream" -> StreamToolExecutor.executeSearch(call)
-            "get_stream_info" -> StreamToolExecutor.executeVideoInfo(call)
-            "play_stream_audio" -> StreamToolExecutor.executePlayAudio(call)
-            "play_stream_video" -> StreamToolExecutor.executePlayVideo(call)
-            "control_stream_playback" -> StreamToolExecutor.executeControlAudio(actionCall)
+            "search_stream" -> StreamToolExecutor.executeSearch(args)
+            "get_stream_info" -> StreamToolExecutor.executeVideoInfo(args)
+            "play_stream_audio" -> StreamToolExecutor.executePlayAudio(args)
+            "play_stream_video" -> StreamToolExecutor.executePlayVideo(args)
+            "control_stream_playback" -> StreamToolExecutor.executeControlAudio(actionArgs)
             else -> buildJsonObject {
                 put("success", false)
                 put("error", "Unknown multimedia management action '$action'.")
@@ -350,8 +356,8 @@ object CommandExecution {
         }
     }
 
-    private fun executeNairaInformation(call: FunctionCall): JsonObject {
-        val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
+    private fun executeNairaInformation(args: JsonObject): JsonObject {
+        val action = (args["action"] as? JsonPrimitive)?.contentOrNull
             ?: return buildJsonObject {
                 put("success", false)
                 put("error", "A valid Naira information action is required.")
@@ -362,19 +368,19 @@ object CommandExecution {
                 put("error", "Unknown Naira information action '$action'.")
             }
         }
-        return executeNairaDeveloperInfo(managementActionCall(call, action))
+        return executeNairaDeveloperInfo(managementActionArgs(args, action))
     }
 
-    private suspend fun executeWikipediaManagement(call: FunctionCall): JsonObject {
-        val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
+    private suspend fun executeWikipediaManagement(args: JsonObject): JsonObject {
+        val action = (args["action"] as? JsonPrimitive)?.contentOrNull
             ?: return buildJsonObject {
                 put("success", false)
                 put("error", "A valid Wikipedia management action is required.")
             }
-        val actionCall = managementActionCall(call, action)
+        val actionArgs = managementActionArgs(args, action)
         return when (action) {
-            "search_wikipedia" -> WikipediaToolExecutor.search(actionCall)
-            "read_wikipedia_article" -> WikipediaToolExecutor.readArticle(actionCall)
+            "search_wikipedia" -> WikipediaToolExecutor.search(actionArgs)
+            "read_wikipedia_article" -> WikipediaToolExecutor.readArticle(actionArgs)
             else -> buildJsonObject {
                 put("success", false)
                 put("error", "Unknown Wikipedia management action '$action'.")
@@ -383,19 +389,19 @@ object CommandExecution {
     }
 
     private suspend fun executeLiveCricketReport(
-        call: FunctionCall,
+        args: JsonObject,
         cricketToolExecutor: CricketToolExecutor,
     ): JsonObject {
-        val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
+        val action = (args["action"] as? JsonPrimitive)?.contentOrNull
             ?: return buildJsonObject {
                 put("success", false)
                 put("error", "A valid cricket information action is required.")
             }
-        val actionCall = managementActionCall(call, action)
+        val actionArgs = managementActionArgs(args, action)
         return when (action) {
             "get_live_cricket_scores" -> cricketToolExecutor.getLiveScores()
-            "get_cricket_matches" -> cricketToolExecutor.getMatches(actionCall)
-            "get_cricket_scorecard" -> cricketToolExecutor.getScorecard(actionCall)
+            "get_cricket_matches" -> cricketToolExecutor.getMatches(actionArgs)
+            "get_cricket_scorecard" -> cricketToolExecutor.getScorecard(actionArgs)
             else -> buildJsonObject {
                 put("success", false)
                 put("error", "Unknown cricket information action '$action'.")
@@ -404,19 +410,19 @@ object CommandExecution {
     }
 
     private fun executeRandomManagement(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context,
     ): JsonObject {
-        val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
+        val action = (args["action"] as? JsonPrimitive)?.contentOrNull
             ?: return buildJsonObject {
                 put("success", false)
                 put("error", "A valid random management action is required.")
             }
-        val actionCall = managementActionCall(call, action)
+        val actionArgs = managementActionArgs(args, action)
         return when (action) {
-            "random_number" -> RandomToolExecutor.executeRandomNumber(actionCall)
-            "random_boolean" -> RandomToolExecutor.executeRandomBoolean(actionCall)
-            "random_picture" -> RandomToolExecutor.executeRandomPicture(actionCall, context).response
+            "random_number" -> RandomToolExecutor.executeRandomNumber(actionArgs)
+            "random_boolean" -> RandomToolExecutor.executeRandomBoolean(actionArgs)
+            "random_picture" -> RandomToolExecutor.executeRandomPicture(actionArgs, context).response
             else -> buildJsonObject {
                 put("success", false)
                 put("error", "Unknown random management action '$action'.")
@@ -425,17 +431,17 @@ object CommandExecution {
     }
 
     private fun executeDeviceManagement(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context,
     ): JsonObject {
-        val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
+        val action = (args["action"] as? JsonPrimitive)?.contentOrNull
             ?: return buildJsonObject {
                 put("success", false)
                 put("error", "A valid device management action is required.")
             }
 
-        val actionCall = managementActionCall(
-            call,
+        val actionArgs = managementActionArgs(
+            args,
             action,
             useOperation = action in setOf(
                 "control_flashlight",
@@ -444,12 +450,12 @@ object CommandExecution {
             ),
         )
         return when (action) {
-            "get_current_time" -> executeGetCurrentTime(actionCall)
-            "get_device_info" -> executeGetDeviceInfo(actionCall, context)
-            "control_flashlight" -> executeFlashlightControl(actionCall, context)
-            "control_bluetooth" -> executeBluetoothControl(actionCall, context)
-            "control_wifi" -> executeWifiControl(actionCall, context)
-            "check_app_installed" -> executeCheckAppInstalled(actionCall, context)
+            "get_current_time" -> executeGetCurrentTime(actionArgs)
+            "get_device_info" -> executeGetDeviceInfo(actionArgs, context)
+            "control_flashlight" -> executeFlashlightControl(actionArgs, context)
+            "control_bluetooth" -> executeBluetoothControl(actionArgs, context)
+            "control_wifi" -> executeWifiControl(actionArgs, context)
+            "check_app_installed" -> executeCheckAppInstalled(actionArgs, context)
             else -> buildJsonObject {
                 put("success", false)
                 put("error", "Unknown device management action '$action'.")
@@ -458,28 +464,21 @@ object CommandExecution {
     }
 
     private suspend fun executePhoneControl(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context,
     ): JsonObject {
-        val action = (call.args["action"] as? JsonPrimitive)?.contentOrNull
+        val action = (args["action"] as? JsonPrimitive)?.contentOrNull
             ?: return buildJsonObject {
                 put("success", false)
                 put("error", "A valid phone control action is required.")
             }
-        val actionCall = phoneActionCall(call)
 
         return when (action) {
-            "read_screen" -> executeReadScreenText(
-                actionCall.copy(name = "read_screen_text"),
-                context,
-            )
-            "capture_screen" -> executeCaptureScreen(
-                actionCall.copy(name = "capture_screen"),
-                context,
-            )
+            "read_screen" -> executeReadScreenText(phoneActionArgs(args), context)
+            "capture_screen" -> executeCaptureScreen(phoneActionArgs(args), context)
             "tap" -> {
-                val tapCount = (call.args["tap_count"] as? JsonPrimitive)?.intOrNull ?: 1
-                val target = (call.args["target"] as? JsonPrimitive)?.contentOrNull
+                val tapCount = (args["tap_count"] as? JsonPrimitive)?.intOrNull ?: 1
+                val target = (args["target"] as? JsonPrimitive)?.contentOrNull
                 if (!target.isNullOrBlank() && tapCount == 2) {
                     return buildJsonObject {
                         put("success", false)
@@ -492,7 +491,7 @@ object CommandExecution {
                     else -> "tap"
                 }
                 executePerformScreenAction(
-                    phoneActionCall(call, screenAction, removeTapCount = true),
+                    phoneActionArgs(args, screenAction, removeTapCount = true),
                     context,
                 )
             }
@@ -500,41 +499,40 @@ object CommandExecution {
             "notifications", "quick_settings" -> {
                 val screenAction = if (action == "set_text") "type_text" else action
                 executePerformScreenAction(
-                    phoneActionCall(call, screenAction),
+                    phoneActionArgs(args, screenAction),
                     context,
                 )
             }
             "scroll" -> {
-                val direction = (call.args["direction"] as? JsonPrimitive)?.contentOrNull
+                val direction = (args["direction"] as? JsonPrimitive)?.contentOrNull
                 val screenAction = when (direction) {
                     "up" -> "scroll_up"
                     "down" -> "scroll_down"
                     else -> "scroll_element"
                 }
                 executePerformScreenAction(
-                    phoneActionCall(call, screenAction),
+                    phoneActionArgs(args, screenAction),
                     context,
                 )
             }
             "list_apps" -> executeListInstalledApps(
-                actionCall.copy(name = "list_installed_apps"),
+                managementActionArgs(args, action),
                 context,
             )
             "open_app" -> executeOpenApp(
-                actionCall.copy(name = "open_app"),
+                managementActionArgs(args, action),
                 context,
             )
             "phone_alert_control" -> executePhoneAlertControl(
-                phoneActionCall(call, operationAsAction = true)
-                    .copy(name = "phone_alert_control"),
+                phoneActionArgs(args, operationAsAction = true),
                 context,
             )
             "show_notification" -> executeShowNotification(
-                actionCall.copy(name = "show_notification"),
+                managementActionArgs(args, action),
                 context,
             )
             "show_toast" -> executeShowToast(
-                actionCall.copy(name = "show_toast"),
+                managementActionArgs(args, action),
                 context,
             )
             else -> buildJsonObject {
@@ -544,13 +542,13 @@ object CommandExecution {
         }
     }
 
-    private fun phoneActionCall(
-        call: FunctionCall,
+    private fun phoneActionArgs(
+        args: JsonObject,
         innerAction: String? = null,
         operationAsAction: Boolean = false,
         removeTapCount: Boolean = false,
-    ): FunctionCall {
-        val arguments = call.args.toMutableMap()
+    ): JsonObject {
+        val arguments = args.toMutableMap()
         arguments.remove("action")
         if (operationAsAction) {
             arguments.remove("operation")?.let { arguments["action"] = it }
@@ -558,23 +556,20 @@ object CommandExecution {
             arguments["action"] = JsonPrimitive(innerAction)
         }
         if (removeTapCount) arguments.remove("tap_count")
-        return call.copy(args = JsonObject(arguments))
+        return JsonObject(arguments)
     }
 
-    private fun managementActionCall(
-        call: FunctionCall,
+    private fun managementActionArgs(
+        args: JsonObject,
         action: String,
         useOperation: Boolean = false,
-    ): FunctionCall {
-        val arguments = call.args.toMutableMap()
+    ): JsonObject {
+        val arguments = args.toMutableMap()
         arguments.remove("action")
         if (useOperation) {
             arguments.remove("operation")?.let { arguments["action"] = it }
         }
-        return call.copy(
-            name = action,
-            args = JsonObject(arguments),
-        )
+        return JsonObject(arguments)
     }
 
     /**
@@ -583,10 +578,10 @@ object CommandExecution {
      * Rejects null, numbers, booleans, arrays, and objects.
      */
     internal fun jsonStringArg(
-        call: FunctionCall,
+        args: JsonObject,
         key: String,
     ): String? {
-        val primitive = call.args[key] as? JsonPrimitive
+        val primitive = args[key] as? JsonPrimitive
             ?: return null
 
         if (!primitive.isString) return null
@@ -596,14 +591,14 @@ object CommandExecution {
         }
     }
 
-    val definitions: List<ToolBlueprint>
+    val definitions: List<ToolDefinition>
         get() = ToolRegistry.definitions
 
-    fun definitionsFor(context: Context): List<ToolBlueprint> {
+    fun definitionsFor(context: Context): List<ToolDefinition> {
         val enabled = ToolRegistry.definitionsForInstalledCustomPlugins(installedCustomPluginIds(context))
         return when (terminalAvailability(context)) {
             TerminalAvailability.AVAILABLE -> enabled
-            else -> enabled.filterNot { it.name == TERMINAL_MANAGEMENT_TOOL_NAME }
+            else -> enabled.filterNot { it.function.name == TERMINAL_MANAGEMENT_TOOL_NAME }
         }
     }
 
@@ -645,7 +640,7 @@ object CommandExecution {
      */
     fun executor(
         context: Context,
-    ): suspend (FunctionCall) -> JsonObject {
+    ): suspend (String, JsonObject) -> JsonObject {
 
         val appContext = context.applicationContext
         val weatherApiKeyStorage = ApiKeyStorage(appContext)
@@ -667,49 +662,48 @@ object CommandExecution {
         val reminderStore by lazy { RepositoryReminderStore(reminderRepo) }
         val alarmStore by lazy { AndroidAlarmStore(appContext, alarmRepo) }
 
-        return { call ->
+        return { name, args ->
 
             try {
-                when (call.name) {
+                when (name) {
 
                     // ── Time & Device ─────────────────────────────
 
                     "live_weather_report" ->
                         executeWeatherReport(
-                            call,
+                            args,
                             authService.currentUser()?.uid
                                 ?.let(weatherApiKeyStorage::getWeatherApiKey)
                                 .orEmpty(),
                         )
 
                     "device_management" ->
-                        executeDeviceManagement(call, appContext)
+                        executeDeviceManagement(args, appContext)
 
                     "random_management" ->
-                        executeRandomManagement(call, appContext)
+                        executeRandomManagement(args, appContext)
 
                     // ── Naira information ───────────────────────
 
                     "naira_information" ->
-                        executeNairaInformation(call)
+                        executeNairaInformation(args)
 
                     // ── Cricket ───────────────────────────────────
 
                     "live_cricket_report" ->
-                        executeLiveCricketReport(call, cricketToolExecutor)
+                        executeLiveCricketReport(args, cricketToolExecutor)
 
                     // ── Wikipedia ─────────────────────────────────
 
                     "wikipedia_management" ->
-                        executeWikipediaManagement(call)
-
-                    // ── Applications ──────────────────────────────
+                        executeWikipediaManagement(args)
 
                     // ── Communication ─────────────────────────────
 
                     "communicate_management" ->
                         executeCommunicationManagement(
-                            call,
+                            name,
+                            args,
                             appContext,
                             emailContactStorage,
                             authService.currentUser()?.uid,
@@ -718,57 +712,53 @@ object CommandExecution {
                     // ── Media ──────────────────────────────────────
 
                     "multimedia_management" ->
-                        executeMultimediaManagement(call, appContext)
-
-                    // ── Device Toggles ─────────────────────────────
+                        executeMultimediaManagement(args, appContext)
 
                     // ── Calendar ───────────────────────────────────
 
                     "calendar_management" ->
-                        executeManagementCall(call, CalendarManagementArgs.serializer()) { args ->
-                            executeCalendarManagement(args, calendarStore)
+                        executeManagementCall(name, args, CalendarManagementArgs.serializer()) { decoded ->
+                            executeCalendarManagement(decoded, calendarStore)
                         }
 
                     // ── Alarms & Timers ────────────────────────────
 
                     "alarm_management" ->
-                        executeManagementCall(call, AlarmManagementArgs.serializer()) { args ->
-                            executeAlarmManagement(args, alarmStore)
+                        executeManagementCall(name, args, AlarmManagementArgs.serializer()) { decoded ->
+                            executeAlarmManagement(decoded, alarmStore)
                         }
 
                     // ── Reminders ──────────────────────────────────
 
                     "reminder_management" ->
-                        executeManagementCall(call, ReminderManagementArgs.serializer()) { args ->
-                            executeReminderManagement(args, reminderStore)
+                        executeManagementCall(name, args, ReminderManagementArgs.serializer()) { decoded ->
+                            executeReminderManagement(decoded, reminderStore)
                         }
 
                     // ── Notes ──────────────────────────────────────
 
                     "notes_management" ->
-                        executeManagementCall(call, NotesManagementArgs.serializer()) { args ->
-                            executeNotesManagement(args, notesStore)
+                        executeManagementCall(name, args, NotesManagementArgs.serializer()) { decoded ->
+                            executeNotesManagement(decoded, notesStore)
                         }
 
                     // ── To-do ──────────────────────────────────────
 
                     "todo_management" ->
-                        executeManagementCall(call, TodoManagementArgs.serializer()) { args ->
-                            executeTodoManagement(args, todoStore)
+                        executeManagementCall(name, args, TodoManagementArgs.serializer()) { decoded ->
+                            executeTodoManagement(decoded, todoStore)
                         }
 
                     "phone_control" ->
-                        executePhoneControl(call, appContext)
-
-                    // ── Screen Access ──────────────────────────────
+                        executePhoneControl(args, appContext)
 
                     // ── Unknown Tool ───────────────────────────────
 
                     else -> buildJsonObject {
                         put(
                             "error",
-                            "Unknown tool '${call.name}'. Available tools: " +
-                                    definitions.joinToString { it.name } + ".",
+                            "Unknown tool '$name'. Available tools: " +
+                                    definitions.joinToString { it.function.name } + ".",
                         )
                     }
                 }
@@ -780,7 +770,7 @@ object CommandExecution {
                 if (!currentCoroutineContext().isActive) throw timeout
                 buildJsonObject {
                     put("success", false)
-                    put("error", "Tool '${call.name}' timed out. Try a narrower request.")
+                    put("error", "Tool '$name' timed out. Try a narrower request.")
                 }
 
             } catch (cancelled: CancellationException) {
@@ -788,7 +778,7 @@ object CommandExecution {
                 throw cancelled
 
             } catch (exception: Exception) {
-                toolFailure(call.name, exception)
+                toolFailure(name, exception)
             }
         }
     }
@@ -807,4 +797,3 @@ private fun toolFailure(toolName: String, exception: Exception): JsonObject = bu
                         ),
     )
 }
-

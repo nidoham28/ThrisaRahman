@@ -1,9 +1,11 @@
-﻿package com.naira.assistant.tool.builtin
+package com.naira.assistant.tool.builtin
 
 import ai.koog.agents.core.tools.annotations.LLMDescription
-import com.naira.assistant.tool.domain.ToolBlueprint
+import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.domain.tool.ToolFunction
+import com.naira.assistant.domain.tool.ToolParameters
+import com.naira.assistant.domain.tool.ToolProperty
 import com.naira.assistant.tool.domain.callback.AlarmStore
-import com.naira.assistant.tool.domain.toolBlueprint
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.jsonObject
@@ -50,15 +52,34 @@ data class AlarmManagementArgs(
     val length_seconds: Int? = null,
 )
 
-fun alarmManagementToolBlueprint(): ToolBlueprint = toolBlueprint<AlarmManagementArgs>(
-    name = ALARM_MANAGEMENT_TOOL_NAME,
-    description = """
-        **Purpose:** Creates, reads, lists, updates, and deletes clock alarms, starts timers, and opens the Clock app.
-        **Mandatory trigger:** Use when the user asks to manage a clock alarm, countdown timer, or open the Clock alarm screen.
-        **No guessing:** Use exact IDs returned by alarm listings; keep the user's local clock time and repeat schedule.
-        **Do not use (negative rule):** Do not disable or delete alarms unless requested; deleting a local alarm may not remove its Android Clock counterpart.
-        **Prerequisites:** Use action `create_alarms`, `read_alarms`, `list_alarms`, `update_alarms`, `delete_alarms`, `set_timers`, or `show_alarms`.
-    """.trimIndent(),
+fun alarmManagementToolDefinition(): ToolDefinition = ToolDefinition(
+    function = ToolFunction(
+        name = ALARM_MANAGEMENT_TOOL_NAME,
+        description = """
+            **Purpose:** Creates, reads, lists, updates, and deletes clock alarms, starts timers, and opens the Clock app.
+            **Mandatory trigger:** Use when the user asks to manage a clock alarm, countdown timer, or open the Clock alarm screen.
+            **No guessing:** Use exact IDs returned by alarm listings; keep the user's local clock time and repeat schedule.
+            **Do not use (negative rule):** Do not disable or delete alarms unless requested; deleting a local alarm may not remove its Android Clock counterpart.
+            **Prerequisites:** Use action `create_alarms`, `read_alarms`, `list_alarms`, `update_alarms`, `delete_alarms`, `set_timers`, or `show_alarms`.
+        """.trimIndent(),
+        parameters = ToolParameters(
+            properties = mapOf(
+                "action" to ToolProperty("string", "Alarm capability to run. One of: create_alarms, read_alarms, list_alarms, update_alarms, delete_alarms, set_timers, show_alarms."),
+                "hour" to ToolProperty("integer", "Local 24-hour clock hour."),
+                "minute" to ToolProperty("integer", "Minute."),
+                "label" to ToolProperty("string", "Optional alarm or timer label."),
+                "days" to ToolProperty("string", "Optional repeat days, such as weekdays or mon,wed,fri."),
+                "vibrate" to ToolProperty("boolean", "Enable or disable vibration."),
+                "skip_ui" to ToolProperty("boolean", "Avoid opening Clock UI; defaults to true."),
+                "id" to ToolProperty("integer", "Existing alarm ID."),
+                "enabled_only" to ToolProperty("boolean", "Only return enabled alarms."),
+                "limit" to ToolProperty("integer", "Maximum results."),
+                "enabled" to ToolProperty("boolean", "Enable or disable the alarm."),
+                "length_seconds" to ToolProperty("integer", "Duration from 1 to 86400 seconds."),
+            ),
+            required = listOf("action"),
+        ),
+    ),
 )
 
 internal suspend fun executeAlarmManagement(

@@ -3,7 +3,6 @@ package com.naira.assistant.tool.database
 import com.naira.assistant.core.database.reminder.ReminderItem
 import com.naira.assistant.core.database.reminder.ReminderRepository
 import com.naira.assistant.core.tools.executor.ReminderToolExecutor
-import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.tool.domain.callback.ReminderStore
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -17,7 +16,6 @@ class RepositoryReminderStore(
 ) : ReminderStore {
 
     override suspend fun execute(action: String, arguments: JsonObject): JsonObject {
-        val call = FunctionCall(name = action, args = arguments)
         return when (action) {
             "read_reminders" -> {
                 val id = (arguments["id"] as? JsonPrimitive)
@@ -31,13 +29,13 @@ class RepositoryReminderStore(
                     put("reminder", Json.encodeToJsonElement(ReminderItem.serializer(), reminder))
                 }
             }
-            "create_reminders" -> ReminderToolExecutor.executeCreateReminder(call, repository)
-            "update_reminders" -> ReminderToolExecutor.executeUpdateReminder(call, repository)
-            "delete_reminders" -> ReminderToolExecutor.executeDeleteReminder(call, repository)
-            "list_reminders" -> ReminderToolExecutor.executeListReminders(call, repository)
-            "search_reminders" -> ReminderToolExecutor.executeSearchReminders(call, repository)
-            "snooze_reminders" -> ReminderToolExecutor.executeSnoozeReminder(call, repository)
-            "mark_reminders_done" -> ReminderToolExecutor.executeMarkReminderDone(call, repository)
+            "create_reminders" -> ReminderToolExecutor.executeCreateReminder(arguments, repository)
+            "update_reminders" -> ReminderToolExecutor.executeUpdateReminder(arguments, repository)
+            "delete_reminders" -> ReminderToolExecutor.executeDeleteReminder(arguments, repository)
+            "list_reminders" -> ReminderToolExecutor.executeListReminders(arguments, repository)
+            "search_reminders" -> ReminderToolExecutor.executeSearchReminders(arguments, repository)
+            "snooze_reminders" -> ReminderToolExecutor.executeSnoozeReminder(arguments, repository)
+            "mark_reminders_done" -> ReminderToolExecutor.executeMarkReminderDone(arguments, repository)
             else -> error("Unknown reminder action.")
         }
     }

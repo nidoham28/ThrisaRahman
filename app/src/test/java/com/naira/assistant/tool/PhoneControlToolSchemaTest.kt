@@ -1,6 +1,8 @@
 package com.naira.assistant.tool
 
-import com.naira.assistant.tool.domain.toKotlinxJsonObject
+import com.naira.assistant.domain.tool.name
+import com.naira.assistant.domain.tool.description
+import com.naira.assistant.domain.tool.parameters
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -14,7 +16,7 @@ class PhoneControlToolSchemaTest {
     @Test
     fun `phone actions share one registered schema`() {
         val phoneControl = requireNotNull(ToolRegistry.find("phone_control"))
-        val parameters = phoneControl.parameters.toKotlinxJsonObject()
+        val parameters = phoneControl.parameters
         val properties = parameters.getValue("properties").jsonObject
         val actions = properties.getValue("action").jsonObject
             .getValue("enum").jsonArray.map { it.jsonPrimitive.content }.toSet()

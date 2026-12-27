@@ -1,9 +1,11 @@
 package com.naira.assistant.tool.builtin
 
 import ai.koog.agents.core.tools.annotations.LLMDescription
-import com.naira.assistant.tool.domain.ToolBlueprint
+import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.domain.tool.ToolFunction
+import com.naira.assistant.domain.tool.ToolParameters
+import com.naira.assistant.domain.tool.ToolProperty
 import com.naira.assistant.tool.domain.callback.NotesStore
-import com.naira.assistant.tool.domain.toolBlueprint
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -42,15 +44,31 @@ data class NotesManagementArgs(
     val query: String? = null,
 )
 
-fun notesManagementToolBlueprint(): ToolBlueprint = toolBlueprint<NotesManagementArgs>(
-    name = NOTES_MANAGEMENT_TOOL_NAME,
-    description = """
-        **Purpose:** Creates, reads, updates, searches, lists, and deletes saved user notes.
-        **Mandatory trigger:** Use for notes that the user asked to save, find, edit, list, or remove.
-        **No guessing:** Use exact IDs from note results; do not infer which note to change.
-        **Do not use (negative rule):** Do not store or delete a note unless the action matches the user's intent.
-        **Prerequisites:** Use action `create_notes`, `read_notes`, `update_notes`, `delete_notes`, `list_notes`, or `search_notes`; confirm destructive actions are explicitly requested.
-    """.trimIndent(),
+fun notesManagementToolDefinition(): ToolDefinition = ToolDefinition(
+    function = ToolFunction(
+        name = NOTES_MANAGEMENT_TOOL_NAME,
+        description = """
+            **Purpose:** Creates, reads, updates, searches, lists, and deletes saved user notes.
+            **Mandatory trigger:** Use for notes that the user asked to save, find, edit, list, or remove.
+            **No guessing:** Use exact IDs from note results; do not infer which note to change.
+            **Do not use (negative rule):** Do not store or delete a note unless the action matches the user's intent.
+            **Prerequisites:** Use action `create_notes`, `read_notes`, `update_notes`, `delete_notes`, `list_notes`, or `search_notes`; confirm destructive actions are explicitly requested.
+        """.trimIndent(),
+        parameters = ToolParameters(
+            properties = mapOf(
+                "action" to ToolProperty("string", "Notes capability to run. One of: read_notes, create_notes, update_notes, delete_notes, list_notes, search_notes."),
+                "id" to ToolProperty("integer", "Existing note ID."),
+                "title" to ToolProperty("string", "Concise note title or replacement title."),
+                "content" to ToolProperty("string", "Note body or replacement body."),
+                "tags" to ToolProperty("array", "Short note tags.", items = ToolProperty("string", "A note tag.")),
+                "pinned" to ToolProperty("boolean", "Whether the note is pinned."),
+                "color" to ToolProperty("string", "Optional note color label."),
+                "limit" to ToolProperty("integer", "Maximum results (1-100; default 20)."),
+                "query" to ToolProperty("string", "Non-empty search query."),
+            ),
+            required = listOf("action"),
+        ),
+    ),
 )
 
 internal suspend fun executeNotesManagement(

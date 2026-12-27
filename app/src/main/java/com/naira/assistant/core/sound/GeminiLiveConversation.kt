@@ -9,7 +9,6 @@ import com.naira.assistant.core.sound.live.GeminiLiveFunctionDeclaration
 import com.naira.assistant.core.sound.live.GeminiLiveFunctionResponse
 import com.naira.assistant.core.sound.live.GeminiLiveSession
 import com.naira.assistant.core.sound.live.GeminiLiveSessionConfig
-import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.SpeechSettingsStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -19,14 +18,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
-import java.io.Closeable
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -55,7 +52,7 @@ class GeminiLiveConversation(
     /** Function declarations the live model may call. */
     private val functionDeclarations: () -> List<GeminiLiveFunctionDeclaration>,
     /** Executes one function call through the app tool policy. */
-    private val executeTool: suspend (FunctionCall) -> JsonObject,
+    private val executeTool: suspend (String, JsonObject) -> JsonObject,
     /** Notified with the user's utterance once the server-transcribed turn completes. */
     private val onUserTranscript: (String) -> Unit = {},
     /** Notified with the model's own transcript when its spoken turn finishes. */
@@ -352,13 +349,7 @@ class GeminiLiveConversation(
                 // Tool executors touch the filesystem, network and device APIs, so they
                 // must never run on the main dispatcher the session scope uses.
                 withContext(Dispatchers.IO) {
-                    executeTool(
-                        FunctionCall(
-                            id = call.id.takeIf(String::isNotBlank) ?: nextCallId(),
-                            name = call.name,
-                            args = call.args,
-                        ),
-                    )
+                    executeTool(call.name, call.args)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

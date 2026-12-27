@@ -145,7 +145,7 @@ fun PluginsScreen(
     }
     val marketPlugins = remember(definitions, configuredKeys) {
         ConfigurablePlugins.map { plugin ->
-            val available = plugin.toolNames.all { name -> definitions.any { it.name == name } }
+            val available = plugin.toolNames.all { name -> definitions.any { it.function.name == name } }
             MarketPluginStatus(
                 plugin = plugin,
                 available = available,

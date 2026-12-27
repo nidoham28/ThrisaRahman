@@ -1,29 +1,31 @@
 package com.naira.assistant.core.tools
 
-import com.naira.assistant.tool.domain.ToolBlueprint
-import com.naira.assistant.tool.domain.toolBlueprint
+import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.domain.tool.ToolFunction
+import com.naira.assistant.domain.tool.ToolParameters
+import com.naira.assistant.domain.tool.ToolProperty
+import com.naira.assistant.domain.tool.name
 import com.naira.assistant.tool.util.ToolSearchEngine
-import kotlinx.serialization.Serializable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolSearchEngineTest {
-    @Serializable
-    private data class QueryArgs(val query: String)
-
-    @Serializable
-    private data class TimezoneArgs(val timezone: String)
 
     private fun tool(
         name: String,
         description: String,
         argumentName: String = "query",
-    ): ToolBlueprint = if (argumentName == "timezone") {
-        toolBlueprint<TimezoneArgs>(name = name, description = description)
-    } else {
-        toolBlueprint<QueryArgs>(name = name, description = description)
-    }
+    ): ToolDefinition = ToolDefinition(
+        function = ToolFunction(
+            name = name,
+            description = description,
+            parameters = ToolParameters(
+                properties = mapOf(argumentName to ToolProperty("string", "argument")),
+                required = listOf(argumentName),
+            ),
+        ),
+    )
 
     @Test
     fun `keyword ranking prioritizes relevant tools and respects topK`() {

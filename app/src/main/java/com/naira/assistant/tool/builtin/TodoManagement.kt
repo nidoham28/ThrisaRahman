@@ -1,9 +1,11 @@
 package com.naira.assistant.tool.builtin
 
 import ai.koog.agents.core.tools.annotations.LLMDescription
-import com.naira.assistant.tool.domain.ToolBlueprint
+import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.domain.tool.ToolFunction
+import com.naira.assistant.domain.tool.ToolParameters
+import com.naira.assistant.domain.tool.ToolProperty
 import com.naira.assistant.tool.domain.callback.TodoStore
-import com.naira.assistant.tool.domain.toolBlueprint
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -57,15 +59,33 @@ data class TodoManagementArgs(
     val limit: Int? = null,
 )
 
-fun todoManagementToolBlueprint(): ToolBlueprint = toolBlueprint<TodoManagementArgs>(
-    name = TODO_MANAGEMENT_TOOL_NAME,
-    description = """
-        **Purpose:** Creates, reads, updates, lists, searches, completes, reopens, and deletes user todos.
-        **Mandatory trigger:** Use for tasks the user wants to save, find, edit, complete, reopen, list, or remove.
-        **No guessing:** Use exact IDs from todo results; do not infer which todo to change.
-        **Do not use (negative rule):** Do not delete or complete a todo unless the user's request explicitly matches that action.
-        **Prerequisites:** Use action `create_todos`, `read_todos`, `update_todos`, `delete_todos`, `list_todos`, `search_todos`, `mark_todos_done`, or `mark_todos_undone`.
-    """.trimIndent(),
+fun todoManagementToolDefinition(): ToolDefinition = ToolDefinition(
+    function = ToolFunction(
+        name = TODO_MANAGEMENT_TOOL_NAME,
+        description = """
+            **Purpose:** Creates, reads, updates, lists, searches, completes, reopens, and deletes user todos.
+            **Mandatory trigger:** Use for tasks the user wants to save, find, edit, complete, reopen, list, or remove.
+            **No guessing:** Use exact IDs from todo results; do not infer which todo to change.
+            **Do not use (negative rule):** Do not delete or complete a todo unless the user's request explicitly matches that action.
+            **Prerequisites:** Use action `create_todos`, `read_todos`, `update_todos`, `delete_todos`, `list_todos`, `search_todos`, `mark_todos_done`, or `mark_todos_undone`.
+        """.trimIndent(),
+        parameters = ToolParameters(
+            properties = mapOf(
+                "action" to ToolProperty("string", "Todo capability to run. One of: read_todos, create_todos, update_todos, delete_todos, list_todos, search_todos, mark_todos_done, mark_todos_undone."),
+                "id" to ToolProperty("integer", "Existing todo ID."),
+                "title" to ToolProperty("string", "Concise todo title or replacement title."),
+                "notes" to ToolProperty("string", "Optional todo details."),
+                "due_at_ms" to ToolProperty("integer", "Optional positive Unix timestamp in milliseconds."),
+                "priority" to ToolProperty("string", "Todo priority. One of: low, normal, high, urgent."),
+                "tags" to ToolProperty("array", "Short todo tags.", items = ToolProperty("string", "A todo tag.")),
+                "list_name" to ToolProperty("string", "Optional todo list name."),
+                "done" to ToolProperty("boolean", "Completion state."),
+                "query" to ToolProperty("string", "Non-empty search query."),
+                "limit" to ToolProperty("integer", "Maximum results."),
+            ),
+            required = listOf("action"),
+        ),
+    ),
 )
 
 internal suspend fun executeTodoManagement(

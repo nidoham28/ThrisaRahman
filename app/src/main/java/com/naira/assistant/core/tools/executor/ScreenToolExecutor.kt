@@ -10,7 +10,6 @@ import android.net.Uri
 import com.naira.assistant.core.service.screen.NairaAccessibilityService
 import com.naira.assistant.core.tools.executor.AppToolExecutor.executeOpenApp
 import com.naira.assistant.tool.CommandExecution.jsonStringArg
-import com.naira.assistant.domain.FunctionCall
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -72,7 +71,7 @@ object ScreenToolExecutor {
 
     @Suppress("UNUSED_PARAMETER")
     suspend fun executeCaptureScreen(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context,
     ): JsonObject {
         val service = NairaAccessibilityService.awaitInstance(context)
@@ -176,7 +175,7 @@ object ScreenToolExecutor {
 
     @Suppress("UNUSED_PARAMETER")
     suspend fun executeReadScreenText(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context,
     ): JsonObject {
         val service = NairaAccessibilityService.awaitInstance(context)
@@ -214,13 +213,13 @@ object ScreenToolExecutor {
 
     @Suppress("UNUSED_PARAMETER")
     suspend fun executePerformScreenAction(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context,
     ): JsonObject {
         val service = NairaAccessibilityService.awaitInstance(context)
             ?: return screenAccessUnavailable(context)
 
-        val action = jsonStringArg(call, "action")
+        val action = jsonStringArg(args, "action")
             ?.trim()
             ?.lowercase()
             ?: return error("A screen action is required.")
@@ -228,21 +227,21 @@ object ScreenToolExecutor {
         return try {
             when (action) {
 
-                "tap" -> withPoint(call, service) { x, y ->
+                "tap" -> withPoint(args, service) { x, y ->
                     service.tap(x, y).toResult(
                         "tap",
                         "Tapped the screen at (${x.toInt()}, ${y.toInt()})."
                     )
                 }
 
-                "double_tap" -> withPoint(call, service) { x, y ->
+                "double_tap" -> withPoint(args, service) { x, y ->
                     service.doubleTap(x, y).toResult(
                         "double_tap",
                         "Double-tapped the screen at (${x.toInt()}, ${y.toInt()})."
                     )
                 }
 
-                "long_press" -> withPoint(call, service) { x, y ->
+                "long_press" -> withPoint(args, service) { x, y ->
                     service.longPress(x, y).toResult(
                         "long_press",
                         "Long-pressed the screen at (${x.toInt()}, ${y.toInt()})."
@@ -250,8 +249,8 @@ object ScreenToolExecutor {
                 }
 
                 "click_element" -> {
-                    val target = if (call.args.containsKey("target")) {
-                        jsonStringArg(call, "target")
+                    val target = if (args.containsKey("target")) {
+                        jsonStringArg(args, "target")
                             ?.trim()
                             ?.takeIf(String::isNotEmpty)
                             ?: return error("'target' must be a non-empty string.")
@@ -268,7 +267,7 @@ object ScreenToolExecutor {
                     )
                 }
 
-                "swipe" -> withSwipe(call, service) {
+                "swipe" -> withSwipe(args, service) {
                         x1, y1, x2, y2, durationMs ->
 
                     service.swipe(
@@ -284,7 +283,7 @@ object ScreenToolExecutor {
                     )
                 }
 
-                "scroll_element" -> scrollElement(service, call)
+                "scroll_element" -> scrollElement(service, args)
 
                 "scroll_up", "scroll_down" -> scroll(service, action)
 
@@ -308,7 +307,7 @@ object ScreenToolExecutor {
                     AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
                 ).toResult("quick_settings", "Requested Quick Settings.")
 
-                "type_text" -> executeTypeText(service, call)
+                "type_text" -> executeTypeText(service, args)
 
                 else -> error(
                     "Unknown screen action '$action'. Supported actions: " +
@@ -333,34 +332,34 @@ object ScreenToolExecutor {
     // ------------------------------------------------------------------
 
     suspend fun executeComputerUseAction(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context,
     ): JsonObject {
         val service = NairaAccessibilityService.awaitInstance(context)
             ?: return screenAccessUnavailable(context)
 
-        val actionName = call.name.trim().lowercase()
+        val actionName = jsonStringArg(args, "action").orEmpty().trim().lowercase()
 
         val actionResult = try {
             when (actionName) {
 
-                "open_app" -> executeOpenApp(call, context)
+                "open_app" -> executeOpenApp(args, context)
 
-                "click" -> withNormalizedPoint(call, service) { x, y ->
+                "click" -> withNormalizedPoint(args, service) { x, y ->
                     service.tap(x, y).toResult(
                         "click",
                         "Tapped the requested screen position."
                     )
                 }
 
-                "double_click" -> withNormalizedPoint(call, service) { x, y ->
+                "double_click" -> withNormalizedPoint(args, service) { x, y ->
                     service.doubleTap(x, y).toResult(
                         "double_click",
                         "Double-tapped the requested screen position."
                     )
                 }
 
-                "triple_click" -> withNormalizedPoint(call, service) { x, y ->
+                "triple_click" -> withNormalizedPoint(args, service) { x, y ->
                     repeat(3) { index ->
                         if (index > 0) delay(100)
 
@@ -379,23 +378,23 @@ object ScreenToolExecutor {
                 }
 
                 "long_press", "right_click" ->
-                    withNormalizedPoint(call, service) { x, y ->
+                    withNormalizedPoint(args, service) { x, y ->
                         service.longPress(x, y).toResult(
                             actionName,
                             "Long-pressed the requested screen position."
                         )
                     }
 
-                "scroll" -> executeComputerUseScroll(call, service)
+                "scroll" -> executeComputerUseScroll(args, service)
 
-                "swipe", "drag" -> executeComputerUseSwipe(call, service)
+                "swipe", "drag" -> executeComputerUseSwipe(args, service)
 
-                "type" -> executeComputerUseType(call, service)
+                "type" -> executeComputerUseType(args, service)
 
                 "keypress", "press_key" ->
-                    executeComputerUseKeypress(call, service)
+                    executeComputerUseKeypress(args, service)
 
-                "navigate" -> executeComputerUseNavigate(call, context)
+                "navigate" -> executeComputerUseNavigate(args, context)
 
                 "go_back" -> service.performGlobal(
                     AccessibilityService.GLOBAL_ACTION_BACK
@@ -403,7 +402,7 @@ object ScreenToolExecutor {
 
                 "wait" -> {
                     val seconds = (
-                            extractNumberArg(call, "seconds") ?: 1.0
+                            extractNumberArg(args, "seconds") ?: 1.0
                             ).coerceIn(0.1, 5.0)
 
                     delay((seconds * 1000).toLong())
@@ -437,7 +436,7 @@ object ScreenToolExecutor {
         // This gives the model useful information about the current state.
         val captureResponse = try {
             executeCaptureScreen(
-                FunctionCall(name = "capture_screen"),
+                JsonObject(emptyMap()),
                 context
             )
         } catch (cancelled: CancellationException) {
@@ -478,17 +477,17 @@ object ScreenToolExecutor {
 
     private suspend fun executeTypeText(
         service: NairaAccessibilityService,
-        call: FunctionCall,
+        args: JsonObject,
     ): JsonObject {
-        val text = jsonStringArg(call, "text")
+        val text = jsonStringArg(args, "text")
             ?: return error("Provide the text to enter.")
 
         if (text.isEmpty()) {
             return error("The text to enter cannot be empty.")
         }
 
-        val target = if (call.args.containsKey("target")) {
-            jsonStringArg(call, "target")
+        val target = if (args.containsKey("target")) {
+            jsonStringArg(args, "target")
                 ?.trim()
                 ?.takeIf(String::isNotEmpty)
                 ?: return error("'target' must be a non-empty string.")
@@ -521,18 +520,18 @@ object ScreenToolExecutor {
     }
 
     private suspend fun executeComputerUseType(
-        call: FunctionCall,
+        args: JsonObject,
         service: NairaAccessibilityService,
     ): JsonObject {
-        val text = jsonStringArg(call, "text")
+        val text = jsonStringArg(args, "text")
             ?: return error("The Computer Use type action did not include text.")
 
         if (text.isEmpty()) {
             return error("The text to enter cannot be empty.")
         }
 
-        val x = extractNumberArg(call, "x")
-        val y = extractNumberArg(call, "y")
+        val x = extractNumberArg(args, "x")
+        val y = extractNumberArg(args, "y")
 
         if ((x == null) != (y == null)) {
             return error("Provide both x and y coordinates, or neither.")
@@ -555,7 +554,7 @@ object ScreenToolExecutor {
             return error("No editable text field could receive the requested text.")
         }
 
-        val pressEnter = call.args["press_enter"]
+        val pressEnter = args["press_enter"]
             ?.jsonPrimitive
             ?.booleanOrNull == true
 
@@ -584,11 +583,11 @@ object ScreenToolExecutor {
     // ------------------------------------------------------------------
 
     private suspend fun executeComputerUseKeypress(
-        call: FunctionCall,
+        args: JsonObject,
         service: NairaAccessibilityService,
     ): JsonObject {
         val key = listOf("key", "key_name", "keycode")
-            .firstNotNullOfOrNull { jsonStringArg(call, it) }
+            .firstNotNullOfOrNull { jsonStringArg(args, it) }
             ?.trim()
             ?.uppercase()
             ?: return error("The Computer Use keypress action did not include a key.")
@@ -620,11 +619,11 @@ object ScreenToolExecutor {
     // ------------------------------------------------------------------
 
     private fun executeComputerUseNavigate(
-        call: FunctionCall,
+        args: JsonObject,
         context: Context,
     ): JsonObject {
         val target = listOf("url", "uri")
-            .firstNotNullOfOrNull { jsonStringArg(call, it) }
+            .firstNotNullOfOrNull { jsonStringArg(args, it) }
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?: return error("The Computer Use navigate action requires a URL.")
@@ -668,18 +667,18 @@ object ScreenToolExecutor {
     // ------------------------------------------------------------------
 
     private suspend fun executeComputerUseScroll(
-        call: FunctionCall,
+        args: JsonObject,
         service: NairaAccessibilityService,
     ): JsonObject {
-        val direction = jsonStringArg(call, "direction")
+        val direction = jsonStringArg(args, "direction")
             ?.trim()
             ?.lowercase()
             ?: return error("The Computer Use scroll action requires a direction.")
 
         val metrics = service.resources.displayMetrics
 
-        val xArg = extractNumberArg(call, "x")
-        val yArg = extractNumberArg(call, "y")
+        val xArg = extractNumberArg(args, "x")
+        val yArg = extractNumberArg(args, "y")
 
         val x = if (xArg == null) {
             metrics.widthPixels / 2f
@@ -696,7 +695,7 @@ object ScreenToolExecutor {
         }
 
         val amount = (
-                extractNumberArg(call, "amount") ?: 0.5
+                extractNumberArg(args, "amount") ?: 0.5
                 ).coerceIn(0.15, 0.8).toFloat()
 
         val halfDistanceX = metrics.widthPixels * amount / 2f
@@ -746,22 +745,22 @@ object ScreenToolExecutor {
     }
 
     private suspend fun executeComputerUseSwipe(
-        call: FunctionCall,
+        args: JsonObject,
         service: NairaAccessibilityService,
     ): JsonObject {
-        val x1 = extractNumberArg(call, "x")
-            ?: extractNumberArg(call, "start_x")
+        val x1 = extractNumberArg(args, "x")
+            ?: extractNumberArg(args, "start_x")
 
-        val y1 = extractNumberArg(call, "y")
-            ?: extractNumberArg(call, "start_y")
+        val y1 = extractNumberArg(args, "y")
+            ?: extractNumberArg(args, "start_y")
 
-        val x2 = extractNumberArg(call, "destination_x")
-            ?: extractNumberArg(call, "x2")
-            ?: extractNumberArg(call, "end_x")
+        val x2 = extractNumberArg(args, "destination_x")
+            ?: extractNumberArg(args, "x2")
+            ?: extractNumberArg(args, "end_x")
 
-        val y2 = extractNumberArg(call, "destination_y")
-            ?: extractNumberArg(call, "y2")
-            ?: extractNumberArg(call, "end_y")
+        val y2 = extractNumberArg(args, "destination_y")
+            ?: extractNumberArg(args, "y2")
+            ?: extractNumberArg(args, "end_y")
 
         if (x1 == null || y1 == null || x2 == null || y2 == null) {
             return error(
@@ -775,8 +774,8 @@ object ScreenToolExecutor {
         val end = normalizedPoint(x2, y2, service)
             ?: return error("The Computer Use swipe end coordinates are invalid.")
 
-        val durationValue = if (call.args.containsKey("duration_ms")) {
-            extractNumberArg(call, "duration_ms")
+        val durationValue = if (args.containsKey("duration_ms")) {
+            extractNumberArg(args, "duration_ms")
                 ?: return error("'duration_ms' must be an integer.")
         } else {
             400.0
@@ -792,7 +791,7 @@ object ScreenToolExecutor {
             end.first,
             end.second,
             duration,
-        ).toResult(call.name, "Dispatched the requested swipe gesture.")
+        ).toResult("swipe", "Dispatched the requested swipe gesture.")
     }
 
     // ------------------------------------------------------------------
@@ -801,9 +800,9 @@ object ScreenToolExecutor {
 
     private suspend fun scrollElement(
         service: NairaAccessibilityService,
-        call: FunctionCall,
+        args: JsonObject,
     ): JsonObject {
-        val direction = jsonStringArg(call, "direction")
+        val direction = jsonStringArg(args, "direction")
             ?.trim()
             ?.lowercase()
             ?: return error(
@@ -816,8 +815,8 @@ object ScreenToolExecutor {
             )
         }
 
-        val target = if (call.args.containsKey("target")) {
-            jsonStringArg(call, "target")
+        val target = if (args.containsKey("target")) {
+            jsonStringArg(args, "target")
                 ?.trim()
                 ?.takeIf(String::isNotEmpty)
                 ?: return error("'target' must be a non-empty string.")
@@ -897,12 +896,12 @@ object ScreenToolExecutor {
     // ------------------------------------------------------------------
 
     private suspend fun withPoint(
-        call: FunctionCall,
+        args: JsonObject,
         service: NairaAccessibilityService,
         block: suspend (x: Float, y: Float) -> JsonObject,
     ): JsonObject {
-        val x = extractNumberArg(call, "x")?.toFloat()
-        val y = extractNumberArg(call, "y")?.toFloat()
+        val x = extractNumberArg(args, "x")?.toFloat()
+        val y = extractNumberArg(args, "y")?.toFloat()
 
         if (x == null || y == null) {
             return error(
@@ -919,7 +918,7 @@ object ScreenToolExecutor {
     }
 
     private suspend fun withSwipe(
-        call: FunctionCall,
+        args: JsonObject,
         service: NairaAccessibilityService,
         block: suspend (
             x1: Float,
@@ -929,10 +928,10 @@ object ScreenToolExecutor {
             durationMs: Long,
         ) -> JsonObject,
     ): JsonObject {
-        val x1 = extractNumberArg(call, "x")?.toFloat()
-        val y1 = extractNumberArg(call, "y")?.toFloat()
-        val x2 = extractNumberArg(call, "x2")?.toFloat()
-        val y2 = extractNumberArg(call, "y2")?.toFloat()
+        val x1 = extractNumberArg(args, "x")?.toFloat()
+        val y1 = extractNumberArg(args, "y")?.toFloat()
+        val x2 = extractNumberArg(args, "x2")?.toFloat()
+        val y2 = extractNumberArg(args, "y2")?.toFloat()
 
         if (x1 == null || y1 == null || x2 == null || y2 == null) {
             return error(
@@ -940,8 +939,8 @@ object ScreenToolExecutor {
             )
         }
 
-        val durationValue = if (call.args.containsKey("duration_ms")) {
-            extractNumberArg(call, "duration_ms")
+        val durationValue = if (args.containsKey("duration_ms")) {
+            extractNumberArg(args, "duration_ms")
                 ?: return error("'duration_ms' must be an integer.")
         } else {
             300.0
@@ -967,14 +966,14 @@ object ScreenToolExecutor {
     }
 
     private suspend fun withNormalizedPoint(
-        call: FunctionCall,
+        args: JsonObject,
         service: NairaAccessibilityService,
         block: suspend (x: Float, y: Float) -> JsonObject,
     ): JsonObject {
-        val x = extractNumberArg(call, "x")
+        val x = extractNumberArg(args, "x")
             ?: return error("The Computer Use action requires an x coordinate.")
 
-        val y = extractNumberArg(call, "y")
+        val y = extractNumberArg(args, "y")
             ?: return error("The Computer Use action requires a y coordinate.")
 
         val point = normalizedPoint(x, y, service)
@@ -1103,10 +1102,10 @@ object ScreenToolExecutor {
     }
 
     private fun extractNumberArg(
-        call: FunctionCall,
+        args: JsonObject,
         key: String,
     ): Double? {
-        val element = call.args[key] ?: return null
+        val element = args[key] ?: return null
         val primitive = element as? kotlinx.serialization.json.JsonPrimitive
             ?: return null
 

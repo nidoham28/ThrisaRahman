@@ -33,7 +33,7 @@ import com.naira.assistant.ai.chat.UIMessage
 import com.naira.assistant.ai.chat.UIMessagePart
 import com.naira.assistant.ai.chat.finishReasoning
 import com.naira.assistant.ai.core.MessageRole
-import com.naira.assistant.tool.domain.AgentTool
+import com.naira.assistant.ai.koog.ProviderTool
 import com.naira.assistant.ai.core.sum
 import com.naira.assistant.ai.model.Model
 import com.naira.assistant.ai.util.encodeBase64
@@ -349,8 +349,8 @@ private class KoogAgentExecution(
     private fun needsApproval(name: String, input: String): Boolean =
         registeredTool(name)?.requiresApproval(input) == true
 
-    private fun registeredTool(name: String): AgentTool<*>? =
-        request.toolRegistry.getToolOrNull(name) as? AgentTool<*>
+    private fun registeredTool(name: String): ProviderTool? =
+        request.toolRegistry.getToolOrNull(name) as? ProviderTool
 
     private suspend fun executeAndUpdate(
         context: AIAgentFunctionalContext,

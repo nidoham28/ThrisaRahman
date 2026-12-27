@@ -1,7 +1,9 @@
 package com.naira.assistant.core.tools.definition
 
+import com.naira.assistant.domain.tool.name
+import com.naira.assistant.domain.tool.description
 import com.naira.assistant.tool.ToolRegistry
-import com.naira.assistant.tool.domain.toKotlinxJsonObject
+import com.naira.assistant.domain.tool.parameters
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -16,7 +18,7 @@ class DeviceManagementToolSchemaTest {
     fun `all device capabilities are actions on the management tool`() {
         val deviceTool = ToolRegistry.find("device_management")
             ?: error("Device management must be registered.")
-        val parameters = deviceTool.parameters.toKotlinxJsonObject()
+        val parameters = deviceTool.parameters
         val properties = parameters.getValue("properties").jsonObject
         val actions = properties.getValue("action").jsonObject
             .getValue("enum").jsonArray.map { it.jsonPrimitive.content }.toSet()
@@ -61,7 +63,7 @@ class DeviceManagementToolSchemaTest {
         val phoneTool = ToolRegistry.find("phone_control")
             ?: error("Phone control must be registered.")
         val properties = phoneTool
-            .parameters.toKotlinxJsonObject()
+            .parameters
             .getValue("properties")
             .jsonObject
         val actions = properties.getValue("action").jsonObject

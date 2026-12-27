@@ -3,7 +3,6 @@ package com.naira.assistant.tool.database
 import android.content.Context
 import com.naira.assistant.core.database.alarm.AlarmRepository
 import com.naira.assistant.core.tools.executor.AlarmToolExecutor
-import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.tool.domain.callback.AlarmStore
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.JsonObject
@@ -17,29 +16,29 @@ class AndroidAlarmStore(
     override suspend fun execute(action: String, arguments: JsonObject) =
         when (action) {
             "create_alarms" -> AlarmToolExecutor.executeCreateAlarm(
-                FunctionCall(name = action, args = arguments),
+                arguments,
                 context,
                 repository,
             )
             "read_alarms" -> AlarmToolExecutor.executeGetAlarm(
-                FunctionCall(name = action, args = arguments),
+                arguments,
                 repository,
             )
             "update_alarms" -> AlarmToolExecutor.executeUpdateAlarm(
-                FunctionCall(name = action, args = arguments),
+                arguments,
                 context,
                 repository,
             )
             "delete_alarms" -> AlarmToolExecutor.executeDeleteAlarm(
-                FunctionCall(name = action, args = arguments),
+                arguments,
                 repository,
             )
             "list_alarms" -> AlarmToolExecutor.executeListAlarms(
-                FunctionCall(name = action, args = arguments),
+                arguments,
                 repository,
             )
             "set_timers" -> AlarmToolExecutor.executeSetTimer(
-                FunctionCall(name = action, args = arguments),
+                arguments,
                 context,
             )
             "show_alarms" -> AlarmToolExecutor.executeShowAlarms(context)

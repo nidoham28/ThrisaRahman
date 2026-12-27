@@ -1,7 +1,6 @@
 
 package com.naira.assistant.core.tools.executor
 
-import com.naira.assistant.domain.FunctionCall
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.IllegalTimeZoneException
 import kotlinx.datetime.LocalDateTime
@@ -26,11 +25,11 @@ object TimeToolExecutor {
      * Returns the current date, time, timezone, UTC offset,
      * and Unix timestamps for reliable time calculations.
      */
-    fun executeGetCurrentTime(call: FunctionCall): JsonObject {
+    fun executeGetCurrentTime(args: JsonObject): JsonObject {
 
         // An explicit JSON null means "use the schema default", not an error.
-        val requested = if (call.args.containsKey("timezone") && call.args["timezone"] !is JsonNull) {
-            val value = call.args["timezone"] as? JsonPrimitive
+        val requested = if (args.containsKey("timezone") && args["timezone"] !is JsonNull) {
+            val value = args["timezone"] as? JsonPrimitive
             if (value == null || !value.isString || value.content.isBlank()) {
                 return buildJsonObject {
                     put("success", false)
