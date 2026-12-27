@@ -39,6 +39,8 @@ internal fun readableFileToolFailure(tool: String, raw: String?): String {
     }
     val lower = detail.lowercase()
     return when {
+        // The sandbox already says what the user has to change; keep it instead of a generic cause.
+        isSharedStorageRefusal(detail) -> detail
         "deadline exceeded" in lower || "timed out" in lower || "timeout" in lower ->
             "$tool failed: the server took too long to scan the files. " +
                 "Narrow the path or glob, then retry."

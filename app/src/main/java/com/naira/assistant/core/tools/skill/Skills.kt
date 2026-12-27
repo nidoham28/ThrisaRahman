@@ -117,10 +117,12 @@ internal object Skills {
             "shell_exec output is bounded to about 1MB; use head_lines/tail_lines or file_read line mode for large outputs.",
             "A foreground wait expiry does not kill the command — it keeps running as a durable job under the same job_id.",
             "Package installs use the selected distribution's manager (apk on Alpine, apt on Debian/Ubuntu).",
+            "The terminal stays inside its sandbox unless the user turns Sandbox off in Settings → Terminal and grants storage access; only then is the device's shared storage mounted at /mnt/shared, which shell_list reports in its `access` field. /sdcard is never a valid path here.",
         ),
         pitfalls = listOf(
             "Re-running a command whose background job is still active instead of waiting on its job_id.",
             "Passing Android host paths instead of absolute sandbox paths such as /home/naira/...",
+            "Reporting shared storage as empty when a result says it is not reachable; the user has to allow it in Settings first.",
             "Retrying commands after a result says the Linux environment is not installed; the user has to install it from Settings first.",
             "Claiming a package or file operation succeeded without checking the result.",
         ),

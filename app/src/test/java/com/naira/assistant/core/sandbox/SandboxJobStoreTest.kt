@@ -2,6 +2,7 @@ package com.naira.assistant.core.sandbox
 
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -96,6 +97,34 @@ class SandboxJobStoreTest {
         val jobs = json(store.list(offset = 0, limit = 10)).getValue("jobs").jsonArray
         assertEquals(1, jobs.size)
         assertTrue(json(store.get(jobId)).string("output").contains("kept"))
+    }
+
+    @Test
+    fun `stopping every job ends all of them and admission reopens afterwards`() = runBlocking {
+        // Jobs start concurrently, so each one gets its own signal instead of sharing a counter.
+        val started = AtomicInteger()
+        val running = arrayOf(CompletableDeferred<Unit>(), CompletableDeferred<Unit>())
+        val store = store(Mutex()) {
+            // The first two jobs run until stopped; any later one finishes at once.
+            started.incrementAndGet().takeIf { it <= 2 }?.let { index ->
+                running[index - 1].complete(Unit)
+                awaitCancellation()
+            }
+            SandboxManager.SandboxResult(stdout = "", stderr = "", exitCode = 0)
+        }
+        val first = json(store.start("sleep 60", "/home/naira", 60_000, "")).string("job_id")
+        val second = json(store.start("sleep 61", "/home/naira", 60_000, "")).string("job_id")
+        running.forEach { it.await() }
+
+        val stopped = store.stopAll()
+
+        // Confining the terminal again must not leave a job that still holds its shared-storage mount.
+        assertEquals(2, stopped)
+        assertEquals("stopped", json(store.get(first)).string("state"))
+        assertEquals("stopped", json(store.get(second)).string("state"))
+        val later = json(store.start("echo again", "/home/naira", 60_000, "")).string("job_id")
+        awaitState(store, later, "succeeded")
+        assertEquals(0, store.stopAll())
     }
 
     // ── helpers ───────────────────────────────────────────────

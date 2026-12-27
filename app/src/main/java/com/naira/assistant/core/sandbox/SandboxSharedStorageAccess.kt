@@ -2,49 +2,87 @@ package com.naira.assistant.core.sandbox
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.provider.Settings
+import androidx.core.content.ContextCompat
 
 /**
- * Shared-storage access gate for the sandbox's `/mnt/shared` mount.
+ * Says whether the terminal may mount the device's shared storage at `/mnt/shared`.
  *
- * Naira does not declare `MANAGE_EXTERNAL_STORAGE`, so the mount stays off in this build; the
- * helpers remain so the sandbox engine can be enabled without changing its call sites.
+ * Naira targets API 28, so Android keeps it on legacy external storage, where
+ * [Manifest.permission.WRITE_EXTERNAL_STORAGE] grants read and write access to the whole shared
+ * storage and no all-files permission is needed. That holds only while `targetSdk` stays below
+ * 30: for an app that targets 30 the permission stops granting anything. The check therefore
+ * reads the storage view the device actually gave the app instead of assuming it.
  */
-const val SHARED_STORAGE_SUPPORTED: Boolean = false
-
 object SandboxSharedStorageAccess {
-    fun isGranted(context: Context): Boolean =
-        SHARED_STORAGE_SUPPORTED && if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                Environment.isExternalStorageManager()
-            } catch (_: IndexOutOfBoundsException) {
-                false
-            }
-        } else {
-            context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) ==
-                PackageManager.PERMISSION_GRANTED &&
-                context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
-                    PackageManager.PERMISSION_GRANTED
-        }
-
-    fun settingsIntent(context: Context): Intent? {
-        if (!SHARED_STORAGE_SUPPORTED || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-        return Intent(
-            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-            Uri.parse("package:${context.packageName}"),
-        ).takeIf { it.resolveActivity(context.packageManager) != null }
-            ?: Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-                .takeIf { it.resolveActivity(context.packageManager) != null }
+    fun isGranted(context: Context): Boolean {
+        val sdk = Build.VERSION.SDK_INT
+        return hasSharedStorageAccess(
+            sdkInt = sdk,
+            writeGranted = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            ) == PackageManager.PERMISSION_GRANTED,
+            // Below Android 10 there is no scoped storage, so every app has the legacy view.
+            legacyView = sdk < Build.VERSION_CODES.Q ||
+                runCatching { Environment.isExternalStorageLegacy() }.getOrDefault(false),
+            allFilesAccess = sdk >= Build.VERSION_CODES.R &&
+                runCatching { Environment.isExternalStorageManager() }.getOrDefault(false),
+        )
     }
 
-    val legacyPermissions: Array<String>
-        get() = if (!SHARED_STORAGE_SUPPORTED) emptyArray() else arrayOf(
-            Manifest.permission.READ_EXTERNAL_STORAGE,
-            Manifest.permission.WRITE_EXTERNAL_STORAGE,
-        )
+    /**
+     * Storage permissions that are declared for this Android version and not granted yet; an
+     * empty list means the dialog cannot add anything.
+     */
+    fun missingPermissions(context: Context): List<String> =
+        sharedStoragePermissions(Build.VERSION.SDK_INT).filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
 }
+
+/** The one way the user opens the terminal to shared storage, for the model and the user alike. */
+internal const val SHARED_STORAGE_REMEDY: String =
+    "The user can mount the device's shared storage at /mnt/shared by turning off Sandbox in " +
+        "Settings → Terminal and granting storage access."
+
+private const val SHARED_STORAGE_REFUSED_HEAD = "Shared storage is outside the sandbox"
+
+/** Why a file-tool path under /mnt/shared was refused. */
+internal const val SHARED_STORAGE_UNREACHABLE: String =
+    "$SHARED_STORAGE_REFUSED_HEAD, so this path is not reachable. $SHARED_STORAGE_REMEDY"
+
+/** Whether [message] is [SHARED_STORAGE_UNREACHABLE], as thrown by the path resolver. */
+internal fun isSharedStorageRefusal(message: String?): Boolean =
+    message?.startsWith(SHARED_STORAGE_REFUSED_HEAD) == true
+
+/**
+ * The access rule by Android version, kept free of platform calls so it can be unit-tested.
+ *
+ * [legacyView] is whether the app sees the legacy (pre-scoped) storage, and [allFilesAccess] is
+ * the grant a build that declares `MANAGE_EXTERNAL_STORAGE` can receive instead.
+ */
+internal fun hasSharedStorageAccess(
+    sdkInt: Int,
+    writeGranted: Boolean,
+    legacyView: Boolean,
+    allFilesAccess: Boolean,
+): Boolean = when {
+    allFilesAccess -> true
+    // A scoped view would mount only Naira's own files instead of the device's, so it is no access.
+    sdkInt >= Build.VERSION_CODES.Q && !legacyView -> false
+    else -> writeGranted
+}
+
+/**
+ * Permissions to request for full access on [sdkInt]. `READ_EXTERNAL_STORAGE` is declared only up
+ * to API 32 in the manifest; from Android 13 the write permission alone is requested, and it
+ * covers reading as well.
+ */
+internal fun sharedStoragePermissions(sdkInt: Int): List<String> =
+    if (sdkInt >= 33) {
+        listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    } else {
+        listOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    }

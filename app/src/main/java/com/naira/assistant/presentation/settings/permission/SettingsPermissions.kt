@@ -18,6 +18,7 @@ import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.size
 import androidx.core.content.ContextCompat
+import com.naira.assistant.core.sandbox.SandboxSharedStorageAccess
 import com.naira.assistant.core.service.screen.NairaAccessibilityService
 
 
@@ -34,6 +35,14 @@ internal data class PermissionStatus(
     val hasMedia: Boolean,
     val hasAllMedia: Boolean,
     val hasAllFiles: Boolean,
+    /**
+     * True when the terminal may mount the device's shared storage (Settings → Terminal →
+     * Sandbox off): the storage permission Android granted for the legacy storage view.
+     *
+     * Deliberately excluded from [grantedCount]: full access is the user's optional choice, not
+     * a requirement of the app.
+     */
+    val hasSharedStorageAccess: Boolean = false,
     val hasModifySystemSettings: Boolean,
     val hasAccessibility: Boolean,
     /**
@@ -168,6 +177,7 @@ internal fun checkPermissions(context: Context): PermissionStatus {
         hasMedia = hasMedia,
         hasAllMedia = hasAllMedia,
         hasAllFiles = hasAllFiles,
+        hasSharedStorageAccess = SandboxSharedStorageAccess.isGranted(context),
         hasModifySystemSettings = hasModifySystemSettings,
         hasAccessibility = hasAccessibility,
         accessibilityConnected = NairaAccessibilityService.isRunning,

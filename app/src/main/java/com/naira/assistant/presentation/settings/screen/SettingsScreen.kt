@@ -41,6 +41,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.naira.assistant.core.sandbox.SandboxRuntime
+import com.naira.assistant.core.sandbox.SandboxSharedStorageAccess
 import com.naira.assistant.core.service.CloudSettingsPatch
 import com.naira.assistant.core.service.CloudSettingsRepository
 import com.naira.assistant.core.service.CloudSettingsSyncResult
@@ -78,6 +80,7 @@ import com.naira.assistant.presentation.settings.permission.openModifySystemSett
 import com.naira.assistant.presentation.main.WakeWordForegroundService
 import com.naira.assistant.presentation.settings.page.SettingsPageContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
 
@@ -140,6 +143,7 @@ fun SettingsScreen(
 
     var refreshPermissionsTrigger by remember { mutableIntStateOf(0) }
     var enableWakeWordAfterPermission by remember { mutableStateOf(false) }
+    var enableTerminalFullAccessAfterPermission by remember { mutableStateOf(false) }
     val permissionStatus = remember(refreshPermissionsTrigger) { checkPermissions(context) }
     val userId = remember(refreshPermissionsTrigger) { authService.currentUser()?.uid }
 
@@ -332,6 +336,25 @@ fun SettingsScreen(
                 }
             } else {
                 Toast.makeText(context, "Microphone and notification access are needed for the wakeup word service.", Toast.LENGTH_LONG).show()
+            }
+            return@rememberLauncherForActivityResult
+        }
+        if (enableTerminalFullAccessAfterPermission) {
+            enableTerminalFullAccessAfterPermission = false
+            if (SandboxSharedStorageAccess.isGranted(context)) {
+                state.saveSandboxIsolated(false)
+                Toast.makeText(
+                    context,
+                    "Full access enabled: the terminal can now read and write your shared storage.",
+                    Toast.LENGTH_LONG,
+                ).show()
+            } else {
+                Toast.makeText(
+                    context,
+                    "Storage permission is needed for full access, so the terminal stays in its " +
+                        "sandbox. If Android no longer asks, allow Files and media in Naira's app settings.",
+                    Toast.LENGTH_LONG,
+                ).show()
             }
             return@rememberLauncherForActivityResult
         }
@@ -585,6 +608,44 @@ fun SettingsScreen(
         onLogout = { showLogoutConfirmation = true },
         onToggleLongTermMemory = { enabled -> state.saveLongTermMemoryEnabled(enabled) },
         onToggleTerminal = { enabled -> state.saveTerminalEnabled(enabled) },
+        onToggleSandbox = { isolated ->
+            if (isolated) {
+                state.saveSandboxIsolated(true)
+                // A job started with full access keeps its shared-storage mount until it ends, so
+                // isolation cannot wait for it. Undispatched: leaving this screen must not cancel it.
+                coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    try {
+                        SandboxRuntime.manager(context.applicationContext).stopAllJobs()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Toast.makeText(
+                            context,
+                            "A running terminal command could not be stopped; it keeps its current " +
+                                "access until it finishes.",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+            } else {
+                val missing = SandboxSharedStorageAccess.missingPermissions(context)
+                when {
+                    SandboxSharedStorageAccess.isGranted(context) -> state.saveSandboxIsolated(false)
+                    // Only a scoped storage view reaches this: the permissions are granted, but
+                    // Android would mount just Naira's own files instead of the device's.
+                    missing.isEmpty() -> Toast.makeText(
+                        context,
+                        "Android gives Naira no shared-storage access on this device, so the terminal " +
+                            "stays in its sandbox.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    else -> {
+                        enableTerminalFullAccessAfterPermission = true
+                        requestMultipleLauncher.launch(missing.toTypedArray())
+                    }
+                }
+            }
+        },
         onOpenTerminal = { onOpenTerminal() },
     )
     val root = buildTree(pageContext)

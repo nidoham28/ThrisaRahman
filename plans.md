@@ -28,6 +28,7 @@ Latest completed workstreams visible in the repository and history:
 - Replaced the former `:common` and `:ai` modules with Koog inside `:app`.
 - Removed the Termux-based `:terminal` module together with its `termux_command` and `web_browser` tools, terminal/web skills, workspace web server, and Sensitive Command setting.
 - Re-added the terminal in a new form: an opt-in on-device PRoot sandbox in `:app` (`core/sandbox/`), reachable by the model through the approval-gated `terminal_management` tool and by the user through Settings → Terminal. See the terminal rules in `AGENTS.md` §4.1; `targetSdk` must stay at 28 for it to run.
+- Added Settings → Terminal → Sandbox (on by default). On, the terminal cannot reach anything outside its sandbox. Off, the device's shared storage is mounted at `/mnt/shared` once the user grants the storage permission; turning it back on stops every running shell job.
 - Migrated cloud services from Firebase to Supabase Auth/Postgres (schema, RLS policies, settings/keys/reminders/chat history).
 - Consolidated the tool framework (`ToolRegistry`, `ToolCallDispatcher`, `actionTool`, per-domain stores) and added a reusable BM25 search engine for tools and skills.
 - Added local + Supabase chat history (Recent screen, `conversations` and `chat_history` tables).
@@ -198,4 +199,4 @@ Before closing a planned version:
 4. Update the `AGENTS.md` catalog if files, classes, or architecture responsibilities changed.
 
 Known gap on the current baseline: seven `SpokenSpeechTrackerTest` tests fail. They encode sentence-boundary rules (trailing whitespace after a terminator, the Bangla danda `।`) that `SpokenSpeechTracker` does not implement. This predates the terminal work and is unrelated to it, but it should be resolved before a release is signed off.
-The terminal's own behaviour on a real device (PRoot executing the rootfs on Android 10+) is not covered by unit tests; verify it once on hardware after installing an environment.
+The terminal's own behaviour on a real device (PRoot executing the rootfs on Android 10+) is not covered by unit tests; verify it once on hardware after installing an environment. The same goes for full access: confirm on an Android 11+ device that granting the storage permission mounts the device's shared storage read/write at `/mnt/shared`, and that Sandbox back on makes it unreachable and stops running jobs.

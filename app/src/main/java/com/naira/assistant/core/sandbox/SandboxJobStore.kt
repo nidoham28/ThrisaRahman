@@ -282,6 +282,37 @@ internal class SandboxJobStore(
         }
     }
 
+    /**
+     * Stops every live job with admission closed, as [reset] does, but keeps the jobs and their
+     * output. Used when the user confines the terminal again: a job started with shared storage
+     * mounted would keep that mount until it ends.
+     */
+    suspend fun stopAll(): Int = withContext(NonCancellable + Dispatchers.IO) {
+        initialize()
+        lifecycleMutex.withLock {
+            val live = synchronized(lock) {
+                resetting = true
+                entries.values.filter { it.record.state in LIVE_STATES }
+            }
+            try {
+                // A job is already stopped when its persistence error surfaces, so one failure
+                // must not leave the remaining jobs running.
+                var persistenceFailure: IOException? = null
+                live.forEach { entry ->
+                    try {
+                        stopEntry(entry)
+                    } catch (error: IOException) {
+                        persistenceFailure = error
+                    }
+                }
+                persistenceFailure?.let { throw it }
+                live.size
+            } finally {
+                synchronized(lock) { resetting = false }
+            }
+        }
+    }
+
     /** Holds admission closed through rootfs deletion, while get/list remain available. */
     suspend fun <T> reset(action: suspend () -> T): T = withContext(NonCancellable + Dispatchers.IO) {
         initialize()

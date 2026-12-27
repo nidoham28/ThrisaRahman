@@ -33,6 +33,8 @@ internal data class SettingsPageContext(
     val onToggleWakeWordService: (Boolean) -> Unit,
     val onToggleLongTermMemory: (Boolean) -> Unit,
     val onToggleTerminal: (Boolean) -> Unit,
+    /** Makes the terminal match [isolated]; turning it off asks for the storage permission first. */
+    val onToggleSandbox: (Boolean) -> Unit,
     val onOpenTerminal: () -> Unit,
     val onLogout: () -> Unit,
 )

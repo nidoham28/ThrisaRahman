@@ -108,6 +108,17 @@ interface SandboxManager {
     suspend fun acknowledgeJob(jobId: String): String =
         throw UnsupportedOperationException("Durable shell jobs are unavailable in this flavor")
 
+    /** Stop every running shell job and return how many were running. */
+    suspend fun stopAllJobs(): Int =
+        throw UnsupportedOperationException("Durable shell jobs are unavailable in this flavor")
+
+    /**
+     * Guest path where the device's shared storage is mounted, or null while the terminal is
+     * confined to the sandbox. Null whenever the user keeps Sandbox on or has not granted storage
+     * access, and in a flavor that has no sandbox.
+     */
+    fun sharedStoragePath(): String? = null
+
     /** Read a bounded file slice and return transport-neutral metadata. */
     suspend fun fileRead(path: String, offset: Long = 0, limit: Long = 0): ShellFileReadResult
 

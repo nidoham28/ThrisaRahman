@@ -93,9 +93,7 @@ internal class SandboxPathResolver(
             isWithinMount(virtualPath, sharedStorageMountPath) -> {
                 virtualRoot = sharedStorageMountPath
                 root = sharedStorageHostDir()?.canonicalFile
-                    ?: throw SecurityException(
-                        "Shared storage is not mounted. Enable it and grant all-files access first.",
-                    )
+                    ?: throw SecurityException(SHARED_STORAGE_UNREACHABLE)
             }
             else -> {
                 virtualRoot = "/"

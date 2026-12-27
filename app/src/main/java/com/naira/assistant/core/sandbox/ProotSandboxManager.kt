@@ -70,9 +70,14 @@ class ProotSandboxManager internal constructor(
     private fun rootfs(distribution: SandboxDistribution = _distribution.value) =
         File(context.filesDir, "${distribution.id}-rootfs")
 
-    private fun resolver(distribution: SandboxDistribution = _distribution.value) = SandboxPathResolver(
-        rootfs(distribution), homeMountDir, homeMountPath, sharedStorageMountPath, ::sharedStorageHostDir,
-    )
+    private fun resolver(distribution: SandboxDistribution = _distribution.value): SandboxPathResolver {
+        // Decided once per operation, and only when a /mnt/shared path asks: a file walk resolves
+        // thousands of guest paths, while a shell or linker check should never need Android.
+        val sharedStorage = lazy { sharedStorageHostDir() }
+        return SandboxPathResolver(
+            rootfs(distribution), homeMountDir, homeMountPath, sharedStorageMountPath,
+        ) { sharedStorage.value }
+    }
 
     private fun runner(distribution: SandboxDistribution = _distribution.value) =
         ProotProcessRunner(context, rootfs(distribution), homeMountDir, ::sharedStorageHostDir)
@@ -417,6 +422,10 @@ class ProotSandboxManager internal constructor(
     override suspend fun getJob(jobId: String): String = shellJobs.get(jobId)
     override suspend fun stopJob(jobId: String): String = shellJobs.stop(jobId)
     override suspend fun acknowledgeJob(jobId: String): String = shellJobs.acknowledge(jobId)
+    override suspend fun stopAllJobs(): Int = shellJobs.stopAll()
+
+    override fun sharedStoragePath(): String? =
+        sharedStorageMountPath.takeIf { sharedStorageHostDir() != null }
 
     override suspend fun executeCommand(command: String, workdir: String, timeoutMs: Int): SandboxManager.SandboxResult =
         withContext(Dispatchers.IO) {
@@ -506,8 +515,13 @@ class ProotSandboxManager internal constructor(
         sandboxPrivateUsageBytes(rootfs(), homeMountDir) / (1024 * 1024)
     }
 
+    /**
+     * The only way out of the sandbox, consulted by both the PRoot bind mount and the file tools.
+     * Both conditions are the user's: turning Sandbox off asks for full access, and Android must
+     * also have granted the storage permission. With either missing the terminal stays confined.
+     */
     private fun sharedStorageHostDir(): File? {
-        if (!settings.isSharedStorageEnabled()) return null
+        if (settings.isSandboxIsolated()) return null
         if (!SandboxSharedStorageAccess.isGranted(context)) return null
         return Environment.getExternalStorageDirectory()?.canonicalFile?.takeIf { it.isDirectory && it.canRead() }
     }

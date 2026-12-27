@@ -30,9 +30,12 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
+    <!-- Shared storage for the terminal's full access (Settings → Terminal → Sandbox off).
+         Naira targets API 28, so Android keeps it on legacy external storage, where this
+         permission covers reading and writing the whole shared storage. It must stay requestable
+         on every Android version, so it has no maxSdkVersion cap. -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="29"
         tools:ignore="ScopedStorage" />
 
     <!-- Calendar -->

@@ -1,6 +1,7 @@
 package com.naira.assistant.core.tools.executor
 
 import com.naira.assistant.core.sandbox.RootfsInstallPhase
+import com.naira.assistant.core.sandbox.SHARED_STORAGE_REMEDY
 import com.naira.assistant.core.sandbox.SandboxDistribution
 import com.naira.assistant.core.sandbox.SandboxManager
 import com.naira.assistant.core.sandbox.ShellFileEdit
@@ -98,6 +99,59 @@ class TerminalToolExecutorTest {
     }
 
     @Test
+    fun `shell_list says whether the device's shared storage is reachable`() = runTest {
+        val manager = FakeSandboxManager().apply { installed = true }
+
+        val confined = json(TerminalToolExecutor.executeWith(call("shell_list")) { manager }.envelope)
+        assertEquals("sandbox", confined.string("access"))
+        assertFalse(confined.containsKey("shared_storage"))
+        assertEquals("Only the sandbox is reachable. $SHARED_STORAGE_REMEDY", confined.string("note"))
+
+        manager.sharedStorage = "/mnt/shared"
+        val open = json(TerminalToolExecutor.executeWith(call("shell_list")) { manager }.envelope)
+        assertEquals("full", open.string("access"))
+        assertEquals("/mnt/shared", open.string("shared_storage"))
+        assertFalse(open.containsKey("note"))
+    }
+
+    @Test
+    fun `a command naming unreachable shared storage is warned instead of seeing an empty folder`() = runTest {
+        val manager = FakeSandboxManager().apply { installed = true }
+
+        val outcome = TerminalToolExecutor.executeWith(
+            call("shell_exec", "command" to "ls /mnt/shared/Download"),
+        ) { manager }
+
+        assertEquals(
+            "Shared storage is not reachable, so /mnt/shared is empty. $SHARED_STORAGE_REMEDY",
+            json(outcome.envelope).string("warning"),
+        )
+        // The model reads the note as plain text, ahead of the output it qualifies.
+        assertTrue(outcome.modelText.contains("Shared storage is not reachable"))
+
+        val unrelated = json(TerminalToolExecutor.executeWith(call("shell_exec", "command" to "ls")) { manager }.envelope)
+        assertFalse(unrelated.containsKey("warning"))
+    }
+
+    @Test
+    fun `mounted shared storage points an sdcard path at its sandbox mount`() = runTest {
+        val manager = FakeSandboxManager().apply {
+            installed = true
+            sharedStorage = "/mnt/shared"
+        }
+
+        val indirect = json(TerminalToolExecutor.executeWith(
+            call("shell_exec", "command" to "ls /sdcard/Download"),
+        ) { manager }.envelope)
+        assertEquals("Android shared storage (/sdcard) is /mnt/shared inside the sandbox.", indirect.string("warning"))
+
+        val direct = json(TerminalToolExecutor.executeWith(
+            call("shell_exec", "command" to "ls /mnt/shared"),
+        ) { manager }.envelope)
+        assertFalse(direct.containsKey("warning"))
+    }
+
+    @Test
     fun `an expired wait hands back the running job once instead of killing or replaying it`() = runBlocking {
         val manager = FakeSandboxManager().apply {
             installed = true
@@ -188,6 +242,7 @@ class TerminalToolExecutorTest {
     private class FakeSandboxManager : SandboxManager {
         var installed = false
         var jobState = "succeeded"
+        var sharedStorage: String? = null
 
         val started = mutableListOf<Pair<String, String>>()
         private val jobs = mutableMapOf<String, String>()
@@ -210,6 +265,8 @@ class TerminalToolExecutorTest {
         }
 
         override fun isAvailableSync(): Boolean = installed
+
+        override fun sharedStoragePath(): String? = sharedStorage
 
         override suspend fun startJob(
             command: String,

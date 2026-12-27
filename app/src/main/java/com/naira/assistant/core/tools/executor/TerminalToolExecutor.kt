@@ -1,6 +1,7 @@
 package com.naira.assistant.core.tools.executor
 
 import android.content.Context
+import com.naira.assistant.core.sandbox.SHARED_STORAGE_REMEDY
 import com.naira.assistant.core.sandbox.SHELL_COMMAND_MAX_BYTES
 import com.naira.assistant.core.sandbox.SHELL_FILE_GREP_MAX_CONTEXT_LINES
 import com.naira.assistant.core.sandbox.SHELL_FILE_WRITE_MAX_BYTES
@@ -37,6 +38,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -224,6 +226,7 @@ object TerminalToolExecutor {
         val description = manager?.distribution?.value
             ?.let { "${it.displayName} ${it.versionLabel} on-device" }
             ?: "Linux on-device"
+        val sharedStorage = manager?.sharedStoragePath()
         return buildJsonObject {
             put("type", "shell_list")
             put(
@@ -239,6 +242,14 @@ object TerminalToolExecutor {
                     )
                 },
             )
+            // Where this terminal can reach. A shell cannot tell an unreachable mount from an empty
+            // folder, so the model reads it here instead of guessing.
+            put("access", if (sharedStorage == null) "sandbox" else "full")
+            if (sharedStorage != null) {
+                put("shared_storage", sharedStorage)
+            } else if (available) {
+                put("note", "Only the sandbox is reachable. $SHARED_STORAGE_REMEDY")
+            }
             // The one action that works before setup, so it also tells the model what to do next.
             if (manager == null) {
                 put("setup", "No terminal can run on this device. $UNSUPPORTED_DEVICE")
@@ -274,12 +285,35 @@ object TerminalToolExecutor {
         val description = args.description.orEmpty()
 
         return withManager("shell_exec", managerProvider) { manager ->
-            if (background) {
+            val envelope = if (background) {
                 manager.startJob(command, workdir, timeoutMs, description)
             } else {
                 executeForegroundJob(manager, command, workdir, timeoutMs, description)
             }
+            withStorageNote(envelope, storageNote(manager, command))
         }
+    }
+
+    /** Command text that names the device's storage rather than a sandbox path. */
+    private val STORAGE_PATHS = listOf("/mnt/shared", "/sdcard", "/storage/emulated")
+
+    /**
+     * A shell cannot tell why /mnt/shared is empty: the mount is decided before PRoot starts.
+     * Without this note the model reports an empty folder while the user's files are unreachable,
+     * and it wastes a call on /sdcard, which is /mnt/shared inside the sandbox.
+     */
+    private fun storageNote(manager: SandboxManager, command: String): String? {
+        if (STORAGE_PATHS.none { it in command }) return null
+        val mount = manager.sharedStoragePath()
+            ?: return "Shared storage is not reachable, so /mnt/shared is empty. $SHARED_STORAGE_REMEDY"
+        return if ("/mnt/shared" in command) null
+        else "Android shared storage (/sdcard) is $mount inside the sandbox."
+    }
+
+    private fun withStorageNote(envelope: String, note: String?): String {
+        if (note == null) return envelope
+        val result = runCatching { Json.parseToJsonElement(envelope).jsonObject }.getOrNull() ?: return envelope
+        return JsonObject(result + ("warning" to JsonPrimitive(note))).toString()
     }
 
     /**

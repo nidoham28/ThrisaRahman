@@ -1,6 +1,7 @@
 package com.naira.assistant.presentation.settings.page.category
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Tune
 import com.naira.assistant.core.theme.Aqua
@@ -33,6 +34,30 @@ internal object TerminalSettingsPage : CategoryNameUi() {
                             label = "Local Terminal",
                             checked = state.terminalEnabled,
                             onCheckedChange = onToggleTerminal,
+                        )
+                    },
+                ),
+                SettingsNode.Item(
+                    id = "terminal-sandbox",
+                    title = "Sandbox",
+                    subtitle = when {
+                        state.sandboxIsolated ->
+                            "On: the terminal can never reach anything outside its sandbox"
+                        permissionStatus.hasSharedStorageAccess ->
+                            "Off: it can read and write your shared storage at /mnt/shared"
+                        else -> "Off: full access needs the storage permission. Tap to grant it"
+                    },
+                    icon = Icons.Outlined.Lock,
+                    enabled = state.terminalEnabled,
+                    // While off without the permission, tapping the row asks for it again; the
+                    // switch is what turns Sandbox back on.
+                    onClick = { onToggleSandbox(state.sandboxIsolated) },
+                    trailing = {
+                        TrailingSwitch(
+                            label = "Sandbox",
+                            checked = state.sandboxIsolated,
+                            onCheckedChange = onToggleSandbox,
+                            enabled = state.terminalEnabled,
                         )
                     },
                 ),

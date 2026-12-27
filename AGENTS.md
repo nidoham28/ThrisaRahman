@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-feat: add per-turn skill shortlist retrieval and slim system prompt; replace the removed Termux terminal with an on-device PRoot terminal (terminal_management tool, Settings → Terminal) and fix its routing, approval gating, job locking and targetSdk
+feat: add per-turn skill shortlist retrieval and slim system prompt; replace the removed Termux terminal with an on-device PRoot terminal (terminal_management tool, Settings → Terminal) and fix its routing, approval gating, job locking and targetSdk; add Settings → Terminal → Sandbox, which confines the terminal by default or, once storage access is granted, mounts the device's shared storage at /mnt/shared
 
 # AGENTS.md — Naira Assistant
 
@@ -152,6 +152,11 @@ and the model reaches it through the `terminal_management` tool. Its rules:
 - `shell_exec`, `file_write`, `file_edit`, `file_multi_edit` and `shell_job_stop` need the user's
   on-screen approval (`TerminalAction.needsUserApproval`). Paths that cannot ask, such as the Live
   voice session, refuse those actions through `ToolCallDispatcher(approvalsEnabled = false)`.
+- Settings → Terminal → Sandbox (`SandboxSettingsStorage.isSandboxIsolated`, on by default) confines
+  the terminal to the Linux environment and `/home/naira`. Off, the device's shared storage is mounted
+  at `/mnt/shared` only once Android granted storage access (`SandboxSharedStorageAccess.isGranted`).
+  `ProotSandboxManager.sharedStorageHostDir()` is the one gate for both the PRoot bind mount and the
+  file tools. Turning Sandbox back on stops every running job, which would otherwise keep its mount.
 - The rootfs mutation lock covers starting a process, not its whole run, so file edits and package
   commands keep working while a background job runs.
 
@@ -465,7 +470,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `supabase/migrations/` | Supabase CLI migration directory (`.gitkeep` placeholder) | Holds timestamped SQL migrations for local/remote Supabase workflows | Standard Supabase CLI layout for versioned database changes |
 | `supabase/functions/` | Supabase CLI Edge Functions directory (`.gitkeep` placeholder) | Holds Supabase Edge Function sources | Standard Supabase CLI layout for server-side functions |
 | `app/build.gradle.kts` | Android app config, BuildConfig fields, ABI splits, release optimization, dependencies, test asset wiring | Configures `:app`: compileSdk 37, minSdk 26, `targetSdk = 28` (required so the PRoot terminal can `execve` its rootfs from `filesDir`; do not raise it), `useLegacyPackaging` for the extracted PRoot native libraries, `versionCode = 10011`, `versionName = "0.0.11-shagor"`, Supabase BuildConfig fields, dependencies | Builds the shippable app with correct SDKs, ABI splits, and injectable secrets |
-| `app/src/main/AndroidManifest.xml` | Permissions, `MainActivity`, `NairaApp`, `WakeWordForegroundService`, `NairaAccessibilityService`, `SandboxDocumentsProvider`, `naira://auth-callback` | Declares runtime permissions, components, accessibility binding, the sandbox documents provider, deep-link handling | Enables device tools, voice, media, notifications, auth callbacks, terminal file access and accessibility safely |
+| `app/src/main/AndroidManifest.xml` | Permissions, `MainActivity`, `NairaApp`, `WakeWordForegroundService`, `NairaAccessibilityService`, `SandboxDocumentsProvider`, `naira://auth-callback` | Declares runtime permissions, components, accessibility binding, the sandbox documents provider, deep-link handling; `WRITE_EXTERNAL_STORAGE` has no `maxSdkVersion` cap because the terminal's full access needs it on every Android version while `targetSdk` is 28 | Enables device tools, voice, media, notifications, auth callbacks, terminal file access and accessibility safely |
 | `app/src/main/jniLibs/arm64-v8a/libproot_exec.so`, `libproot_loader.so`, `libtalloc.so` | PRoot binaries named as native libraries | Installed into the app's native library directory, which stays executable, so the sandbox can start PRoot | Runs a Linux userland on-device without root; only `arm64-v8a` is shipped |
 | `app/src/main/keepRules/rules.keep` | R8/ProGuard keep rules | Preserves reflection/serialization-critical classes in release builds | Prevents release-only crashes after shrinking |
 
@@ -625,7 +630,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/tools/executor/ToolArgumentParsing.kt` | `parseToolTags` | Parses and validates tag array arguments | Shared safe argument parsing for tag-aware tools |
 | `core/tools/executor/WeatherToolExecutor.kt` | `executeWeatherReport` | Handles weather tool calls and returns structured error JSON | Weather tool backend with consistent errors |
 | `core/tools/executor/WikipediaToolExecutor.kt` | `WikipediaToolExecutor` | Handles Wikipedia search/article tool calls | Wikipedia tool backend |
-| `core/tools/executor/TerminalToolExecutor.kt` | `TerminalToolExecutor`, `TerminalOutcome`, `terminalCallTimeout`, `unavailableMessage` | Routes `terminal_management` actions into the sandbox: argument decoding, an optional 30 s default wait budget, foreground wait on a durable job, and JSON error envelopes that give the model setup steps; a tool-side timeout becomes an error result instead of cancelling the agent turn | One robust boundary between the tool call and the PRoot sandbox |
+| `core/tools/executor/TerminalToolExecutor.kt` | `TerminalToolExecutor`, `TerminalOutcome`, `terminalCallTimeout`, `unavailableMessage` | Routes `terminal_management` actions into the sandbox: argument decoding, an optional 30 s default wait budget, foreground wait on a durable job, and JSON error envelopes that give the model setup steps; a tool-side timeout becomes an error result instead of cancelling the agent turn; `shell_list` reports the terminal's `access` and `shell_exec` warns when a command names shared storage that is not mounted | One robust boundary between the tool call and the PRoot sandbox |
 | `core/tools/skill/SkillCatalog.kt` | `SkillCatalog`, `SkillStepState`, `SkillSearchIndex`, `isRunnable` | Searchable index over built-in and authored skills with tool validation; `search`/`retrieve` can drop skills whose tools the model was not offered | Reliable skill discovery and safe built-in playbooks |
 | `core/tools/skill/SkillDefinition.kt` | `SkillOrigin`, `SkillStep`, `SkillDefinition` | Skill model describing origin, triggers, steps and guidance | Typed skill data across prompts, search and UI |
 | `core/tools/skill/Skills.kt` | `Skills` (`create_image_with_chatgpt`, `use_local_terminal`) | Built-in procedural playbooks over the app's own tools | Gives the model reusable multi-step workflows |
@@ -637,22 +642,22 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 
 | File | Key declarations | Why used | Benefits |
 |---|---|---|---|
-| `core/sandbox/SandboxManager.kt` | `RootfsInstallPhase`, `SandboxManager` (`SandboxResult`, `GrepMatch`, `PackageInfo`) | Interface for the sandbox: distribution, install, jobs, file tools and packages | One contract for the PRoot implementation and test fakes |
+| `core/sandbox/SandboxManager.kt` | `RootfsInstallPhase`, `SandboxManager` (`SandboxResult`, `GrepMatch`, `PackageInfo`) | Interface for the sandbox: distribution, install, jobs, file tools, packages, `sharedStoragePath()` and `stopAllJobs()` | One contract for the PRoot implementation and test fakes |
 | `core/sandbox/SandboxManagerFactory.kt` | `SandboxManagerFactory` | Factory contract returning the process-shared manager | Flavor-neutral access to the sandbox |
 | `core/sandbox/SandboxRuntime.kt` | `SandboxRuntime` | Process-shared entry point that lazily creates the one manager | Every consumer shares one rootfs mutation lock |
-| `core/sandbox/ProotSandboxManager.kt` | `ProotSandboxManager` | The PRoot sandbox: availability checks and legacy repairs, install/reset, distribution switch, mirrors, package operations, job and file-tool delegation | Single authority over the rootfs and its mutation lock |
+| `core/sandbox/ProotSandboxManager.kt` | `ProotSandboxManager` | The PRoot sandbox: availability checks and legacy repairs, install/reset, distribution switch, mirrors, package operations, job and file-tool delegation, and the one gate that decides whether shared storage is mounted | Single authority over the rootfs, its mutation lock and the terminal's reach |
 | `core/sandbox/ProotSandboxManagerFactory.kt` | `ProotSandboxManagerFactory` | Keeps one manager for the whole process | Shared scope and lock for all callers |
 | `core/sandbox/ProotProcessRunner.kt` | `ProotProcessRunner` | Builds the `proot` command line (bind mounts, `/home/naira`, environment) and interrupts an orphaned PRoot after verifying its identity | Correct guest paths and environment; safe cleanup after a restart |
 | `core/sandbox/SandboxProcessRunner.kt` | `SandboxProcessIdentity`, `SandboxProcessRunner` | Starts a process under an optional start lock, drains bounded merged output, enforces the runtime cap and tears the process down | One owner of process lifecycle for jobs and package commands |
-| `core/sandbox/SandboxJobStore.kt` | `SandboxJobStore`, `SandboxJobOutput` | Durable shell jobs persisted with a bounded output tail, restart recovery, list/get/stop and admission limits | Long commands outlive a wait and stay inspectable |
+| `core/sandbox/SandboxJobStore.kt` | `SandboxJobStore`, `SandboxJobOutput` | Durable shell jobs persisted with a bounded output tail, restart recovery, list/get/stop, stop-all and admission limits | Long commands outlive a wait and stay inspectable |
 | `core/sandbox/SandboxDistribution.kt` | `SandboxDistribution` | Alpine/Debian/Ubuntu descriptors (id, version, package manager, quick packages) | Typed selectable environments sharing one home |
 | `core/sandbox/SandboxMirror.kt` | `SandboxMirror` | Package-source mirrors (official, Aliyun, Huawei, NJU, TUNA) | Faster downloads; archives stay SHA-256 verified |
 | `core/sandbox/SandboxNativeBinaries.kt` | `SandboxNativeBinaries` | Cached check that the bundled arm64 PRoot binaries are installed | Unsupported devices report the terminal as unavailable |
-| `core/sandbox/SandboxPathResolver.kt` | `ResolvedSandboxPath`, `SandboxPathResolver` | Maps guest paths to host files across the rootfs/home/shared mounts without following links outside them | Path-traversal-safe file tools |
+| `core/sandbox/SandboxPathResolver.kt` | `ResolvedSandboxPath`, `SandboxPathResolver` | Maps guest paths to host files across the rootfs/home/shared mounts without following links outside them; every mount is its own root, and `/mnt/shared` is refused with `SHARED_STORAGE_UNREACHABLE` while it is closed | Path-traversal-safe file tools |
 | `core/sandbox/SandboxVirtualPaths.kt` | `normalizeVirtualPath`, `globMatch` | Guest path normalization and relative glob resolution | Consistent search roots |
 | `core/sandbox/PortableGlobMatcher.kt` | `PortableGlobMatcher` | Glob matcher for `*`, `**`, `?` and character classes | File matching that works on every supported API level |
 | `core/sandbox/SandboxFileOperations.kt` | `SandboxPathResolver.fileRead/fileWrite/fileGlob/fileGrep/fileEdit`, `writeSandboxFileAtomically` | Bounded reads, atomic writes and edits with an optional SHA-256 precondition, glob and grep | Sandbox file tools without spawning a shell |
-| `core/sandbox/SandboxSharedStorageAccess.kt` | `SHARED_STORAGE_SUPPORTED`, `SandboxSharedStorageAccess` | Gate for the optional `/mnt/shared` mount | Shared storage stays off until explicitly enabled |
+| `core/sandbox/SandboxSharedStorageAccess.kt` | `SandboxSharedStorageAccess` (`isGranted`, `missingPermissions`), `hasSharedStorageAccess`, `sharedStoragePermissions`, `SHARED_STORAGE_REMEDY`, `SHARED_STORAGE_UNREACHABLE`, `isSharedStorageRefusal` | The permission half of the terminal's full access: because `targetSdk` is 28 Android keeps the legacy storage view, where `WRITE_EXTERNAL_STORAGE` covers the whole shared storage; a scoped view counts as no access | Shared storage is mounted only after the user both turned Sandbox off and Android granted access |
 | `core/sandbox/SandboxStorageUsage.kt` | `sandboxPrivateUsageBytes` | Counts private rootfs and home usage | Disk usage shown on the terminal screen |
 | `core/sandbox/SandboxTreeDeletion.kt` | `deleteSandboxTree` | Deletes a tree without following links out of its root | Safe reset and cleanup |
 | `core/sandbox/SandboxDocumentsProvider.kt` | `SandboxDocumentsProvider`, `Context.openSandboxRoot` | Exposes the sandbox in the system file picker | Sandbox files reachable from other apps |
@@ -690,7 +695,7 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `domain/settings/LegacySettingsCleanup.kt` | `LegacySettingsCleanup`, `isSupportedApiPreferenceKey` | Removes obsolete preference keys at startup | Clean migration from removed settings |
 | `domain/settings/RelationType.kt` | `RelationType` | Relationship style enum from platonic to intimacy, with prompt metadata | Controls assistant tone and boundaries |
 | `domain/settings/SensitiveContentSettings.kt` | `SensitiveContentSettingsStorage` | Per-user reduce-sensitive-content toggle | Safety preference persisted locally |
-| `domain/settings/SandboxSettingsStorage.kt` | `SandboxSettingsStorage` | Device-local terminal settings: the Local Terminal switch (off by default), package mirror and shared-storage flag | The user decides whether the terminal tool is offered |
+| `domain/settings/SandboxSettingsStorage.kt` | `SandboxSettingsStorage` | Device-local terminal settings: the Local Terminal switch (off by default), the Sandbox isolation switch (on by default) and the package mirror | The user decides whether the terminal tool is offered and whether it may leave its sandbox |
 | `domain/settings/SpeechSettingsStorage.kt` | `AssistantVoice`, `SpeechSettingsStorage` | Speech engine, character voice, Gemini TTS voice, custom TTS and live voice model preferences | Single speech configuration store |
 | `domain/settings/UserSettingsStorage.kt` | `UserSettingsStorage` | In-memory cache for cloud-synchronized non-secret settings (theme, font size, history toggle, voice output) | Fast reads and reactive settings after cloud sync |
 | `images/character/CharacterNaira.kt` | `CharacterNaira`, `NairaMood`, `VoiceState.toNairaMood`, `NairaFrames`, `NairaTiming` | Loads Naira avatar layer drawables and maps voice states to moods/timings | Animated personality-aware assistant avatar |
@@ -788,8 +793,8 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `presentation/settings/page/category/PermissionsSettingsPage.kt` | `PermissionsSettingsPage` | Runtime permission overview, request actions and device-local toggles (wake word, sensitive command, remember conversations) | Transparent permission management |
 | `presentation/settings/page/category/ProfileSettingsPage.kt` | `ProfileSettingsPage` | Username, email, phone and gender profile fields | Settings profile data editing |
 | `presentation/settings/page/category/WhatsAppSettingsPage.kt` | `WhatsAppSettingsPage` | Phone number association for messaging | Messaging setup entry in settings |
-| `presentation/settings/page/category/TerminalSettingsPage.kt` | `TerminalSettingsPage` | Local Terminal switch and the entry to the terminal management screen | The user opts the terminal in and reaches its setup |
-| `presentation/settings/permission/SettingsPermissions.kt` | `PermissionStatus`, `PermissionActions`, `MediaAccessLevel`, `PermissionRequestOutcome` | Permission snapshot/request helpers and accessibility enablement checks | Reliable permission state and request outcomes |
+| `presentation/settings/page/category/TerminalSettingsPage.kt` | `TerminalSettingsPage` | Local Terminal switch, the Sandbox isolation switch (turning it off requests the storage permission) and the entry to the terminal management screen | The user opts the terminal in, decides whether it stays in its sandbox and reaches its setup |
+| `presentation/settings/permission/SettingsPermissions.kt` | `PermissionStatus` (`hasSharedStorageAccess`), `PermissionActions`, `MediaAccessLevel`, `PermissionRequestOutcome` | Permission snapshot/request helpers and accessibility enablement checks | Reliable permission state and request outcomes |
 | `presentation/settings/screen/SettingsScreen.kt` | `SettingsScreen`, `synchronizeCloudSettings`, save/sync helpers | Full settings flow: tree navigation, dialogs, key validation/sync, permission launchers, cloud settings sync | One settings surface with verified state |
 | `presentation/settings/screen/SettingsState.kt` | `SettingsState` | Mutable settings state with save/refresh functions for profile, providers, models, speech, permissions, theme | Central settings persistence layer for the UI |
 | `presentation/settings/screen/SettingsTree.kt` | `buildTree`, `resolveCategory`, `settingsCategoryPages` | Registers category pages and builds/resolves the settings tree | Declarative settings navigation and deep paths |
@@ -987,7 +992,9 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `core/tools/RandomToolExecutorTest.kt` | Random tool behavior |
 | `core/tools/ToolExecutorTest.kt` | Tool schema validation |
 | `core/tools/ToolRegistrySchemaTest.kt` | Registry built-in schema consistency |
-| `core/sandbox/SandboxJobStoreTest.kt`, `BlockingProcessMain.kt` | Durable job state, output retention, stop, and that a running job leaves the rootfs mutation lock free |
+| `core/sandbox/SandboxJobStoreTest.kt`, `BlockingProcessMain.kt` | Durable job state, output retention, stop, stop-all with reopening admission, and that a running job leaves the rootfs mutation lock free |
+| `core/sandbox/SandboxPathResolverTest.kt` | `/mnt/shared` is refused while closed, resolves inside the granted directory when open, and is its own root that `..` cannot climb above |
+| `core/sandbox/SandboxSharedStorageAccessTest.kt` | The full-access rule by Android version: write permission on the legacy view, never a scoped view, all-files access, and which permissions each version requests |
 | `core/sandbox/SandboxProcessRunnerTest.kt` | Real child process: the start lock is released while the process runs and is awaited while a caller holds it |
 | `core/tools/ToolSearchEngineTest.kt` | BM25 tool ranking |
 | `core/tools/definition/DeviceManagementToolSchemaTest.kt` | Device management schema shape |
@@ -1019,7 +1026,7 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `presentation/main/AssistantTurnDecodingTest.kt` | Streaming assistant turn decoding |
 | `presentation/main/component/SpaceSceneTest.kt` | Sparse deterministic star field, twinkle alpha bounds, comet cycle quiet/travel/fade behavior |
 | `presentation/settings/permission/PermissionRequestOutcomeTest.kt` | Permission request outcome mapping |
-| `core/tools/executor/TerminalToolExecutorTest.kt` | Terminal action routing against a fake sandbox: default wait budget, plain-text results, setup guidance, and tool-side timeouts returning errors instead of cancelling the run |
+| `core/tools/executor/TerminalToolExecutorTest.kt` | Terminal action routing against a fake sandbox: default wait budget, plain-text results, setup guidance, tool-side timeouts returning errors instead of cancelling the run, and shared-storage reporting in `shell_list` and `shell_exec` |
 | `tool/PhoneControlToolSchemaTest.kt` | `phone_control` schema contract |
 | `tool/TerminalManagementToolTest.kt` | `terminal_management` schema, and that the chat approval prompt and the gate for callers without approval agree on every action |
 | `tool/domain/callback/` | Tool callback contracts | Callback contracts for alarm, calendar, notes, reminder and to-do tools | Decouples tool specs from storage |

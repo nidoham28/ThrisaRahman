@@ -98,6 +98,7 @@ internal class SettingsState(
     var wakeWordServiceEnabled by mutableStateOf(backgroundWakeWordSettingsStorage.isServiceEnabled())
     var longTermMemoryEnabled by mutableStateOf(longTermMemorySettingsStorage.isEnabled())
     var terminalEnabled by mutableStateOf(sandboxSettingsStorage.isSandboxEnabled())
+    var sandboxIsolated by mutableStateOf(sandboxSettingsStorage.isSandboxIsolated())
     var liveModel by mutableStateOf(speechStorage.getLiveModel())
     var geminiTtsVoice by mutableStateOf(speechStorage.getGeminiTtsVoice(assistantStorage.getCharacter()))
 
@@ -128,6 +129,11 @@ internal class SettingsState(
     fun saveTerminalEnabled(enabled: Boolean) {
         sandboxSettingsStorage.setSandboxEnabled(enabled)
         terminalEnabled = sandboxSettingsStorage.isSandboxEnabled()
+    }
+
+    fun saveSandboxIsolated(isolated: Boolean) {
+        sandboxSettingsStorage.setSandboxIsolated(isolated)
+        sandboxIsolated = sandboxSettingsStorage.isSandboxIsolated()
     }
 
     fun keyFor(provider: AssistantProvider): String = when (provider) {
