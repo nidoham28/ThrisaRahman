@@ -18,7 +18,7 @@ import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.size
 import androidx.core.content.ContextCompat
-import com.naira.assistant.core.sandbox.SandboxSharedStorageAccess
+import com.naira.assistant.terminal.sandbox.SandboxSharedStorageAccess
 import com.naira.assistant.core.service.screen.NairaAccessibilityService
 
 

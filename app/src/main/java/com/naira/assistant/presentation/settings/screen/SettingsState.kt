@@ -10,22 +10,23 @@ import androidx.compose.runtime.setValue
 import com.naira.assistant.core.sound.SpeechEngine
 import com.naira.assistant.domain.settings.AccountSettingsStorage
 import com.naira.assistant.domain.settings.ApiKeyStorage
-import com.naira.assistant.domain.settings.AssistantLanguage
 import com.naira.assistant.domain.settings.AssistantCharacter
+import com.naira.assistant.domain.settings.AssistantLanguage
 import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.AssistantSettingsStorage
-import com.naira.assistant.domain.settings.BackgroundWakeWordSettingsStorage
 import com.naira.assistant.domain.settings.AssistantThinkingMode
+import com.naira.assistant.domain.settings.BackgroundWakeWordSettingsStorage
 import com.naira.assistant.domain.settings.EmailContactStorage
 import com.naira.assistant.domain.settings.Gender
 import com.naira.assistant.domain.settings.InterfaceSettingsStorage
 import com.naira.assistant.domain.settings.LongTermMemorySettingsStorage
 import com.naira.assistant.domain.settings.NetworkSettingsStorage
 import com.naira.assistant.domain.settings.RelationType
-import com.naira.assistant.domain.settings.SandboxSettingsStorage
 import com.naira.assistant.domain.settings.SpeechSettingsStorage
 import com.naira.assistant.domain.settings.UserSettingsStorage
 import com.naira.assistant.presentation.settings.model.EditField
+import com.naira.assistant.terminal.settings.SandboxSettingsStorage
+import com.naira.assistant.terminal.settings.TerminalSettingsState
 
 
 /* ------------------------------------------------------------------ */
@@ -43,7 +44,7 @@ internal class SettingsState(
     private val emailContactStorage = EmailContactStorage(context)
     private val backgroundWakeWordSettingsStorage = BackgroundWakeWordSettingsStorage(context)
     private val longTermMemorySettingsStorage = LongTermMemorySettingsStorage(context)
-    private val sandboxSettingsStorage = SandboxSettingsStorage(context)
+    val terminal = TerminalSettingsState(SandboxSettingsStorage(context))
     var theme by mutableStateOf(userSettingsStorage.getTheme())
     var fontSize by mutableStateOf(userSettingsStorage.getFontSize())
     var selectedProvider by mutableStateOf(storage.getSelectedProvider(currentUserId()))
@@ -97,8 +98,6 @@ internal class SettingsState(
     )
     var wakeWordServiceEnabled by mutableStateOf(backgroundWakeWordSettingsStorage.isServiceEnabled())
     var longTermMemoryEnabled by mutableStateOf(longTermMemorySettingsStorage.isEnabled())
-    var terminalEnabled by mutableStateOf(sandboxSettingsStorage.isSandboxEnabled())
-    var sandboxIsolated by mutableStateOf(sandboxSettingsStorage.isSandboxIsolated())
     var liveModel by mutableStateOf(speechStorage.getLiveModel())
     var geminiTtsVoice by mutableStateOf(speechStorage.getGeminiTtsVoice(assistantStorage.getCharacter()))
 
@@ -124,16 +123,6 @@ internal class SettingsState(
     fun saveLongTermMemoryEnabled(enabled: Boolean) {
         longTermMemorySettingsStorage.setEnabled(enabled)
         longTermMemoryEnabled = longTermMemorySettingsStorage.isEnabled()
-    }
-
-    fun saveTerminalEnabled(enabled: Boolean) {
-        sandboxSettingsStorage.setSandboxEnabled(enabled)
-        terminalEnabled = sandboxSettingsStorage.isSandboxEnabled()
-    }
-
-    fun saveSandboxIsolated(isolated: Boolean) {
-        sandboxSettingsStorage.setSandboxIsolated(isolated)
-        sandboxIsolated = sandboxSettingsStorage.isSandboxIsolated()
     }
 
     fun keyFor(provider: AssistantProvider): String = when (provider) {

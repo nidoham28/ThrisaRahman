@@ -15,7 +15,7 @@ import com.naira.assistant.tool.builtin.randomManagementToolBlueprint
 import com.naira.assistant.tool.builtin.communicateManagementToolBlueprint
 import com.naira.assistant.tool.builtin.nairaInformationToolBlueprint
 import com.naira.assistant.tool.builtin.wikipediaManagementToolBlueprint
-import com.naira.assistant.tool.builtin.terminalManagementToolBlueprint
+import com.naira.assistant.terminal.tool.terminalManagementToolBlueprint
 import com.naira.assistant.tool.domain.ToolBlueprint
 
 /** The app-wide catalog of class-based Koog tool definitions. */

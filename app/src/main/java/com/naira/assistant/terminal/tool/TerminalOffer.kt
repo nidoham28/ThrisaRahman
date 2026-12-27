@@ -1,0 +1,51 @@
+package com.naira.assistant.terminal.tool
+
+import android.content.Context
+import com.naira.assistant.terminal.sandbox.SandboxNativeBinaries
+import com.naira.assistant.terminal.settings.SandboxSettingsStorage
+
+/** Why the terminal tool is or is not offered to the model on this device. */
+enum class TerminalAvailability {
+    /** Switched on in Settings → Terminal, on a device that can run the bundled PRoot binaries. */
+    AVAILABLE,
+
+    /** Switched off in Settings → Terminal; the tool is hidden so the model never chases it. */
+    DISABLED,
+
+    /** The device cannot run the bundled arm64-v8a PRoot binaries. */
+    UNSUPPORTED_DEVICE,
+}
+
+/**
+ * The single source for whether the terminal tool is offered this turn, and what to say when it
+ * is not. The model receives the guidance before a turn that asks for the terminal and in the
+ * result of a terminal call that reaches the dispatcher anyway.
+ */
+object TerminalOffer {
+
+    /** A device that cannot run the bundled PRoot binaries never sees the tool, however the Local Terminal switch is set. */
+    fun availability(context: Context): TerminalAvailability {
+        val appContext = context.applicationContext
+        if (!SandboxNativeBinaries.arePresent(appContext)) return TerminalAvailability.UNSUPPORTED_DEVICE
+        return if (SandboxSettingsStorage(appContext).isSandboxEnabled()) {
+            TerminalAvailability.AVAILABLE
+        } else {
+            TerminalAvailability.DISABLED
+        }
+    }
+
+    /** What a user who asks for the terminal needs to hear while it is not offered, or null when it is. */
+    fun unavailableGuidance(context: Context): String? = when (availability(context)) {
+        TerminalAvailability.AVAILABLE -> null
+        TerminalAvailability.DISABLED -> "It is switched off. To use it: Settings → Terminal → turn on Local " +
+            "Terminal, then $TERMINAL_SETUP_PATH to download a Linux environment. Nothing was run."
+        TerminalAvailability.UNSUPPORTED_DEVICE -> "This device cannot run it; its Linux binaries need an " +
+            "arm64-v8a device. Nothing was run."
+    }
+
+    /** [unavailableGuidance] keyed by tool name; empty when the terminal is offered. */
+    fun guidanceByTool(context: Context): Map<String, String> =
+        unavailableGuidance(context)
+            ?.let { mapOf(TERMINAL_MANAGEMENT_TOOL_NAME to it) }
+            .orEmpty()
+}

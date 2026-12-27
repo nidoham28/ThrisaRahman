@@ -41,20 +41,19 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.naira.assistant.core.sandbox.SandboxRuntime
-import com.naira.assistant.core.sandbox.SandboxSharedStorageAccess
 import com.naira.assistant.core.service.CloudSettingsPatch
 import com.naira.assistant.core.service.CloudSettingsRepository
 import com.naira.assistant.core.service.CloudSettingsSyncResult
+import com.naira.assistant.core.service.SharedCloudSettingsLocalStore
 import com.naira.assistant.core.service.SupabaseAuthService
 import com.naira.assistant.core.service.SupabaseCloudSettingsRemoteStore
-import com.naira.assistant.core.service.SharedCloudSettingsLocalStore
 import com.naira.assistant.core.service.screen.NairaAccessibilityService
 import com.naira.assistant.core.sync.SupabaseApiKeyStore
 import com.naira.assistant.core.theme.Night
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.EmailContact
+import com.naira.assistant.presentation.main.WakeWordForegroundService
 import com.naira.assistant.presentation.settings.component.ApiKeyDialog
 import com.naira.assistant.presentation.settings.component.AssistantCardsPage
 import com.naira.assistant.presentation.settings.component.EditFieldDialog
@@ -65,22 +64,21 @@ import com.naira.assistant.presentation.settings.component.RootList
 import com.naira.assistant.presentation.settings.component.SettingsCloudSyncErrorCard
 import com.naira.assistant.presentation.settings.component.TopBar
 import com.naira.assistant.presentation.settings.model.EditField
+import com.naira.assistant.presentation.settings.page.SettingsPageContext
 import com.naira.assistant.presentation.settings.permission.PermissionActions
 import com.naira.assistant.presentation.settings.permission.PermissionRequestOutcome
 import com.naira.assistant.presentation.settings.permission.checkPermissions
 import com.naira.assistant.presentation.settings.permission.mediaReadPermissions
-import com.naira.assistant.presentation.settings.permission.permissionRequestOutcome
 import com.naira.assistant.presentation.settings.permission.openAccessibilitySettings
 import com.naira.assistant.presentation.settings.permission.openAllFilesAccessSettings
 import com.naira.assistant.presentation.settings.permission.openAppSettings
 import com.naira.assistant.presentation.settings.permission.openBatteryOptimizationSettings
 import com.naira.assistant.presentation.settings.permission.openExactAlarmSettings
-import com.naira.assistant.presentation.settings.permission.openNotificationSettings
 import com.naira.assistant.presentation.settings.permission.openModifySystemSettings
-import com.naira.assistant.presentation.main.WakeWordForegroundService
-import com.naira.assistant.presentation.settings.page.SettingsPageContext
+import com.naira.assistant.presentation.settings.permission.openNotificationSettings
+import com.naira.assistant.presentation.settings.permission.permissionRequestOutcome
+import com.naira.assistant.terminal.settings.TerminalSettingsController
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
 
@@ -143,7 +141,7 @@ fun SettingsScreen(
 
     var refreshPermissionsTrigger by remember { mutableIntStateOf(0) }
     var enableWakeWordAfterPermission by remember { mutableStateOf(false) }
-    var enableTerminalFullAccessAfterPermission by remember { mutableStateOf(false) }
+    val terminalSettings = remember(state) { TerminalSettingsController(context, state.terminal, coroutineScope) }
     val permissionStatus = remember(refreshPermissionsTrigger) { checkPermissions(context) }
     val userId = remember(refreshPermissionsTrigger) { authService.currentUser()?.uid }
 
@@ -339,25 +337,7 @@ fun SettingsScreen(
             }
             return@rememberLauncherForActivityResult
         }
-        if (enableTerminalFullAccessAfterPermission) {
-            enableTerminalFullAccessAfterPermission = false
-            if (SandboxSharedStorageAccess.isGranted(context)) {
-                state.saveSandboxIsolated(false)
-                Toast.makeText(
-                    context,
-                    "Full access enabled: the terminal can now read and write your shared storage.",
-                    Toast.LENGTH_LONG,
-                ).show()
-            } else {
-                Toast.makeText(
-                    context,
-                    "Storage permission is needed for full access, so the terminal stays in its " +
-                        "sandbox. If Android no longer asks, allow Files and media in Naira's app settings.",
-                    Toast.LENGTH_LONG,
-                ).show()
-            }
-            return@rememberLauncherForActivityResult
-        }
+        if (terminalSettings.onPermissionResult()) return@rememberLauncherForActivityResult
         // Android 14+ answers the photo permission dialog with either "Allow all"
         // (grants READ_MEDIA_IMAGES/VIDEO and declines READ_MEDIA_VISUAL_USER_SELECTED)
         // or "Select photos" (grants only READ_MEDIA_VISUAL_USER_SELECTED). Neither
@@ -382,6 +362,8 @@ fun SettingsScreen(
             PermissionRequestOutcome.EMPTY -> Unit
         }
     }
+
+    terminalSettings.requestPermissions = { missing -> requestMultipleLauncher.launch(missing.toTypedArray()) }
 
     val requestSingleLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -607,45 +589,8 @@ fun SettingsScreen(
         },
         onLogout = { showLogoutConfirmation = true },
         onToggleLongTermMemory = { enabled -> state.saveLongTermMemoryEnabled(enabled) },
-        onToggleTerminal = { enabled -> state.saveTerminalEnabled(enabled) },
-        onToggleSandbox = { isolated ->
-            if (isolated) {
-                state.saveSandboxIsolated(true)
-                // A job started with full access keeps its shared-storage mount until it ends, so
-                // isolation cannot wait for it. Undispatched: leaving this screen must not cancel it.
-                coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    try {
-                        SandboxRuntime.manager(context.applicationContext).stopAllJobs()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Toast.makeText(
-                            context,
-                            "A running terminal command could not be stopped; it keeps its current " +
-                                "access until it finishes.",
-                            Toast.LENGTH_LONG,
-                        ).show()
-                    }
-                }
-            } else {
-                val missing = SandboxSharedStorageAccess.missingPermissions(context)
-                when {
-                    SandboxSharedStorageAccess.isGranted(context) -> state.saveSandboxIsolated(false)
-                    // Only a scoped storage view reaches this: the permissions are granted, but
-                    // Android would mount just Naira's own files instead of the device's.
-                    missing.isEmpty() -> Toast.makeText(
-                        context,
-                        "Android gives Naira no shared-storage access on this device, so the terminal " +
-                            "stays in its sandbox.",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                    else -> {
-                        enableTerminalFullAccessAfterPermission = true
-                        requestMultipleLauncher.launch(missing.toTypedArray())
-                    }
-                }
-            }
-        },
+        onToggleTerminal = { enabled -> terminalSettings.setEnabled(enabled) },
+        onToggleSandbox = { isolated -> terminalSettings.setSandboxIsolated(isolated) },
         onOpenTerminal = { onOpenTerminal() },
     )
     val root = buildTree(pageContext)

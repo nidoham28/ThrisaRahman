@@ -35,7 +35,7 @@ enum class AssistantProvider(
         AssistantProviderInfo(
             displayName = "Tokens BD",
             apiKeyPlaceholder = "tok_live_...",
-            defaultModelId = "deepseek-ai/deepseek-v4.1-flash-1017",
+            defaultModelId = "deepseek/deepseek-v4.1-flash-1214",
             apiType = AssistantProviderApiType.OPENAI_COMPATIBLE,
             defaultBaseUrl = "https://tokens.bd/v1",
             baseUrlPolicy = AssistantProviderBaseUrlPolicy.FIXED,

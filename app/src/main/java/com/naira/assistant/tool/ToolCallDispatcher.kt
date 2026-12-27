@@ -7,43 +7,45 @@ import com.naira.assistant.core.database.alarm.SqliteAlarmDatabase
 import com.naira.assistant.core.database.note.SqliteNoteDatabase
 import com.naira.assistant.core.database.reminder.ReminderRepository
 import com.naira.assistant.core.database.todo.SqliteTodoDatabase
-import com.naira.assistant.core.sandbox.SandboxNativeBinaries
 import com.naira.assistant.core.service.SupabaseAuthService
 import com.naira.assistant.core.sync.SupabaseReminderRepository
 import com.naira.assistant.core.tools.executor.AppToolExecutor.executeCheckAppInstalled
 import com.naira.assistant.core.tools.executor.AppToolExecutor.executeListInstalledApps
 import com.naira.assistant.core.tools.executor.AppToolExecutor.executeOpenApp
 import com.naira.assistant.core.tools.executor.CommunicationToolExecutor.executeComposeEmail
-import com.naira.assistant.core.tools.executor.CommunicationToolExecutor.executeFindEmailContact
 import com.naira.assistant.core.tools.executor.CommunicationToolExecutor.executeComposeMessage
+import com.naira.assistant.core.tools.executor.CommunicationToolExecutor.executeFindEmailContact
 import com.naira.assistant.core.tools.executor.CommunicationToolExecutor.executeShareText
 import com.naira.assistant.core.tools.executor.CricketToolExecutor
 import com.naira.assistant.core.tools.executor.DeviceToggleToolExecutor.executeBluetoothControl
 import com.naira.assistant.core.tools.executor.DeviceToggleToolExecutor.executeFlashlightControl
 import com.naira.assistant.core.tools.executor.DeviceToggleToolExecutor.executeWifiControl
 import com.naira.assistant.core.tools.executor.DeviceToolExecutor.executeGetDeviceInfo
-import com.naira.assistant.core.tools.executor.executeNairaDeveloperInfo
-import com.naira.assistant.core.tools.executor.RandomPictureResult
-import com.naira.assistant.core.tools.executor.RandomToolExecutor
-import com.naira.assistant.core.tools.executor.StreamToolExecutor
-import com.naira.assistant.core.tools.executor.WikipediaToolExecutor
 import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeGetMediaStatus
 import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeMediaPlaybackControl
 import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeMediaVolumeControl
 import com.naira.assistant.core.tools.executor.MediaToolExecutor.executePhoneAlertControl
 import com.naira.assistant.core.tools.executor.NotificationToolExecutor.executeShowNotification
 import com.naira.assistant.core.tools.executor.NotificationToolExecutor.executeShowToast
+import com.naira.assistant.core.tools.executor.RandomPictureResult
+import com.naira.assistant.core.tools.executor.RandomToolExecutor
 import com.naira.assistant.core.tools.executor.ScreenToolExecutor
 import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executeCaptureScreen
 import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executePerformScreenAction
 import com.naira.assistant.core.tools.executor.ScreenToolExecutor.executeReadScreenText
+import com.naira.assistant.core.tools.executor.StreamToolExecutor
 import com.naira.assistant.core.tools.executor.TimeToolExecutor.executeGetCurrentTime
-import com.naira.assistant.core.tools.executor.TerminalToolExecutor
+import com.naira.assistant.core.tools.executor.WikipediaToolExecutor
+import com.naira.assistant.core.tools.executor.executeNairaDeveloperInfo
 import com.naira.assistant.core.tools.executor.executeWeatherReport
 import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.EmailContactStorage
-import com.naira.assistant.domain.settings.SandboxSettingsStorage
+import com.naira.assistant.terminal.tool.TERMINAL_MANAGEMENT_TOOL_NAME
+import com.naira.assistant.terminal.tool.TerminalAvailability
+import com.naira.assistant.terminal.tool.TerminalOffer
+import com.naira.assistant.terminal.tool.TerminalToolExecutor
+import com.naira.assistant.terminal.tool.terminalApprovalRequired
 import com.naira.assistant.tool.builtin.AlarmManagementArgs
 import com.naira.assistant.tool.builtin.CalendarManagementArgs
 import com.naira.assistant.tool.builtin.NotesManagementArgs
@@ -54,15 +56,12 @@ import com.naira.assistant.tool.builtin.executeCalendarManagement
 import com.naira.assistant.tool.builtin.executeNotesManagement
 import com.naira.assistant.tool.builtin.executeReminderManagement
 import com.naira.assistant.tool.builtin.executeTodoManagement
-import com.naira.assistant.tool.builtin.TERMINAL_MANAGEMENT_TOOL_NAME
-import com.naira.assistant.tool.builtin.TERMINAL_SETUP_PATH
-import com.naira.assistant.tool.builtin.terminalApprovalRequired
-import com.naira.assistant.tool.domain.ToolBlueprint
-import com.naira.assistant.tool.database.AndroidCalendarStore
-import com.naira.assistant.tool.database.SqliteTodoStore
-import com.naira.assistant.tool.database.SqliteNotesStore
 import com.naira.assistant.tool.database.AndroidAlarmStore
+import com.naira.assistant.tool.database.AndroidCalendarStore
 import com.naira.assistant.tool.database.RepositoryReminderStore
+import com.naira.assistant.tool.database.SqliteNotesStore
+import com.naira.assistant.tool.database.SqliteTodoStore
+import com.naira.assistant.tool.domain.ToolBlueprint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -71,10 +70,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.intOrNull
@@ -616,39 +615,13 @@ object CommandExecution {
         return pluginId in installedCustomPluginIds(context)
     }
 
-    /**
-     * Whether the terminal tool is offered this turn, and why it is not when it is hidden. A
-     * device that cannot run the bundled PRoot binaries never sees the tool, however the
-     * Local Terminal switch is set.
-     */
-    fun terminalAvailability(context: Context): TerminalAvailability {
-        val appContext = context.applicationContext
-        if (!SandboxNativeBinaries.arePresent(appContext)) return TerminalAvailability.UNSUPPORTED_DEVICE
-        return if (SandboxSettingsStorage(appContext).isSandboxEnabled()) {
-            TerminalAvailability.AVAILABLE
-        } else {
-            TerminalAvailability.DISABLED
-        }
-    }
+    fun terminalAvailability(context: Context): TerminalAvailability = TerminalOffer.availability(context)
 
-    /**
-     * What a user who asks for the terminal needs to hear while it is not offered, or null when
-     * it is. The model receives the same text before a turn that asks for the terminal and in the
-     * result of a terminal call that reaches the dispatcher anyway.
-     */
-    fun terminalUnavailableGuidance(context: Context): String? = when (terminalAvailability(context)) {
-        TerminalAvailability.AVAILABLE -> null
-        TerminalAvailability.DISABLED -> "It is switched off. To use it: Settings → Terminal → turn on Local " +
-            "Terminal, then $TERMINAL_SETUP_PATH to download a Linux environment. Nothing was run."
-        TerminalAvailability.UNSUPPORTED_DEVICE -> "This device cannot run it; its Linux binaries need an " +
-            "arm64-v8a device. Nothing was run."
-    }
+    /** What a user who asks for the terminal needs to hear while it is not offered, or null when it is. */
+    fun terminalUnavailableGuidance(context: Context): String? = TerminalOffer.unavailableGuidance(context)
 
     /** [terminalUnavailableGuidance] keyed by tool name; empty when the terminal is offered. */
-    fun unavailableToolGuidance(context: Context): Map<String, String> =
-        terminalUnavailableGuidance(context)
-            ?.let { mapOf(TERMINAL_MANAGEMENT_TOOL_NAME to it) }
-            .orEmpty()
+    fun unavailableToolGuidance(context: Context): Map<String, String> = TerminalOffer.guidanceByTool(context)
 
     private fun installedCustomPluginIds(context: Context): Set<String> {
         val userId = SupabaseAuthService().currentUser()?.uid ?: return emptySet()
@@ -835,14 +808,3 @@ private fun toolFailure(toolName: String, exception: Exception): JsonObject = bu
     )
 }
 
-/** Why the terminal tool is or is not offered to the model on this device. */
-enum class TerminalAvailability {
-    /** Switched on in Settings → Terminal, on a device that can run the bundled PRoot binaries. */
-    AVAILABLE,
-
-    /** Switched off in Settings → Terminal; the tool is hidden so the model never chases it. */
-    DISABLED,
-
-    /** The device cannot run the bundled arm64-v8a PRoot binaries. */
-    UNSUPPORTED_DEVICE,
-}
