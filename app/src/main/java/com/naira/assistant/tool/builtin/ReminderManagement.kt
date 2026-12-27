@@ -91,13 +91,7 @@ data class ReminderManagementArgs(
 fun reminderManagementToolDefinition(): ToolDefinition = ToolDefinition(
     function = ToolFunction(
         name = REMINDER_MANAGEMENT_TOOL_NAME,
-        description = """
-            **Purpose:** Creates, reads, updates, searches, lists, snoozes, completes, and deletes reminders.
-            **Mandatory trigger:** Use for reminders the user wants to save, find, inspect, change, snooze, complete, or remove.
-            **No guessing:** Use exact IDs from reminder results; do not infer which reminder to change.
-            **Do not use (negative rule):** Do not create, complete, or delete a reminder unless the user's intent explicitly asks for it.
-            **Prerequisites:** Use action `create_reminders`, `read_reminders`, `update_reminders`, `delete_reminders`, `list_reminders`, `search_reminders`, `snooze_reminders`, or `mark_reminders_done`.
-        """.trimIndent(),
+        description = "Creates, reads, updates, searches, lists, snoozes, completes, and deletes reminders. Use for reminders the user wants to save, find, inspect, change, snooze, complete, or remove. Set action to create_reminders, read_reminders, update_reminders, delete_reminders, list_reminders, search_reminders, snooze_reminders, or mark_reminders_done; use exact IDs from reminder results and do not infer which reminder to change. Do not create, complete, or delete a reminder unless the user's intent explicitly asks for it.",
         parameters = ToolParameters(
             properties = mapOf(
                 "action" to ToolProperty("string", "Reminder capability to run. One of: create_reminders, read_reminders, update_reminders, delete_reminders, list_reminders, search_reminders, snooze_reminders, mark_reminders_done."),

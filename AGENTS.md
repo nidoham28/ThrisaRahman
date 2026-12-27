@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-refactor: move the terminal files into two package trees (com.naira.assistant.sandbox for the sandbox core; com.naira.assistant.presentation.terminal for tool, settings and ui) and split the large classes into one type per short file (files, jobs, rootfs, packages, process, manager, tool, tool/result); extract the terminal policy from ToolCallDispatcher and the terminal skill from Skills, and the Settings -> Terminal flow out of SettingsScreen
+refactor: move the terminal files into two package trees (com.naira.assistant.sandbox for the sandbox core; com.naira.assistant.presentation.terminal for tool, settings and ui) and split the large classes into one type per short file (files, jobs, rootfs, packages, process, manager, tool, tool/result); extract the terminal policy from ToolCallDispatcher and the terminal skill from Skills, and the Settings -> Terminal flow out of SettingsScreen; replace the labeled Purpose/Mandatory trigger/No guessing/Do not use/Prerequisites tool description sections with plain prose descriptions
 
 # AGENTS.md — Naira Assistant
 

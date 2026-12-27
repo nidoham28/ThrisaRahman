@@ -37,13 +37,7 @@ data class NairaInformationArgs(
 fun nairaInformationToolDefinition(): ToolDefinition = ToolDefinition(
     function = ToolFunction(
         name = NAIRA_INFORMATION_TOOL_NAME,
-        description = """
-            - **Purpose:** Returns public information about Naira Assistant's identity, purpose, capabilities, or developer.
-            - **Mandatory trigger:** The user asks who Naira is, what it is for or can do, or who developed it.
-            - **No guessing:** When this tool applies, answer only from its result; never infer missing data or claim success without confirmation.
-            - **Do not use (negative rule):** Do not use for general technical support or disclose private/internal details, source code, credentials, or secrets.
-            - **Prerequisites:** Set `action` to `get_naira_info` and select the matching `topic`.
-        """.trimIndent(),
+        description = "Returns public information about Naira Assistant's identity, purpose, capabilities, or developer. Use when the user asks who Naira is, what it is for or can do, or who developed it. Set action to get_naira_info and select the matching topic. Do not use for general technical support or disclose private/internal details, source code, credentials, or secrets.",
         parameters = ToolParameters(
             properties = mapOf(
                 "action" to ToolProperty("string", "Naira information capability to run. One of: get_naira_info."),

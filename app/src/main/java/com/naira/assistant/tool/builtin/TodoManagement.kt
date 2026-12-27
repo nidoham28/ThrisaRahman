@@ -62,13 +62,7 @@ data class TodoManagementArgs(
 fun todoManagementToolDefinition(): ToolDefinition = ToolDefinition(
     function = ToolFunction(
         name = TODO_MANAGEMENT_TOOL_NAME,
-        description = """
-            **Purpose:** Creates, reads, updates, lists, searches, completes, reopens, and deletes user todos.
-            **Mandatory trigger:** Use for tasks the user wants to save, find, edit, complete, reopen, list, or remove.
-            **No guessing:** Use exact IDs from todo results; do not infer which todo to change.
-            **Do not use (negative rule):** Do not delete or complete a todo unless the user's request explicitly matches that action.
-            **Prerequisites:** Use action `create_todos`, `read_todos`, `update_todos`, `delete_todos`, `list_todos`, `search_todos`, `mark_todos_done`, or `mark_todos_undone`.
-        """.trimIndent(),
+        description = "Creates, reads, updates, lists, searches, completes, reopens, and deletes user todos. Use for tasks the user wants to save, find, edit, complete, reopen, list, or remove. Set action to create_todos, read_todos, update_todos, delete_todos, list_todos, search_todos, mark_todos_done, or mark_todos_undone; use exact IDs from todo results and do not infer which todo to change. Do not delete or complete a todo unless the user's request explicitly matches that action.",
         parameters = ToolParameters(
             properties = mapOf(
                 "action" to ToolProperty("string", "Todo capability to run. One of: read_todos, create_todos, update_todos, delete_todos, list_todos, search_todos, mark_todos_done, mark_todos_undone."),

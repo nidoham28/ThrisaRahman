@@ -98,12 +98,22 @@ class AgentHandoffWordingTest {
     }
 
     @Test
-    fun `every tool description keeps the no-guessing rule`() {
+    fun `tool descriptions do not use labeled guidance sections`() {
+        val removedSections = listOf(
+            "Purpose:",
+            "Mandatory trigger:",
+            "No guessing:",
+            "Do not use (negative rule):",
+            "Prerequisites:",
+        )
+
         ToolRegistry.definitions.forEach { tool ->
-            assertTrue(
-                "${tool.name} is missing the no-guessing rule.",
-                tool.description.contains("No guessing"),
-            )
+            removedSections.forEach { section ->
+                assertFalse(
+                    "${tool.name} still uses the '$section' section.",
+                    tool.description.contains(section),
+                )
+            }
         }
     }
 

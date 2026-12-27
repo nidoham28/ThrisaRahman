@@ -46,13 +46,7 @@ data class CalendarManagementArgs(
 fun calendarManagementToolDefinition(): ToolDefinition = ToolDefinition(
     function = ToolFunction(
         name = CALENDAR_MANAGEMENT_TOOL_NAME,
-        description = """
-            **Purpose:** Creates, reads, lists, updates, and deletes calendar events.
-            **Mandatory trigger:** Use for calendar events the user wants to add, find, inspect, change, or remove.
-            **No guessing:** Use exact event IDs from calendar results and validated timestamps.
-            **Do not use (negative rule):** Do not create, update, or delete events unless the user's request explicitly matches that action.
-            **Prerequisites:** Use action `create_calendar_events`, `read_calendar_events`, `list_calendar_events`, `update_calendar_events`, or `delete_calendar_events`.
-        """.trimIndent(),
+        description = "Creates, reads, lists, updates, and deletes calendar events. Use for calendar events the user wants to add, find, inspect, change, or remove. Set action to create_calendar_events, read_calendar_events, list_calendar_events, update_calendar_events, or delete_calendar_events; use exact event IDs from calendar results and validated timestamps. Do not create, update, or delete events unless the user's request explicitly matches that action.",
         parameters = ToolParameters(
             properties = mapOf(
                 "action" to ToolProperty("string", "Calendar capability to run. One of: create_calendar_events, read_calendar_events, list_calendar_events, update_calendar_events, delete_calendar_events."),

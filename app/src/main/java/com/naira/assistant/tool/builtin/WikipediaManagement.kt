@@ -36,13 +36,7 @@ data class WikipediaManagementArgs(
 fun wikipediaManagementToolDefinition(): ToolDefinition = ToolDefinition(
     function = ToolFunction(
         name = WIKIPEDIA_MANAGEMENT_TOOL_NAME,
-        description = """
-            - **Purpose:** Searches Wikipedia and reads bounded plain-text article extracts.
-            - **Mandatory trigger:** The user wants to find or read a Wikipedia article.
-            - **No guessing:** When this tool applies, answer only from its result; never infer missing data or claim success without confirmation.
-            - **Do not use (negative rule):** Do not use to search the general web, read arbitrary web pages, edit Wikipedia, or make changes.
-            - **Prerequisites:** Set `action` to `search_wikipedia` or `read_wikipedia_article`. Search requires `query`; article reading requires `title`.
-        """.trimIndent(),
+        description = "Searches Wikipedia and reads bounded plain-text article extracts. Use when the user wants to find or read a Wikipedia article. Set action to search_wikipedia or read_wikipedia_article; search requires query and article reading requires title. Do not use to search the general web, read arbitrary web pages, edit Wikipedia, or make changes.",
         parameters = ToolParameters(
             properties = mapOf(
                 "action" to ToolProperty("string", "Wikipedia capability to run. One of: search_wikipedia, read_wikipedia_article."),

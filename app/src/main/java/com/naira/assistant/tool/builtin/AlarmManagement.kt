@@ -55,13 +55,7 @@ data class AlarmManagementArgs(
 fun alarmManagementToolDefinition(): ToolDefinition = ToolDefinition(
     function = ToolFunction(
         name = ALARM_MANAGEMENT_TOOL_NAME,
-        description = """
-            **Purpose:** Creates, reads, lists, updates, and deletes clock alarms, starts timers, and opens the Clock app.
-            **Mandatory trigger:** Use when the user asks to manage a clock alarm, countdown timer, or open the Clock alarm screen.
-            **No guessing:** Use exact IDs returned by alarm listings; keep the user's local clock time and repeat schedule.
-            **Do not use (negative rule):** Do not disable or delete alarms unless requested; deleting a local alarm may not remove its Android Clock counterpart.
-            **Prerequisites:** Use action `create_alarms`, `read_alarms`, `list_alarms`, `update_alarms`, `delete_alarms`, `set_timers`, or `show_alarms`.
-        """.trimIndent(),
+        description = "Manages clock alarms and timers: creates, reads, lists, updates, and deletes alarms, starts timers, and opens the Clock app. Use when the user asks to manage a clock alarm, countdown timer, or open the Clock alarm screen. Set action to create_alarms, read_alarms, list_alarms, update_alarms, delete_alarms, set_timers, or show_alarms; use exact IDs returned by alarm listings and keep the user's local clock time and repeat schedule. Do not disable or delete alarms unless requested; deleting a local alarm may not remove its Android Clock counterpart.",
         parameters = ToolParameters(
             properties = mapOf(
                 "action" to ToolProperty("string", "Alarm capability to run. One of: create_alarms, read_alarms, list_alarms, update_alarms, delete_alarms, set_timers, show_alarms."),

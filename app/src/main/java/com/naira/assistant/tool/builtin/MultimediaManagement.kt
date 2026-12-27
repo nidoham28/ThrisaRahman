@@ -77,13 +77,7 @@ data class MultimediaManagementArgs(
 fun multimediaManagementToolDefinition(): ToolDefinition = ToolDefinition(
     function = ToolFunction(
         name = MULTIMEDIA_MANAGEMENT_TOOL_NAME,
-        description = """
-            - **Purpose:** Searches, inspects and plays streams, controls current playback, adjusts media volume, and reports media status.
-            - **Mandatory trigger:** The user asks to find or play a stream, control active media, change or inspect media volume, or check playback status.
-            - **No guessing:** When this tool applies, answer only from its result; never infer missing data or claim success without confirmation.
-            - **Do not use (negative rule):** Use `phone_control` to open an app or control the phone alert.
-            - **Prerequisites:** Set `action` to `search_stream`, `get_stream_info`, `play_stream_audio`, `play_stream_video`, `control_stream_playback`, `media_playback_control`, `media_volume_control`, or `get_media_status`. Stream playback and media changes use the matching arguments.
-        """.trimIndent(),
+        description = "Searches, inspects and plays streams, controls current playback, adjusts media volume, and reports media status. Use when the user asks to find or play a stream, control active media, change or inspect media volume, or check playback status. Set action to search_stream, get_stream_info, play_stream_audio, play_stream_video, control_stream_playback, media_playback_control, media_volume_control, or get_media_status, with matching arguments. Use phone_control to open an app or control the phone alert.",
         parameters = ToolParameters(
             properties = mapOf(
                 "action" to ToolProperty("string", "Media capability to run. One of: search_stream, get_stream_info, play_stream_audio, play_stream_video, control_stream_playback, media_playback_control, media_volume_control, get_media_status."),

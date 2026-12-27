@@ -31,13 +31,7 @@ data class LiveCricketReportArgs(
 fun liveCricketReportToolDefinition(): ToolDefinition = ToolDefinition(
     function = ToolFunction(
         name = LIVE_CRICKET_REPORT_TOOL_NAME,
-        description = """
-            - **Purpose:** Fetches live cricket scores, match listings, and detailed scorecards from the configured cricket service.
-            - **Mandatory trigger:** The user asks for live cricket scores, fixtures, match results, or a specific match scorecard.
-            - **No guessing:** When this tool applies, answer only from its result; never infer missing data or claim success without confirmation.
-            - **Do not use (negative rule):** This integration provides scores and match data, not a general cricket news feed. Do not invent details absent from the returned data.
-            - **Prerequisites:** Set `action` to the requested cricket operation. The Cricket plugin must be installed; scorecards require the exact `match_id` returned by a match listing.
-        """.trimIndent(),
+        description = "Fetches live cricket scores, match listings, and detailed scorecards from the configured cricket service. Use when the user asks for live cricket scores, fixtures, match results, or a specific match scorecard. Set action to the requested cricket operation; the Cricket plugin must be installed, and scorecards require the exact match_id returned by a match listing. This provides scores and match data, not a general cricket news feed; do not invent details absent from the returned data.",
         parameters = ToolParameters(
             properties = mapOf(
                 "action" to ToolProperty("string", "Cricket information to retrieve. One of: get_live_cricket_scores, get_cricket_matches, get_cricket_scorecard."),

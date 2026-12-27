@@ -124,13 +124,7 @@ object AgentOrchestrator {
     fun toolDefinition(): ToolDefinition = ToolDefinition(
         function = ToolFunction(
             name = DELEGATE_TOOL_NAME,
-            description = """
-                - **Purpose:** Delegates bounded analysis tasks to specialists and combines their results.
-                - **Mandatory trigger:** A complex request benefits from independent planner/analyst/reviewer input enough to justify extra model calls.
-                - **No guessing:** When this tool applies, answer only from its result; never infer missing data or claim success without confirmation.
-                - **Do not use (negative rule):** Do not use for simple questions or routine tool execution; specialists cannot use tools or delegate.
-                - **Prerequisites:** Provide 1-3 clear tasks with supported roles; choose `parallel` for independent tasks and `sequential` for dependent tasks. Specialists receive only each task and recent text context.
-            """.trimIndent(),
+            description = "Delegates bounded analysis tasks to specialists and combines their results. Use when a complex request benefits from independent planner/analyst/reviewer input enough to justify extra model calls. Provide 1-3 clear tasks with supported roles; choose parallel for independent tasks and sequential for dependent tasks. Specialists receive only each task and recent text context. Do not use for simple questions or routine tool execution; specialists cannot use tools or delegate.",
             parameters = ToolParameters(
                 properties = mapOf(
                     "mode" to ToolProperty(

@@ -42,13 +42,7 @@ data class CommunicateManagementArgs(
 fun communicateManagementToolDefinition(): ToolDefinition = ToolDefinition(
     function = ToolFunction(
         name = COMMUNICATE_MANAGEMENT_TOOL_NAME,
-        description = """
-            - **Purpose:** Finds saved email contacts, prepares email or text-message drafts, and opens Android's text share sheet.
-            - **Mandatory trigger:** The user asks to look up an email contact, draft an email or text message, or share specific text.
-            - **No guessing:** When this tool applies, answer only from its result; never infer missing data or claim success without confirmation.
-            - **Do not use (negative rule):** These actions do not send messages automatically. Never invent an email address or phone number; use `phone_control` to interact with a messaging app.
-            - **Prerequisites:** Set `action` to `find_email_contact`, `compose_email`, `compose_message`, or `share_text`. Contact lookup requires `query`; drafts require `body`; sharing requires `text`.
-        """.trimIndent(),
+        description = "Finds saved email contacts, prepares email or text-message drafts, and opens Android's text share sheet. Use when the user asks to look up an email contact, draft an email or text message, or share specific text. Set action to find_email_contact, compose_email, compose_message, or share_text; contact lookup requires query, drafts require body, and sharing requires text. These actions do not send messages automatically. Never invent an email address or phone number; use phone_control to interact with a messaging app.",
         parameters = ToolParameters(
             properties = mapOf(
                 "action" to ToolProperty("string", "Communication capability to run. One of: compose_email, compose_message, share_text, find_email_contact."),

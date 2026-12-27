@@ -187,8 +187,8 @@ class ToolRegistrySchemaTest {
     }
 
     @Test
-    fun `all exposed tools use the universal description sections`() {
-        val sectionHeadings = listOf(
+    fun `all exposed tools have plain prose descriptions without removed sections`() {
+        val removedSections = listOf(
             "**Purpose:**",
             "**Mandatory trigger:**",
             "**No guessing:**",
@@ -199,10 +199,11 @@ class ToolRegistrySchemaTest {
 
         assertTrue(tools.isNotEmpty())
         tools.forEach { tool ->
-            sectionHeadings.forEach { heading ->
-                assertTrue(
-                    "${tool.name} is missing '$heading'.",
-                    tool.description.contains(heading),
+            assertTrue("${tool.name} must have a description.", tool.description.isNotBlank())
+            removedSections.forEach { section ->
+                assertFalse(
+                    "${tool.name} still uses the removed description section '$section'.",
+                    tool.description.contains(section),
                 )
             }
         }

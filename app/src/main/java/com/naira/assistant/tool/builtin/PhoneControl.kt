@@ -103,13 +103,7 @@ data class PhoneControlArgs(
 fun phoneControlToolDefinition(): ToolDefinition = ToolDefinition(
     function = ToolFunction(
         name = PHONE_CONTROL_TOOL_NAME,
-        description = """
-            - **Purpose:** Reads and controls the phone screen, lists or opens apps, captures screenshots, manages the phone alert, and posts notifications.
-            - **Mandatory trigger:** The user asks to interact with the phone screen, inspect or capture it, list or open apps, ring the phone, or post a notification.
-            - **No guessing:** When this tool applies, answer only from its result; never infer missing data or claim success without confirmation.
-            - **Do not use (negative rule):** Do not interact with private or sensitive content beyond the user's request. Do not submit a final destructive action without the user's authorization.
-            - **Prerequisites:** Set `action` to the requested capability. Use a fresh screenshot before coordinate-based actions. Screen actions require Accessibility access; notifications require notification permission.
-        """.trimIndent(),
+        description = "Reads and controls the phone screen, lists or opens apps, captures screenshots, manages the phone alert, and posts notifications. Use when the user asks to interact with the phone screen, inspect or capture it, list or open apps, ring the phone, or post a notification. Set action to the requested capability; use a fresh screenshot before coordinate-based actions. Screen actions require Accessibility access and notifications require notification permission. Do not interact with private or sensitive content beyond the user's request, and do not submit a final destructive action without the user's authorization.",
         parameters = ToolParameters(
             properties = mapOf(
                 "action" to ToolProperty("string", "Phone capability to run. One of: read_screen, tap, long_press, set_text, scroll, swipe, back, home, recents, notifications, quick_settings, list_apps, open_app, capture_screen, phone_alert_control, show_notification, show_toast."),

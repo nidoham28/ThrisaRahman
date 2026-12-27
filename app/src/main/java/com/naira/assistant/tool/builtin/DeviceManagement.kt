@@ -56,13 +56,7 @@ data class DeviceManagementArgs(
 fun deviceManagementToolDefinition(): ToolDefinition = ToolDefinition(
     function = ToolFunction(
         name = DEVICE_MANAGEMENT_TOOL_NAME,
-        description = """
-            - **Purpose:** Reads current time and device information, controls device switches, and checks whether an app is installed.
-            - **Mandatory trigger:** The user asks for the current time, device or battery details, a flashlight/Wi-Fi/Bluetooth change, or whether an app is installed.
-            - **No guessing:** When this tool applies, answer only from its result; never infer missing data or claim success without confirmation.
-            - **Do not use (negative rule):** Do not change a device switch unless the user asks. Do not claim a switch changed when Android reports that user confirmation is still required.
-            - **Prerequisites:** Set `action` to the requested capability. For switch actions, set `operation` to `turn_on`, `turn_off`, or `check_status`. For app checks, supply `app_name` or `package_name`.
-        """.trimIndent(),
+        description = "Reads current time and device information, controls device switches, and checks whether an app is installed. Use when the user asks for the current time, device or battery details, a flashlight/Wi-Fi/Bluetooth change, or whether an app is installed. Set action to the requested capability; for switch actions set operation to turn_on, turn_off, or check_status, and for app checks supply app_name or package_name. Do not change a device switch unless the user asks, and do not claim a switch changed when Android reports that user confirmation is still required.",
         parameters = ToolParameters(
             properties = mapOf(
                 "action" to ToolProperty("string", "Device capability to run. One of: get_current_time, get_device_info, control_flashlight, control_bluetooth, control_wifi, check_app_installed."),

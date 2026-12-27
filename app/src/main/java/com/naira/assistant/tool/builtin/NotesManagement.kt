@@ -47,13 +47,7 @@ data class NotesManagementArgs(
 fun notesManagementToolDefinition(): ToolDefinition = ToolDefinition(
     function = ToolFunction(
         name = NOTES_MANAGEMENT_TOOL_NAME,
-        description = """
-            **Purpose:** Creates, reads, updates, searches, lists, and deletes saved user notes.
-            **Mandatory trigger:** Use for notes that the user asked to save, find, edit, list, or remove.
-            **No guessing:** Use exact IDs from note results; do not infer which note to change.
-            **Do not use (negative rule):** Do not store or delete a note unless the action matches the user's intent.
-            **Prerequisites:** Use action `create_notes`, `read_notes`, `update_notes`, `delete_notes`, `list_notes`, or `search_notes`; confirm destructive actions are explicitly requested.
-        """.trimIndent(),
+        description = "Creates, reads, updates, searches, lists, and deletes saved user notes. Use for notes that the user asked to save, find, edit, list, or remove. Set action to create_notes, read_notes, update_notes, delete_notes, list_notes, or search_notes; use exact IDs from note results and do not infer which note to change. Do not store or delete a note unless the action matches the user's intent, and confirm destructive actions are explicitly requested.",
         parameters = ToolParameters(
             properties = mapOf(
                 "action" to ToolProperty("string", "Notes capability to run. One of: read_notes, create_notes, update_notes, delete_notes, list_notes, search_notes."),
