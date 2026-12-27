@@ -36,5 +36,7 @@ internal data class SettingsPageContext(
     /** Makes the terminal match [isolated]; turning it off asks for the storage permission first. */
     val onToggleSandbox: (Boolean) -> Unit,
     val onOpenTerminal: () -> Unit,
+    val onToggleSkills: (Boolean) -> Unit,
+    val onOpenSkills: () -> Unit,
     val onLogout: () -> Unit,
 )

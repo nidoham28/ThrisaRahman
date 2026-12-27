@@ -92,6 +92,7 @@ fun SettingsScreen(
     onBack: () -> Unit = {},
     onLogout: () -> Unit = {},
     onOpenTerminal: () -> Unit = {},
+    onOpenSkills: () -> Unit = {},
     initialIntegration: String? = null,
 ) {
     val context = LocalContext.current
@@ -592,6 +593,8 @@ fun SettingsScreen(
         onToggleTerminal = { enabled -> terminalSettings.setEnabled(enabled) },
         onToggleSandbox = { isolated -> terminalSettings.setSandboxIsolated(isolated) },
         onOpenTerminal = { onOpenTerminal() },
+        onToggleSkills = { enabled -> state.saveSkillAccessEnabled(enabled) },
+        onOpenSkills = { onOpenSkills() },
     )
     val root = buildTree(pageContext)
     val current = resolveCategory(root, pathIds)

@@ -73,7 +73,7 @@ object AppBrand {
 enum class DrawerAction(val title: String, val icon: ImageVector) {
     CUSTOMIZE("Customize", Icons.Outlined.Palette),
     PLUGINS("Plugins", Icons.Outlined.Extension),
-    KNOWLEDGE("Knowledge", Icons.Outlined.AutoStories),
+    SKILLS("Skills", Icons.Outlined.AutoStories),
     MEMORIES("Memories", Icons.Outlined.Psychology),
 
     USAGE_LIMIT("Usage limit", Icons.Outlined.DataUsage),
@@ -89,7 +89,7 @@ private val DrawerSections = listOf(
         listOf(
             DrawerAction.CUSTOMIZE,
             DrawerAction.PLUGINS,
-            DrawerAction.KNOWLEDGE,
+            DrawerAction.SKILLS,
             DrawerAction.MEMORIES
         )
     ),

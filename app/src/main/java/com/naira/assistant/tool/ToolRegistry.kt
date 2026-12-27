@@ -1,6 +1,7 @@
 package com.naira.assistant.tool
 
 import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.presentation.skills.SkillManagement
 import com.naira.assistant.presentation.terminal.tool.TerminalManagement
 import com.naira.assistant.tool.builtin.AlarmManagement
 import com.naira.assistant.tool.builtin.CalendarManagement
@@ -46,6 +47,7 @@ object ToolRegistry {
         WikipediaManagement,
         LiveWeatherReport,
         RandomManagement,
+        SkillManagement,
         TerminalManagement,
     )
 

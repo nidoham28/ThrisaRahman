@@ -160,6 +160,19 @@ and the model reaches it through the independent `shell_*` and `file_*` tools. I
 - The rootfs mutation lock covers starting a process, not its whole run, so file edits and package
   commands keep working while a background job runs.
 
+The skill library uses Agora's Markdown `skill_db` format under `filesDir/skill_db/<user>/`:
+each skill is one `.md` file plus an optional description in `skill_meta.json`. Its rules:
+
+- The compact `<skill_catalog>` prompt block and the five `skill_*` tools
+  (`skill_list`, `skill_read`, `skill_create`, `skill_edit`, `skill_delete`) are offered only
+  while Settings → Skills → Skill access is on (`SkillOffer.isEnabled`). Bodies are never inlined;
+  the model reads a relevant file with `skill_read` before following it.
+- Built-ins (`BuiltInSkills`) seed as Markdown files once and are never restored after the user
+  edits or deletes them. A built-in whose required tools are not offered is hidden from the
+  catalog. Legacy structured JSON skills (`filesDir/skills/*.json`) migrate to Markdown once.
+- Skills are guidance, never capabilities or permissions: each skill still calls the registered
+  app tools directly, so approval gates and argument validation are unchanged.
+
 ### 4.2 `:speech` — Speech Engine and Shared Runtime Utilities
 
 Responsibilities:
@@ -488,8 +501,6 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `ai/ConversationHistory.kt` | `compactConversationHistory`, `takeWithinHistoryBudget` | Trims conversation history to a character budget while preserving recent context | Avoids context-window overflows and reduces token cost |
 | `ai/IntentResolution.kt` | `ResolvedRequest`, `IntentResolver`, `IntentRule` | Rule-based reading of the latest user message (including Bangla/indirect phrasing) to infer tool signals | Short messages still reach the right tool without an extra model round trip |
 | `ai/Notices.kt` | `List<UIMessage>.expandNotices()` | Splits runtime notices into standalone synthetic user messages | Keeps provider payloads valid and notices visible in history |
-| `ai/SkillTools.kt` | `SkillTools` (`find_skills`, `get_skill`) | Fallback skill search/read tools for procedural guidance | Model retrieves playbooks on demand instead of inflating every prompt |
-| `ai/SkillRetrieval.kt` | `skillShortlist`, `withSkillShortlist`, `escapeSkillText`, `SKILL_SHORTLIST_LIMIT` | Selects a compact top-N skill shortlist per turn from wording and inferred tool tags, skipping skills whose tools are not offered, and renders the `<skills>` prompt block | Model reads only a skill it can execute, cutting prompt size and avoiding dead-end searches |
 | `ai/chat/Image.kt` | `ImageGenerationItem`, `ImageGenSize` | Image generation request item and allowed size enum | Typed image-generation options for tools/providers |
 | `ai/chat/Message.kt` | `UIMessage`, `ModelSnapshot` | Canonical conversation message with parts, annotations, metadata, timestamps, model snapshot, visibility/synthetic flags | Serializable provider-neutral chat model used across UI, persistence and Koog mapping |
 | `ai/chat/MessageMetadata.kt` | `PartMetadata`, `ClaudeReasoningMetadata`, `OpenAIReasoningMetadata`, `ServerToolProtocol`, `ServerToolMetadata`, `OpenRouterReasoningMetadata`, `GoogleThoughtMetadata`, `GoogleInteractionsMetadata` | Typed schema for provider-specific part metadata | Provider reasoning/tool metadata survives round trips without core-model coupling |
@@ -547,7 +558,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/database/todo/TodoItem.kt` | `TodoPriority`, `TodoItem` | To-do task model (title, done, priority, due date, list name, tags) | Typed tasks for UI, tools and DB |
 | `core/database/todo/TodoRepository.kt` | `TodoRepository` | To-do CRUD/markDone/markUndone/query/flow interface | Decouples to-do tools from SQLite |
 | `ui/navigation/NairaNavScaffold.kt` | `NairaNavScaffold` | Navigation3 `NavDisplay` host with back-stack handling and root navigation | One place owning app-level navigation transitions |
-| `ui/navigation/Routes.kt` | `Screen` (`Splash`, `Login`, `Register`, `ForgotPassword`, `Main`, `Settings`, `SettingsIntegration`, `Schedule`, `Plugins`, `Extensions`, `DiscoverExtensions`, `Memories`, `Terminal`) | Serializable type-safe navigation keys | Compile-safe routes with argument support |
+| `ui/navigation/Routes.kt` | `Screen` (`Splash`, `Login`, `Register`, `ForgotPassword`, `Main`, `Settings`, `SettingsIntegration`, `Schedule`, `Plugins`, `Extensions`, `Memories`, `Terminal`) | Serializable type-safe navigation keys | Compile-safe routes with argument support |
 | `core/notify/AppVisibilityTracker.kt` | `AppVisibilityTracker` | Lifecycle callbacks tracking whether an app activity is visible | Enables correct toast-vs-notification choice |
 | `core/notify/AssistantNotifier.kt` | `AssistantNotifier`, `Delivery` | Single message-delivery surface: toast while foreground, notification otherwise, channel creation and fallback | Consistent user feedback from tools, background work and UI |
 | `core/notify/MediaNotificationController.kt` | `MediaNotificationController` | Attaches/synchronizes a Media3 media notification for the active player | Lock-screen and system media controls stay in sync with playback |
@@ -630,14 +641,18 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/tools/executor/ToolArgumentParsing.kt` | `parseToolTags` | Parses and validates tag array arguments | Shared safe argument parsing for tag-aware tools |
 | `core/tools/executor/WeatherToolExecutor.kt` | `executeWeatherReport` | Handles weather tool calls and returns structured error JSON | Weather tool backend with consistent errors |
 | `core/tools/executor/WikipediaToolExecutor.kt` | `WikipediaToolExecutor` | Handles Wikipedia search/article tool calls | Wikipedia tool backend |
-| `core/tools/skill/SkillCatalog.kt` | `SkillCatalog`, `SkillStepState`, `SkillSearchIndex`, `isRunnable` | Searchable index over built-in and authored skills with tool validation; `search`/`retrieve` can drop skills whose tools the model was not offered | Reliable skill discovery and safe built-in playbooks |
-| `core/tools/skill/SkillDefinition.kt` | `SkillOrigin`, `SkillStep`, `SkillDefinition` | Skill model describing origin, triggers, steps and guidance | Typed skill data across prompts, search and UI |
-| `core/tools/skill/Skills.kt` | `Skills` (`create_image_with_chatgpt`, `local_terminal`) | Built-in procedural playbooks over the app's own tools | Gives the model reusable multi-step workflows |
-| `core/tools/skill/SkillStore.kt` | `StoredSkill`, `SkillStore` | Persists user/developer-authored text-only skills on disk | Custom knowledge skills without granting new tools |
+| `core/tools/skill/BuiltInSkills.kt` | `BuiltInSkill`, `BuiltInSkills` (`create_image_with_chatgpt.md`, `use_local_terminal.md`) | Built-in Markdown skills seeded into `skill_db` on first use, each with its required tools | Gives the model reusable Markdown playbooks with no code-side schema |
+| `core/tools/skill/DescriptionMetadataStore.kt` | `DescriptionMetadataStore` | Atomic `skill_meta.json` description map with backup recovery | Catalog descriptions survive crashes and never leave half-written state |
+| `core/tools/skill/LegacySkillRecord.kt` | `LegacySkillRecord` | One old structured JSON skill record and its Markdown rendering | Existing authored skills migrate into Markdown files without data loss |
+| `core/tools/skill/SkillCatalogPrompt.kt` | `String.withSkillCatalog` | Appends the compact `<skill_catalog>` block (names and descriptions only) to the system prompt | The model sees what skills exist and reads a body on demand |
+| `core/tools/skill/SkillManager.kt` | `SkillFileInfo`, `SkillManager` | Per-user Markdown skill library under `filesDir/skill_db/<user>/`: list, catalog, read, create, edit, patch, rename, describe, delete, built-in seeding and legacy migration | One safe, atomic owner of the Markdown skill files |
+| `core/tools/skill/SkillMarkdownImport.kt` | `readSkillMarkdown`, `MAX_SKILL_IMPORT_BYTES` | Bounded strict-UTF-8 import of a picked `.md` file | Safe Markdown import with a 1 MiB limit |
+| `core/tools/skill/SkillOffer.kt` | `SkillOffer` (`isEnabled`, `unavailableGuidance`, `guidanceByTool`) | Single gate for whether `skill_*` tools and the catalog are offered | The Settings → Skills switch is enforced in one place |
+| `core/tools/skill/SkillTools.kt` | `SkillTools` (`skill_list`, `skill_read`, `skill_create`, `skill_edit`, `skill_delete`) | Wire names of the five saved-skill tools | One source for the skill tool contract |
 
 ### 14.3c `:app` — Terminal (`sandbox/` and `presentation/terminal/`)
 
-Everything terminal-related lives in two package trees inside `:app`, one type per file and short files grouped by role: `com.naira.assistant.sandbox` (`sandbox/`: the PRoot sandbox core, with `files/` for path resolution and file tools, `jobs/` for durable jobs, `manager/` for the `SandboxManager` implementation, `packages/` for apk and apt, `process/` for process lifecycle and `rootfs/` for install) and `com.naira.assistant.presentation.terminal` (`presentation/terminal/settings/` for Settings → Terminal, `tool/` for the independent terminal tools, `tool/result/` for tool envelope helpers, `tool/skills/` for the built-in playbook and `ui/` for the terminal screen).
+Everything terminal-related lives in two package trees inside `:app`, one type per file and short files grouped by role: `com.naira.assistant.sandbox` (`sandbox/`: the PRoot sandbox core, with `files/` for path resolution and file tools, `jobs/` for durable jobs, `manager/` for the `SandboxManager` implementation, `packages/` for apk and apt, `process/` for process lifecycle and `rootfs/` for install) and `com.naira.assistant.presentation.terminal` (`presentation/terminal/settings/` for Settings → Terminal, `tool/` for the independent terminal tools, `tool/result/` for tool envelope helpers and `ui/` for the terminal screen).
 
 The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) installed under `filesDir`, with durable shell jobs, direct file tools and package management. Ported from Agora's Local Sandbox; each `shell_*` and `file_*` tool is registered independently through `TerminalManagement`.
 
@@ -713,6 +728,7 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `presentation/terminal/settings/SandboxSettingsStorage.kt` | `SandboxSettingsStorage` | Device-local terminal settings: Local Terminal switch (off by default), Sandbox switch (on by default) and the package mirror | The user decides whether the terminal is offered and whether it may leave its sandbox |
 | `presentation/terminal/settings/TerminalSettingsController.kt` | `TerminalSettingsController` | Applies the switches, stops jobs when confining, and runs the storage-permission round trip | The permission flow lives with the terminal, not in the settings screen |
 | `presentation/terminal/settings/TerminalSettingsPage.kt` | `TerminalSettingsPage` | Settings category: Local Terminal switch, Sandbox switch and the Manage Terminal entry | The user opts the terminal in, decides its reach and reaches its setup |
+| `presentation/skills/SkillsSettingsPage.kt` | `SkillsSettingsPage` | Settings category: Skill access switch and the Manage Skills entry | The user opts the Markdown skill library in and reaches its manager |
 | `presentation/terminal/settings/TerminalSettingsState.kt` | `TerminalSettingsState` | Observable state of the two Settings → Terminal switches | State survives recomposition and mirrors storage |
 | `presentation/terminal/tool/TerminalAction.kt` | `TerminalAction`, `wireName`, `needsUserApproval` | The independent terminal tool names and the single approval predicate | Chat approval and callers without approval can never disagree |
 | `presentation/terminal/tool/TerminalApproval.kt` | `terminalApprovalRequired` | The tool name in a call that needs on-screen approval, or null | One approval check for the dispatcher and the live session |
@@ -761,7 +777,6 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `presentation/terminal/tool/result/text/ShellGenericText.kt` | `ShellGenericText.render` | Renders an envelope as key: value header lines and a raw body | Compact model-facing output |
 | `presentation/terminal/tool/result/text/ShellModelText.kt` | `ShellModelText` (`of`, `render`, `tailLines`, `headLines`) | Chooses the plain-text form of a tool result | The model reads text while the UI keeps JSON |
 | `presentation/terminal/tool/result/text/ShellSearchText.kt` | `ShellSearchText` (`glob`, `grep`) | Renders file_glob and file_grep with paths relative to the search root | Shorter, readable search results |
-| `presentation/terminal/tool/skills/LocalTerminalSkill.kt` | `localTerminalSkill` | Built-in playbook over the `shell_*` and `file_*` tools | The model has a reusable workflow for the terminal |
 | `presentation/terminal/ui/TerminalCard.kt` | `TerminalCard` | Rounded, bordered container shared by the terminal screen sections | Consistent section styling |
 | `presentation/terminal/ui/TerminalDialogs.kt` | `TerminalRemovePackageDialog`, `TerminalResetDialog` | Confirmation dialogs for removing a package and resetting the environment | Destructive actions are confirmed |
 | `presentation/terminal/ui/TerminalEnvironmentCard.kt` | `TerminalEnvironmentCard` | Installed environment or the distribution chooser, plus the mirror chooser | The top card of the terminal screen |
@@ -791,6 +806,7 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `domain/settings/LegacySettingsCleanup.kt` | `LegacySettingsCleanup`, `isSupportedApiPreferenceKey` | Removes obsolete preference keys at startup | Clean migration from removed settings |
 | `domain/settings/RelationType.kt` | `RelationType` | Relationship style enum from platonic to intimacy, with prompt metadata | Controls assistant tone and boundaries |
 | `domain/settings/SensitiveContentSettings.kt` | `SensitiveContentSettingsStorage` | Per-user reduce-sensitive-content toggle | Safety preference persisted locally |
+| `domain/settings/SkillSettingsStorage.kt` | `SkillSettingsStorage` | Device-local Skill access switch (on by default) | The user decides whether the Markdown skill library is offered to the model |
 | `domain/settings/SpeechSettingsStorage.kt` | `AssistantVoice`, `SpeechSettingsStorage` | Speech engine, character voice, Gemini TTS voice, custom TTS and live voice model preferences | Single speech configuration store |
 | `domain/settings/UserSettingsStorage.kt` | `UserSettingsStorage` | In-memory cache for cloud-synchronized non-secret settings (theme, font size, history toggle, voice output) | Fast reads and reactive settings after cloud sync |
 | `images/character/CharacterNaira.kt` | `CharacterNaira`, `NairaMood`, `VoiceState.toNairaMood`, `NairaFrames`, `NairaTiming` | Loads Naira avatar layer drawables and maps voice states to moods/timings | Animated personality-aware assistant avatar |
@@ -818,6 +834,7 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `tool/builtin/NairaInformation.kt` | `NairaInformation` | Independent `get_naira_info` tool | One self-contained management tool class |
 | `tool/builtin/NotesManagement.kt` | `NotesManagement` | Independent notes tools: `read_note`, `create_note`, `update_note`, `delete_note`, `list_notes`, `search_notes` | One self-contained management tool class |
 | `tool/builtin/PhoneControl.kt` | `PhoneControl` | Independent phone tools: `read_screen`, `capture_screen`, `tap_screen`, `long_press_screen`, `set_text`, `scroll_screen`, `swipe_screen`, `navigate_back`, `navigate_home`, `open_recents`, `open_notifications`, `open_quick_settings`, `list_installed_apps`, `open_app`, `control_phone_alert`, `show_notification`, `show_toast` | One self-contained management tool class |
+| `presentation/skills/SkillManagement.kt` | `SkillManagement` | Provider of the five saved-skill tools (`skill_list`, `skill_read`, `skill_create`, `skill_edit`, `skill_delete`) over the Markdown library | One class owns the skill tools end to end |
 | `tool/builtin/RandomManagement.kt` | `RandomManagement` | Independent random tools: `random_number`, `random_boolean`, `random_picture` | One self-contained management tool class |
 | `tool/builtin/ReminderManagement.kt` | `ReminderManagement` | Independent reminder tools: `create_reminder`, `read_reminder`, `update_reminder`, `delete_reminder`, `list_reminders`, `search_reminders`, `snooze_reminder`, `mark_reminder_done` | One self-contained management tool class |
 | `tool/builtin/TodoManagement.kt` | `TodoManagement` | Independent to-do tools: `read_todo`, `create_todo`, `update_todo`, `delete_todo`, `list_todos`, `search_todos`, `mark_todo_done`, `mark_todo_undone` | One self-contained management tool class |
@@ -847,14 +864,13 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `presentation/auth/pages/LoginScreen.kt` | `LoginScreen` | Email/password sign-in UI with loading and feedback states | Entry point into authenticated app |
 | `presentation/auth/pages/RegisterScreen.kt` | `RegisterScreen` | Account creation UI including email-confirmation flow | Complete sign-up path |
 | `presentation/auth/pages/ResetPasswordScreen.kt` | `ResetPasswordScreen`, `ResetStep` | Password reset request and update flow | Account recovery without leaving the app |
-| `presentation/extensions/ExtensionsScreen.kt` | `ExtensionsScreen`, `SkillCard` | Searches and lists skills from `SkillCatalog` with a discover action | Lets users browse/use knowledge skills |
-| `presentation/extensions/DiscoverExtensionsScreen.kt` | `DiscoverExtensionsScreen` | Informational discovery destination for extensions | Placeholder path for future extension catalog |
+| `presentation/extensions/ExtensionsScreen.kt` | `ExtensionsScreen`, `SkillCard`, `SkillAccessCard`, `SkillEditorDialog` | Manages the Markdown skill library: access toggle, search, create, import `.md`, edit, delete | Lets users own their Markdown skill files |
 | `presentation/main/AssistantMood.kt` | `AssistantResponse`, `assistantMoods`, mood lookup/decoding helpers | Parses mood from model output and maps it to captions/avatar state | Structured emotional presentation of replies |
 | `presentation/main/AssistantViewModel.kt` | `UiMessage`, `UiToolCall`, `AssistantViewModel`, model/error/tool mapping helpers | Owns chat UI state, agent runs, streaming, tool approvals, provider loading, chat persistence/cloud mirroring, session history/delete operations, voice/Live bridging; its Live dispatcher runs with approvals disabled so gated terminal actions are refused in voice | Central state holder connecting UI, Koog runtime, tools and storage |
 | `presentation/main/MainScreen.kt` | `MainScreen`, `Tab` | Main scaffold: drawer, header, bottom navigation, Home/Chat/Recent/Explore pages, notifications/music/customize overlays, cloud settings sync; wraps content in `SpaceContainer` as the root animated space backdrop | Single main experience orchestrating navigation and shared state |
 | `presentation/main/VoiceSession.kt` | `VoiceSession` | Holds current `VoiceState` and mic click handler for UI | Decouples voice UI from voice pipeline implementation |
 | `presentation/main/WakeWordForegroundService.kt` | `WakeWordForegroundService` | Foreground service keeping wake-word detection alive with notification | Persistent hands-free listening with clear foreground status |
-| `presentation/main/component/AppDrawer.kt` | `AppBrand`, `DrawerAction`, `AppDrawer` | Modal navigation drawer with Customize, Plugins, Knowledge, Memories, Usage limit, Settings and Log out | Consistent navigation to secondary destinations |
+| `presentation/main/component/AppDrawer.kt` | `AppBrand`, `DrawerAction`, `AppDrawer` | Modal navigation drawer with Customize, Plugins, Skills, Memories, Usage limit, Settings and Log out | Consistent navigation to secondary destinations |
 | `presentation/main/component/AssistantHero.kt` | `HeroCard`, `AssistantAvatar`, `StatusLabel`, `StatusChip` | Home hero card, assistant avatar and voice-state status labels | Engaging status display driven by voice state |
 | `presentation/main/component/AssistantNavigation.kt` | `AssistantNavigation` | Bottom navigation with destination icons and animated mic action | Persistent primary navigation with clear mic affordance |
 | `presentation/main/component/Header.kt` | `Header`, `AvatarButton` | Top header with menu/avatar/notifications actions | Consistent top-level controls across main pages |
@@ -1048,8 +1064,6 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `ai/AssistantSamplingTest.kt` | Fixed sampling profile invariants |
 | `ai/ConversationHistoryTest.kt` | History compaction and character budget behavior |
 | `ai/IntentResolverTest.kt` | Rule-based intent detection including Bangla phrasing |
-| `ai/SkillToolsTest.kt` | `find_skills` / `get_skill` behavior, including naming a matching skill whose tool is switched off |
-| `ai/SkillRetrievalTest.kt` | Per-turn skill shortlist retrieval and tag boosting |
 | `ai/chat/MessageContextLimitTest.kt` | Context-limit handling |
 | `ai/chat/MessageMetadataTest.kt` | Provider metadata schema round trips |
 | `ai/chat/MessageNoticeTest.kt` | Notice message behavior and extraction |
@@ -1121,8 +1135,8 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `ai/memory/MemoryDuplicateDetectorTest.kt` | Near-duplicate memory detection (user fact vs assistant acknowledgement) |
 | `ai/memory/MemoryPromptAugmenterTest.kt` | Idempotent `<long_term_memory>` prompt augmentation |
 | `ai/memory/MemorySearchRankerTest.kt` | BM25 keyword ranking for memory retrieval |
-| `core/tools/skill/SkillCatalogTest.kt` | Skill catalog validation/search |
-| `core/tools/skill/SkillStoreRulesTest.kt` | Authored skill validation rules |
+| `core/tools/skill/SkillManagerTest.kt` | Markdown skill library CRUD, seeding, migration, metadata recovery and built-in tool filtering |
+| `presentation/skills/SkillManagementSchemaTest.kt` | Five `skill_*` tool schemas and settings gating |
 | `core/util/YouTubeLinkFormatTest.kt` | YouTube URL and duration helpers |
 | `domain/ApiKeyStorageTest.kt` | Provider/model resolution and key storage |
 | `domain/AssistantVoiceTest.kt` | Voice enum mapping |

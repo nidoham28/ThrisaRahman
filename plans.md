@@ -36,6 +36,7 @@ Latest completed workstreams visible in the repository and history:
 - Removed the Profile UI/tab, AI contribution panel, and human-facing terminal/Workspace/editor UI; the bottom nav now exposes Home, Chat, and the center mic action.
 - Added Notifications page reachable from the main header bell.
 - Added the Koog `LongTermMemory` feature (beta `agents-features-longterm-memory`): device-local SQLite memory store with per-user namespaces, content-hashed idempotent ingestion, BM25 keyword retrieval injected as an idempotent `<long_term_memory>` system-prompt block, a Memories drawer screen with on/off toggle/search/delete, and unit tests.
+- Replaced the structured JSON/Kotlin skill catalog with Agora's Markdown `skill_db` format: per-user `.md` files under `filesDir/skill_db/<user>/` plus `skill_meta.json` descriptions, a compact `<skill_catalog>` prompt block, the five independent `skill_list`/`skill_read`/`skill_create`/`skill_edit`/`skill_delete` tools, built-in Markdown seeding, one-time legacy JSON migration, Settings → Skills (Skill access switch + Manage Skills) and the Skills drawer screen. The old `find_skills`/`get_skill` tools and per-turn shortlist were removed.
 - Iterated on settings/provider UI, permissions, skills/knowledge, plugins, and general UI/UX.
 
 ## 3. Version Roadmap
@@ -167,13 +168,13 @@ Feature-to-version assignment is intentionally left open until work starts; assi
 
 ### Tools, skills, and plugins
 - Keep tool specs and dispatchers in sync (schema validation, action routing, permission gating).
-- Expand knowledge/skill authoring and search while keeping built-in skills tool-validated.
+- Keep skills as Agora-style Markdown files (`skill_db/*.md` + `skill_meta.json`) read on demand through the five `skill_*` tools; keep built-in skills tool-validated and hidden when their required tools are not offered.
 - Maintain plugin availability gating for Weather and Cricket tools.
 - Keep the terminal's single approval rule (`TerminalAction.needsUserApproval`) shared by the chat prompt and every caller that cannot ask the user, and keep a skill hidden whenever its tool is not offered.
 
 ### UI/UX
 - Continue the profile-free UI direction; keep the bottom navigation limited to Home, Chat, the mic action, Recent and Explore.
-- Keep Settings categories lean (current root categories: Profile, Assistant, AI Providers, Email, WhatsApp, Permissions, Terminal, About).
+- Keep Settings categories lean (current root categories: Profile, Assistant, AI Providers, Email, WhatsApp, Permissions, Terminal, Skills, About).
 - Polish chat rendering, media dialogs, notifications, and accessibility.
 - Avoid reintroducing removed Profile, AI contribution panel, the old Termux terminal/Workspace/editor screens, Storage/Preferences settings pages, or deprecated menu entries. The PRoot terminal's management screen (Settings → Terminal → Manage Terminal) is the only terminal UI.
 

@@ -24,9 +24,9 @@ import com.naira.assistant.core.sync.SupabaseApiKeyStore
 import com.naira.assistant.tool.ToolManager
 import com.naira.assistant.domain.tool.ToolExecutionResult
 import com.naira.assistant.domain.tool.parseToolArguments
-import com.naira.assistant.core.tools.skill.SkillCatalog
-import com.naira.assistant.core.tools.skill.SkillStore
-import com.naira.assistant.core.tools.skill.StoredSkill
+import com.naira.assistant.core.tools.skill.SkillManager
+import com.naira.assistant.core.tools.skill.SkillOffer
+import com.naira.assistant.core.tools.skill.withSkillCatalog
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.AssistantProviderBaseUrlPolicy
@@ -283,9 +283,7 @@ class AssistantViewModel(
     private val modelHistory = mutableListOf<AgentMessage>()
     private val accountStorage = AccountSettingsStorage(appContext)
     private val assistantSettingsStorage = AssistantSettingsStorage(appContext)
-    private val skillStore = SkillStore(appContext)
     private var activeLanguage: AssistantLanguage = assistantSettingsStorage.getLanguage()
-
     /** Runs every registered [ToolManagement] against application-scoped dependencies. */
     private val toolManager = ToolManager(appContext)
 
@@ -362,7 +360,6 @@ class AssistantViewModel(
             username = accountStorage.getUserName().takeIf(String::isNotBlank),
             gender = selectedGender.label.takeUnless { selectedGender == Gender.UNSPECIFIED },
         )
-        refreshAuthoredSkills()
         return Instructions(
             character = character,
             user = user,
@@ -373,25 +370,22 @@ class AssistantViewModel(
     }
 
     /**
-     * Loads the signed-in user's authored skills into [SkillCatalog] before a turn is built.
+     * Builds the compact skill catalog for the next turn, or an empty string when skills are off.
      *
-     * The per-turn `<skills>` shortlist and the `find_skills` / `get_skill` tools all read from
-     * that catalog, so refreshing here means retrieval and tool results always see the same set,
-     * for the same account, on every turn. A failed read costs the turn its extra guidance, never
-     * the reply.
+     * Only names and descriptions enter the prompt; change takes effect from the next turn, and a
+     * failed read costs the turn its extra guidance, never the reply.
      */
-    private suspend fun refreshAuthoredSkills() {
-        val userId = authService.currentUser()?.uid
-        try {
-            withContext(Dispatchers.IO) {
-                val stored = skillStore.load(userId).map(StoredSkill::toDefinition)
-                SkillCatalog.refreshAuthored(stored)
-            }
+    private suspend fun skillCatalogForTurn(): String {
+        if (!SkillOffer.isEnabled(appContext)) return ""
+        return try {
+            val availableTools = ToolManager.definitionNames(appContext)
+            val userId = authService.currentUser()?.uid
+            withContext(Dispatchers.IO) { SkillManager(appContext, userId).catalog(availableTools) }
         } catch (e: CancellationException) {
             throw e
         } catch (t: Exception) {
-            Log.w(TAG, "Couldn't load authored skills", t)
-            SkillCatalog.refreshAuthored(emptyList())
+            Log.w(TAG, "Couldn't load skills catalog", t)
+            ""
         }
     }
 
@@ -438,7 +432,7 @@ class AssistantViewModel(
     /** System instruction for the live session, identical to the text pipeline's. */
     suspend fun liveInstructions(): String {
         activeLanguage = assistantSettingsStorage.getLanguage()
-        return buildInstructions()
+        return buildInstructions().withSkillCatalog(skillCatalogForTurn())
     }
 
     /**
@@ -1023,6 +1017,7 @@ class AssistantViewModel(
             providerBaseUrl = context.providerBaseUrl,
             resolvedRequest = context.resolvedRequest,
             memoryNamespace = context.memoryNamespace,
+            skillCatalog = skillCatalogForTurn(),
             unavailableToolGuidance = ToolManager.unavailableToolGuidance(appContext),
         ).collect { event ->
             val assistantMessage = when (event) {

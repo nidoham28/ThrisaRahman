@@ -36,9 +36,6 @@ sealed interface Screen : NavKey {
     data object Extensions : Screen
 
     @Serializable
-    data object DiscoverExtensions : Screen
-
-    @Serializable
     data object Memories : Screen
 
     @Serializable

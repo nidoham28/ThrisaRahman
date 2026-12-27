@@ -1,7 +1,6 @@
 package com.naira.assistant.ai.koog
 
 import ai.koog.agents.core.tools.ToolParameterType
-import com.naira.assistant.ai.SkillTools
 import com.naira.assistant.domain.tool.ToolExecutionResult
 import com.naira.assistant.domain.tool.name
 import com.naira.assistant.tool.ToolRegistry
@@ -19,8 +18,7 @@ class KoogToolRegistryTest {
 
     @Test
     fun `all tool definitions register with Koog and keep required parameters`() {
-        val definitions =
-            ToolRegistry.definitions + SkillTools.definitions(ToolRegistry.definitions.map { it.name }.toSet())
+        val definitions = ToolRegistry.definitions
         val registry = createKoogToolRegistry(definitions, executeTool = { _, _ ->
             ToolExecutionResult(text = JsonObject(emptyMap()).toString())
         })

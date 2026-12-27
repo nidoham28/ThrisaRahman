@@ -2,7 +2,6 @@ package com.naira.assistant.ai
 
 import android.content.Context
 import com.naira.assistant.ai.chat.UIMessage
-import com.naira.assistant.ai.core.MessageRole
 import com.naira.assistant.ai.core.ReasoningLevel
 import com.naira.assistant.ai.koog.GoogleThoughtSignatureStore
 import com.naira.assistant.ai.koog.KoogAgentRequest
@@ -17,6 +16,7 @@ import com.naira.assistant.ai.model.ModelRegistry
 import com.naira.assistant.ai.memory.KoogMemoryRequest
 import com.naira.assistant.ai.memory.SqliteMemoryStorage
 import com.naira.assistant.ai.util.ImageEncodeCache
+import com.naira.assistant.core.tools.skill.withSkillCatalog
 import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.domain.settings.AssistantVoice
@@ -66,6 +66,8 @@ class AssistantApiService(context: Context) : AutoCloseable {
         maxParallelToolCalls: Int = MAX_PARALLEL_TOOL_CALLS,
         toolTimeoutMillis: Long = TOOL_TIMEOUT_MILLIS,
         memoryNamespace: String? = null,
+        /** Compact `<available_skills>` catalog, already filtered to offered tools, or empty. */
+        skillCatalog: String = "",
         /** Tool name → what to tell a user who asks for it while it is switched off. */
         unavailableToolGuidance: Map<String, String> = emptyMap(),
     ): Flow<AgentEvent> {
@@ -74,22 +76,18 @@ class AssistantApiService(context: Context) : AutoCloseable {
 
         val setting = createAssistantProviderSetting(provider, apiKey, providerBaseUrl)
         val model = createAssistantModel(modelId)
-        val availableToolNames = toolDefinitions.map { it.function.name }.toSet()
-        val skillTools = SkillTools.definitions(availableToolNames, resolvedRequest, unavailableToolGuidance)
-        val skillProvider = SkillTools.provider(availableToolNames, resolvedRequest, unavailableToolGuidance)
-        val allTools = toolDefinitions + skillTools
         val supportsTools = ModelAbility.TOOL in model.abilities
-        // Independent app tools execute through their management provider; skill tools through
-        // their own provider; anything else (specialist delegation) falls back to executeTool.
-        // The app provider forwards to executeTool so ToolManager policy (approval gating,
-        // validation, IO dispatch) applies on every path.
+        // Independent app tools execute through their management provider; anything else
+        // (specialist delegation) falls back to executeTool. The app provider forwards to
+        // executeTool so ToolManager policy (approval gating, validation, IO dispatch) applies on
+        // every path, including the five `skill_*` tools registered in ToolRegistry.
         val appProvider = ManagementToolProvider(toolDefinitions) { name, args ->
             executeTool(name, args)
         }
-        val providers = listOf(appProvider, skillProvider)
+        val providers = listOf(appProvider)
         val koogToolRegistry = if (supportsTools) {
             createKoogToolRegistry(
-                definitions = allTools,
+                definitions = toolDefinitions,
                 executeTool = executeTool,
                 providers = providers,
             )
@@ -97,23 +95,6 @@ class AssistantApiService(context: Context) : AutoCloseable {
             null
         }
         val toolRegistry = koogToolRegistry ?: KoogToolRegistry.EMPTY
-        // The declared tool descriptors already carry each tool's name, description and schema,
-        // so the prompt only adds the per-turn skill shortlist instead of repeating the catalog.
-        val shortlist = if (supportsTools) {
-            val query = resolvedRequest?.searchQuery
-                ?.takeIf(String::isNotBlank)
-                ?: messages.lastOrNull { it.role == MessageRole.USER }
-                    ?.toText()
-                    .orEmpty()
-            skillShortlist(
-                query = query,
-                tags = resolvedRequest?.inferredTools.orEmpty(),
-                limit = SKILL_SHORTLIST_LIMIT,
-                availableTools = availableToolNames,
-            )
-        } else {
-            emptyList()
-        }
         // A request for something switched off gets one note saying what to tell the user, so the
         // turn does not end in a search for a tool that is deliberately not declared.
         val unavailableGuidance = if (supportsTools) {
@@ -125,7 +106,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
             UIMessage.system(
                 systemPrompt
                     .withToolCapabilityNotice(supportsTools)
-                    .withSkillShortlist(shortlist, availableToolNames)
+                    .withSkillCatalog(skillCatalog)
                     .let { prompt ->
                         resolvedRequest?.interpretation
                             ?.let { prompt.withRequestInterpretation(it) }

@@ -21,7 +21,6 @@ import com.naira.assistant.domain.LoginStateStorage
 import com.naira.assistant.presentation.auth.pages.LoginScreen
 import com.naira.assistant.presentation.auth.pages.RegisterScreen
 import com.naira.assistant.presentation.auth.pages.ResetPasswordScreen
-import com.naira.assistant.presentation.extensions.DiscoverExtensionsScreen
 import com.naira.assistant.presentation.extensions.ExtensionsScreen
 import com.naira.assistant.presentation.main.MainScreen
 import com.naira.assistant.presentation.memories.MemoriesScreen
@@ -319,6 +318,9 @@ fun NairaNavScaffold(
                             onOpenTerminal = {
                                 backStack.add(Screen.Terminal)
                             },
+                            onOpenSkills = {
+                                backStack.add(Screen.Extensions)
+                            },
                         )
                     }
                 }
@@ -334,6 +336,9 @@ fun NairaNavScaffold(
                             },
                             onOpenTerminal = {
                                 backStack.add(Screen.Terminal)
+                            },
+                            onOpenSkills = {
+                                backStack.add(Screen.Extensions)
                             },
                         )
                     }
@@ -368,19 +373,6 @@ fun NairaNavScaffold(
                 is Screen.Extensions -> {
                     NavEntry(key) {
                         ExtensionsScreen(
-                            onBack = {
-                                backStack.removeLastOrNull()
-                            },
-                            onDiscover = {
-                                backStack.add(Screen.DiscoverExtensions)
-                            },
-                        )
-                    }
-                }
-
-                is Screen.DiscoverExtensions -> {
-                    NavEntry(key) {
-                        DiscoverExtensionsScreen(
                             onBack = {
                                 backStack.removeLastOrNull()
                             },

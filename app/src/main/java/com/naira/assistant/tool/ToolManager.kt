@@ -88,6 +88,10 @@ class ToolManager(
                 .map { it.definition }
         }
 
+        /** Wire names of every tool offered on this device right now. */
+        fun definitionNames(context: Context): Set<String> =
+            definitionsFor(context).mapTo(HashSet()) { it.function.name }
+
         /** What a user who asks for an unavailable tool needs to hear, keyed by tool name. */
         fun unavailableToolGuidance(context: Context): Map<String, String> {
             val environment = ToolEnvironment(context)
