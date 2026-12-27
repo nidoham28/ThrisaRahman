@@ -9,7 +9,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /** JSON Schema subset validation for tool arguments before handler dispatch. */
-object ToolExecutor {
+object ToolArgumentValidator {
     fun validate(spec: ToolDefinition, arguments: JsonObject): String? {
         val parameters = spec.parameters
         val properties = parameters["properties"] as? JsonObject ?: return null

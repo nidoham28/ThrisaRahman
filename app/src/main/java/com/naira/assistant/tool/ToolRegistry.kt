@@ -1,95 +1,94 @@
 package com.naira.assistant.tool
 
 import com.naira.assistant.domain.tool.ToolDefinition
-import com.naira.assistant.tool.builtin.alarmManagementToolDefinition
-import com.naira.assistant.tool.builtin.calendarManagementToolDefinition
-import com.naira.assistant.tool.builtin.communicateManagementToolDefinition
-import com.naira.assistant.tool.builtin.deviceManagementToolDefinition
-import com.naira.assistant.tool.builtin.liveCricketReportToolDefinition
-import com.naira.assistant.tool.builtin.liveWeatherReportToolDefinition
-import com.naira.assistant.tool.builtin.multimediaManagementToolDefinition
-import com.naira.assistant.tool.builtin.nairaInformationToolDefinition
-import com.naira.assistant.tool.builtin.notesManagementToolDefinition
-import com.naira.assistant.tool.builtin.phoneControlToolDefinition
-import com.naira.assistant.tool.builtin.randomManagementToolDefinition
-import com.naira.assistant.tool.builtin.reminderManagementToolDefinition
-import com.naira.assistant.tool.builtin.todoManagementToolDefinition
-import com.naira.assistant.tool.builtin.wikipediaManagementToolDefinition
-import com.naira.assistant.presentation.terminal.tool.terminalManagementToolDefinition
+import com.naira.assistant.presentation.terminal.tool.TerminalManagement
+import com.naira.assistant.tool.builtin.AlarmManagement
+import com.naira.assistant.tool.builtin.CalendarManagement
+import com.naira.assistant.tool.builtin.CommunicateManagement
+import com.naira.assistant.tool.builtin.DeviceManagement
+import com.naira.assistant.tool.installed.LiveCricketReport
+import com.naira.assistant.tool.installed.LiveWeatherReport
+import com.naira.assistant.tool.builtin.MultimediaManagement
+import com.naira.assistant.tool.builtin.NotesManagement
+import com.naira.assistant.tool.builtin.PhoneControl
+import com.naira.assistant.tool.builtin.RandomManagement
+import com.naira.assistant.tool.builtin.ReminderManagement
+import com.naira.assistant.tool.builtin.TodoManagement
+import com.naira.assistant.tool.installed.WikipediaManagement
 import com.naira.assistant.tool.util.ToolSearchEngine
 
-/** The app-wide catalog of tool definitions. */
+/**
+ * The app-wide catalog of [ToolManagement] classes.
+ *
+ * Registration only lists the classes; each class supplies its own name, description, schema,
+ * policy flags and execution. All name-keyed metadata is derived from the registered classes.
+ */
 object ToolRegistry {
 
     @Volatile
     private var activeSearchEngine: ToolSearchEngine? = null
 
-    val customPluginTools: Map<String, Set<String>> = mapOf(
-        "weather" to setOf("live_weather_report"),
-        "cricket" to setOf("live_cricket_report"),
-    )
-
-    val settingsPermissionRequiredNames = setOf(
-        "notes_management",
-        "todo_management",
-        "calendar_management",
-        "alarm_management",
-        "reminder_management",
-        "device_management",
-        "phone_control",
-        "communicate_management",
-        "terminal_management",
-    )
-
-    val definitions: List<ToolDefinition> = listOf(
-        notesManagementToolDefinition(),
-        todoManagementToolDefinition(),
-        calendarManagementToolDefinition(),
-        alarmManagementToolDefinition(),
-        reminderManagementToolDefinition(),
-        deviceManagementToolDefinition(),
-        phoneControlToolDefinition(),
-        multimediaManagementToolDefinition(),
-        communicateManagementToolDefinition(),
-        liveCricketReportToolDefinition(),
-        nairaInformationToolDefinition(),
-        wikipediaManagementToolDefinition(),
-        liveWeatherReportToolDefinition(),
-        randomManagementToolDefinition(),
-        terminalManagementToolDefinition(),
+    val managementTools: List<ToolManagement> = listOf(
+        NotesManagement,
+        TodoManagement,
+        CalendarManagement,
+        AlarmManagement,
+        ReminderManagement,
+        DeviceManagement,
+        PhoneControl,
+        MultimediaManagement,
+        CommunicateManagement,
+        LiveCricketReport,
+        WikipediaManagement,
+        LiveWeatherReport,
+        RandomManagement,
+        TerminalManagement,
     ).also { registered ->
-        val duplicateNames = registered.groupingBy { it.function.name }
+        val duplicateNames = registered.groupingBy(ToolManagement::name)
             .eachCount()
             .filterValues { it > 1 }
             .keys
         require(duplicateNames.isEmpty()) {
             "Tool names must be unique: ${duplicateNames.joinToString()}"
         }
-        require(registered.all { it.function.name.isNotBlank() && it.function.description.isNotBlank() }) {
+        require(registered.all { it.name.isNotBlank() && it.description.isNotBlank() }) {
             "Every registered tool must have a name and a useful description."
         }
-        check(settingsPermissionRequiredNames.all { required ->
-            registered.any { it.function.name == required }
-        }) {
-            "A settings-permission tool is missing from the registry."
-        }
     }
+
+    val definitions: List<ToolDefinition> = managementTools.map(ToolManagement::definition)
+
+    val settingsPermissionRequiredNames: Set<String> =
+        managementTools.filter(ToolManagement::settingsPermissionRequired)
+            .map(ToolManagement::name)
+            .toSet()
+
+    val customPluginTools: Map<String, Set<String>> =
+        managementTools.mapNotNull { tool -> tool.pluginId?.let { it to tool.name } }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, names) -> names.toSet() }
 
     private val definitionsByName: Map<String, ToolDefinition> by lazy {
         definitions.associateBy { it.function.name }
     }
 
+    private val managementByName: Map<String, ToolManagement> by lazy {
+        managementTools.associateBy(ToolManagement::name)
+    }
+
+    /** The management class for [name], or null when no registered tool has that name. */
+    fun management(name: String): ToolManagement? = managementByName[name]
+
     fun find(name: String): ToolDefinition? = definitionsByName[name]
 
-    fun isParallelizable(name: String): Boolean = name in parallelizableToolNames
+    fun isParallelizable(name: String): Boolean = management(name)?.parallelizable == true
 
-    fun customPluginForTool(name: String): String? =
-        customPluginTools.entries.firstOrNull { name in it.value }?.key
+    fun customPluginForTool(name: String): String? = management(name)?.pluginId
 
     fun definitionsForInstalledCustomPlugins(installedPluginIds: Set<String>): List<ToolDefinition> =
-        definitions.filter { tool ->
-            customPluginForTool(tool.function.name)?.let(installedPluginIds::contains) ?: true
-        }
+        managementTools
+            .filter { tool -> tool.pluginId?.let(installedPluginIds::contains) ?: true }
+            .map(ToolManagement::definition)
 
     fun search(
         query: String,
@@ -98,9 +97,4 @@ object ToolRegistry {
         (activeSearchEngine ?: synchronized(this) {
             activeSearchEngine ?: ToolSearchEngine(definitions).also { activeSearchEngine = it }
         }).search(query, topK)
-
-    private val parallelizableToolNames = setOf(
-        "live_cricket_report",
-        "live_weather_report",
-    )
 }

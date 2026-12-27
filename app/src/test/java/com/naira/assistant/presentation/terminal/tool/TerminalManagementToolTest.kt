@@ -47,7 +47,7 @@ class TerminalManagementToolTest {
 
     @Test
     fun `the schema requires only the action and lists every action`() {
-        val definition = terminalManagementToolDefinition()
+        val definition = TerminalManagement.definition
         val parameters = definition.parameters
         val required = parameters.getValue("required").jsonArray.map { it.jsonPrimitive.content }
         val actionEnum = parameters.getValue("properties").jsonObject

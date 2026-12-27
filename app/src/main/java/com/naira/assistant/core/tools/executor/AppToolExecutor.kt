@@ -6,7 +6,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.ActivityNotFoundException
-import com.naira.assistant.tool.CommandExecution.jsonStringArg
+import com.naira.assistant.tool.ToolJson.jsonStringArg
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray

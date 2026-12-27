@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-refactor: move the terminal files into two package trees (com.naira.assistant.sandbox for the sandbox core; com.naira.assistant.presentation.terminal for tool, settings and ui) and split the large classes into one type per short file (files, jobs, rootfs, packages, process, manager, tool, tool/result); extract the terminal policy from ToolCallDispatcher and the terminal skill from Skills, and the Settings -> Terminal flow out of SettingsScreen; replace the labeled Purpose/Mandatory trigger/No guessing/Do not use/Prerequisites tool description sections with plain prose descriptions
+refactor: move the terminal files into two package trees (com.naira.assistant.sandbox for the sandbox core; com.naira.assistant.presentation.terminal for tool, settings and ui) and split the large classes into one type per short file (files, jobs, rootfs, packages, process, manager, tool, tool/result); extract the terminal policy from ToolCallDispatcher and the terminal skill from Skills, and the Settings -> Terminal flow out of SettingsScreen; replace the labeled Purpose/Mandatory trigger/No guessing/Do not use/Prerequisites tool description sections with plain prose descriptions; consolidate tool management so each *Management class owns its name, description, schema and execution, ToolRegistry registers classes only, and ToolManager replaces ToolDispatcher/ToolExecutor/BuiltInToolProviders
 
 # AGENTS.md — Naira Assistant
 
@@ -151,7 +151,7 @@ and the model reaches it through the `terminal_management` tool. Its rules:
   for the model.
 - `shell_exec`, `file_write`, `file_edit`, `file_multi_edit` and `shell_job_stop` need the user's
   on-screen approval (`TerminalAction.needsUserApproval`). Paths that cannot ask, such as the Live
-  voice session, refuse those actions through `ToolCallDispatcher(approvalsEnabled = false)`.
+  voice session, refuse those actions through `ToolManager(approvalsEnabled = false)`.
 - Settings → Terminal → Sandbox (`SandboxSettingsStorage.isSandboxIsolated`, on by default) confines
   the terminal to the Linux environment and `/home/naira`. Off, the device's shared storage is mounted
   at `/mnt/shared` only once Android granted storage access (`SandboxSharedStorageAccess.isGranted`).
@@ -726,7 +726,7 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `presentation/terminal/tool/TerminalSetupGuidance.kt` | `TerminalSetupGuidance` | Says why the sandbox cannot run a command and what the user does about it | The model gets actionable setup steps |
 | `presentation/terminal/tool/TerminalShellList.kt` | `TerminalShellList.envelope` | The `shell_list` result: installed state, description, `access`, `shared_storage` and setup | The model sees what is installed and reachable |
 | `presentation/terminal/tool/TerminalStorageNote.kt` | `TerminalStorageNote` | Adds a warning when a shell command names device storage | The model never reports an unmounted /mnt/shared as empty |
-| `presentation/terminal/tool/TerminalToolBlueprint.kt` | `terminalManagementToolBlueprint` | Declares `terminal_management` with its purpose, trigger, prerequisites and approval | One tool definition the model sees |
+| `presentation/terminal/tool/TerminalManagement.kt` | `TerminalManagement` | Self-contained `terminal_management` tool: name, description, schema, availability, approval gate and execution | One class owns the terminal tool end to end |
 | `presentation/terminal/tool/TerminalToolContracts.kt` | `TERMINAL_MANAGEMENT_TOOL_NAME`, `TERMINAL_MANAGEMENT_TOOL_TIMEOUT_MILLIS`, `TERMINAL_DEFAULT_WAIT_MILLIS`, `TERMINAL_SETUP_PATH` | Tool name, budgets and the setup path shown to the model | One source for the tool identity and limits |
 | `presentation/terminal/tool/TerminalToolExecutor.kt` | `TerminalToolExecutor` | Routes `terminal_management` actions into the sandbox: argument decoding, call budget, dispatch | One robust boundary between the tool call and the PRoot sandbox |
 | `presentation/terminal/tool/result/ShellFileEdit.kt` | `ShellFileEdit` | One replacement inside a file_edit batch | Typed edit model |
@@ -800,24 +800,27 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 
 | File | Key declarations | Why used | Benefits |
 |---|---|---|---|
-| `tool/README.md` | Tool framework guide | Documents `Tool`, `actionTool`, `ToolSchema`, `ToolRegistry`, built-in action names and dispatch rules | Single onboarding reference for adding tools safely |
-| `tool/ToolCallDispatcher.kt` | `ToolCallDispatcher`, `CommandExecution` | Applies plugin and terminal availability, registry lookup, schema validation, IO dispatch, timeouts and action routing; `approvalsEnabled = false` makes a caller without an approval step refuse gated terminal actions; `terminalAvailability`/`terminalUnavailableGuidance`/`unavailableToolGuidance` are the single source for whether the terminal is offered and what to say when it is not | One policy/dispatch boundary for model tool calls |
-| `tool/ToolExecutor.kt` | `ToolExecutor` | JSON Schema subset validation for tool arguments before handler execution | Rejects malformed arguments early with model-readable errors |
-| `tool/ToolRegistry.kt` | `ToolRegistry` | Holds executable tools, built-in `ToolSpec` definitions, plugin/permission tool sets, `of`/`default`/`find`, `specs()` and defensive `invoke()` | Deduplicated, failure-tolerant tool catalog offered to providers |
-| `tool/builtin/AlarmManagement.kt` | `createAlarmManagementTool`, `alarmManagementToolSpec` | Declares and binds `alarm_management` actions | Typed alarm tool with store injection |
-| `tool/builtin/CalendarManagement.kt` | `createCalendarTool`, `calendarManagementToolSpec` | Declares and binds `calendar_management` actions (create/list/get/update/delete) | Calendar tools with callback store |
-| `tool/builtin/CommunicateManagement.kt` | `communicateManagementToolSpec` | Declares `communicate_management` actions (find contact, compose email/message, share text) | User-confirmed communication tool schema |
-| `tool/builtin/DeviceManagement.kt` | `deviceManagementToolSpec` | Declares `device_management` actions (time, device info, flashlight/Bluetooth/Wi-Fi toggles, app installed check) | Consolidated device capability schema |
-| `tool/builtin/LiveCricketReport.kt` | `liveCricketReportToolSpec` | Declares the gated `live_cricket_report` tool | Cricket report tool definition |
-| `tool/builtin/LiveWeatherReport.kt` | `liveWeatherReportToolSpec` | Declares the gated `live_weather_report` tool | Weather tool definition |
-| `tool/builtin/MultimediaManagement.kt` | `multimediaManagementToolSpec` | Declares `multimedia_management` actions (playback, volume, media status, stream tools) | Media control tool schema |
-| `tool/builtin/NairaInformation.kt` | `nairaInformationToolSpec` | Declares a tool for Naira's public identity/developer info | Assistant self-knowledge capability |
-| `tool/builtin/NotesManagement.kt` | `createNotesTool`, `notesManagementToolSpec` | Declares and binds `notes_management` actions | Notes tool with store injection |
-| `tool/builtin/PhoneControl.kt` | `phoneControlToolSpec` | Declares `phone_control` actions (screen read/tap/swipe/scroll, back/home/recents, notifications, quick settings, list/open app, screenshot, alert) | Consolidated phone automation schema |
-| `tool/builtin/RandomManagement.kt` | `randomManagementToolSpec` | Declares `random_management` actions (number, boolean/coin, picture) | Random utility tool schema |
-| `tool/builtin/ReminderManagement.kt` | `createReminderManagementTool`, `reminderManagementToolSpec` | Declares and binds `reminder_management` actions | Reminder tool with store injection |
-| `tool/builtin/TodoManagement.kt` | `createTodoTool`, `todoManagementToolSpec` | Declares and binds `todo_management` actions | To-do tool with store injection |
-| `tool/builtin/WikipediaManagement.kt` | `wikipediaManagementToolSpec` | Declares `wikipedia_management` tool | Wikipedia search/read tool definition |
+| `tool/ToolManagement.kt` | `ToolManagement` | Abstract base every tool extends: name, description, schema, policy flags (settings permission, plugin, parallelizable, IO, timeout), availability, approval hook and `execute` | One class owns a tool end to end; adding a tool is one subclass plus one registry line |
+| `tool/ToolManager.kt` | `ToolManager` | Runs one call: registry lookup, availability, schema validation, approval gating, IO dispatch and failure/timeout normalization; `definitionsFor`/`unavailableToolGuidance` are the single source for what is offered | One policy/execution boundary for model tool calls without a tool-name switch |
+| `tool/ToolRegistry.kt` | `ToolRegistry` | Registers the `ToolManagement` classes only; derives `definitions`, `settingsPermissionRequiredNames`, `customPluginTools`, `isParallelizable`, `customPluginForTool`, `definitionsForInstalledCustomPlugins`, `management`, `find` and `search` | Registration lists classes, never tool names |
+| `tool/ToolEnvironment.kt` | `ToolEnvironment` | Lazily builds application-scoped dependencies (stores, auth, API keys, cricket client) for tool execution | Tools share one dependency set without wiring inside each tool |
+| `tool/ToolArgumentValidator.kt` | `ToolArgumentValidator.validate` | JSON Schema subset validation for tool arguments before handler execution | Rejects malformed arguments early with model-readable errors |
+| `tool/ToolJson.kt` | `ToolJson` (`jsonStringArg`, `actionArgs`, `phoneActionArgs`) | Reads string arguments and shapes nested action arguments | Shared argument parsing for tools and executors |
+| `tool/ToolResults.kt` | `ToolResults` (`fromJson`, `management`, `managementCall`, `error`, `failure`, `timeout`) | One result-shaping contract for JSON envelopes, typed management calls, errors and timeouts | Every tool returns the same model/UI result form |
+| `tool/builtin/AlarmManagement.kt` | `AlarmManagement`, `AlarmManagementAction`, `AlarmManagementArgs` | Alarm tool: its own name, description, schema, validation and store-backed execution | One self-contained management tool class |
+| `tool/builtin/CalendarManagement.kt` | `CalendarManagement`, `CalendarManagementAction`, `CalendarManagementArgs` | Calendar tool: its own name, description, schema and event execution | One self-contained management tool class |
+| `tool/builtin/CommunicateManagement.kt` | `CommunicateManagement`, `CommunicateAction`, `CommunicateManagementArgs` | Communication tool: contacts, drafts, share sheet | One self-contained management tool class |
+| `tool/builtin/DeviceManagement.kt` | `DeviceManagement`, `DeviceAction`, `DeviceInfoCategory`, `DeviceSwitchOperation`, `DeviceManagementArgs` | Time, device info, switches and app checks | One self-contained management tool class |
+| `tool/builtin/LiveCricketReport.kt` | `LiveCricketReport`, `CricketReportAction`, `LiveCricketReportArgs` | Cricket plugin tool with plugin availability | One self-contained management tool class |
+| `tool/builtin/LiveWeatherReport.kt` | `LiveWeatherReport`, `LiveWeatherReportArgs` | Weather plugin tool with plugin availability | One self-contained management tool class |
+| `tool/builtin/MultimediaManagement.kt` | `MultimediaManagement`, `MultimediaAction`, `StreamKind`, `MultimediaOperation`, `MultimediaManagementArgs` | Stream search/playback and media volume/status | One self-contained management tool class |
+| `tool/builtin/NairaInformation.kt` | `NairaInformation`, `NairaInformationAction`, `NairaInformationTopic`, `NairaInformationArgs` | Public identity/developer info | One self-contained management tool class |
+| `tool/builtin/NotesManagement.kt` | `NotesManagement`, `NotesManagementAction`, `NotesManagementArgs` | Notes tool: own name, description, schema, validation and store-backed execution | One self-contained management tool class |
+| `tool/builtin/PhoneControl.kt` | `PhoneControl`, `PhoneControlAction`, `ScrollDirection`, `PhoneAlertOperation`, `PhoneAlertSound`, `PhoneControlArgs` | Screen, apps, screenshots, alert, toast and notifications | One self-contained management tool class |
+| `tool/builtin/RandomManagement.kt` | `RandomManagement`, `RandomManagementAction`, `RandomManagementArgs` | Random number/boolean/photo | One self-contained management tool class |
+| `tool/builtin/ReminderManagement.kt` | `ReminderManagement`, `ReminderManagementAction`, `ReminderRecurrence`, `ReminderPriority`, `ReminderStatusFilter`, `ReminderManagementArgs` | Reminder tool: own name, description, schema, validation and store-backed execution | One self-contained management tool class |
+| `tool/builtin/TodoManagement.kt` | `TodoManagement`, `TodoManagementAction`, `TodoPriorityValue`, `TodoManagementArgs` | To-do tool: own name, description, schema, validation and store-backed execution | One self-contained management tool class |
+| `tool/builtin/WikipediaManagement.kt` | `WikipediaManagement`, `WikipediaAction`, `WikipediaManagementArgs` | Wikipedia search/read | One self-contained management tool class |
 | `tool/database/AndroidAlarmStore.kt` | `AndroidAlarmStore : AlarmStore` | Adapts alarm callback to SQLite alarm repository/Android Clock handoff | Keeps built-in alarm tool free of Android persistence details |
 | `tool/database/AndroidCalendarStore.kt` | `AndroidCalendarStore : CalendarStore` | Adapts calendar callback to `CalendarToolExecutor` | Android Calendar persistence for the calendar tool |
 | `tool/database/RepositoryReminderStore.kt` | `RepositoryReminderStore : ReminderStore` | Adapts reminder callback to reminder repository/executor | Supabase reminder persistence for the reminder tool |

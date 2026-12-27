@@ -9,7 +9,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import com.naira.assistant.core.service.screen.NairaAccessibilityService
 import com.naira.assistant.core.tools.executor.AppToolExecutor.executeOpenApp
-import com.naira.assistant.tool.CommandExecution.jsonStringArg
+import com.naira.assistant.tool.ToolJson.jsonStringArg
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

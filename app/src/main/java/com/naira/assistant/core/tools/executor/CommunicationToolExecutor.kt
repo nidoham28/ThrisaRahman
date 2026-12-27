@@ -4,7 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import com.naira.assistant.tool.CommandExecution.jsonStringArg
+import com.naira.assistant.tool.ToolJson.jsonStringArg
 import com.naira.assistant.domain.settings.EmailContact
 import com.naira.assistant.domain.settings.EmailContactStorage
 import kotlinx.serialization.json.JsonObject

@@ -162,7 +162,7 @@ class KoogAgentRunnerTest {
 
     @Test
     fun `pauses with awaiting approval when a tool needs permission`() = runBlocking {
-        val definition = com.naira.assistant.presentation.terminal.tool.terminalManagementToolDefinition()
+        val definition = com.naira.assistant.presentation.terminal.tool.TerminalManagement.definition
         var executed = false
         val registry = createKoogToolRegistry(
             definitions = listOf(definition),

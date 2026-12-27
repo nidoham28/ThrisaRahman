@@ -21,8 +21,7 @@ import com.naira.assistant.core.service.image.InlineImage
 import com.naira.assistant.core.service.SupabaseAuthService
 import com.naira.assistant.ai.memory.SqliteMemoryStorage
 import com.naira.assistant.core.sync.SupabaseApiKeyStore
-import com.naira.assistant.tool.CommandExecution
-import com.naira.assistant.tool.ToolDispatcher
+import com.naira.assistant.tool.ToolManager
 import com.naira.assistant.domain.tool.ToolExecutionResult
 import com.naira.assistant.domain.tool.parseToolArguments
 import com.naira.assistant.core.tools.skill.SkillCatalog
@@ -287,8 +286,8 @@ class AssistantViewModel(
     private val skillStore = SkillStore(appContext)
     private var activeLanguage: AssistantLanguage = assistantSettingsStorage.getLanguage()
 
-    /** Tool executor with access to the Android context (needed for device/battery info). */
-    private val toolExecutor = CommandExecution.executor(appContext)
+    /** Runs every registered [ToolManagement] against application-scoped dependencies. */
+    private val toolManager = ToolManager(appContext)
 
     private val _messages = MutableStateFlow<List<UiMessage>>(emptyList())
     val messages: StateFlow<List<UiMessage>> = _messages.asStateFlow()
@@ -449,23 +448,22 @@ class AssistantViewModel(
      * and execution path identical.
      */
     fun liveFunctionDeclarations(): List<GeminiLiveFunctionDeclaration> =
-        VoiceSessionFactory.liveFunctionDeclarations(CommandExecution.definitionsFor(appContext))
+        VoiceSessionFactory.liveFunctionDeclarations(ToolManager.definitionsFor(appContext))
 
     /**
      * Executes one live-session tool call.
      *
-     * Reuses [ToolDispatcher], so validation, screen/random-picture handling and
+     * Reuses [ToolManager], so validation, screen/random-picture handling and
      * permission policy are exactly the same as the text path. One thing a voice session
      * cannot do is pause for the user's on-screen approval, so actions that need one are
      * refused there instead of running unapproved.
      */
     suspend fun executeLiveTool(name: String, args: JsonObject): JsonObject =
-        liveDispatcher.execute(name, args).response
+        liveToolManager.execute(name, args).response
 
-    private val liveDispatcher: ToolDispatcher by lazy {
-        ToolDispatcher(
+    private val liveToolManager: ToolManager by lazy {
+        ToolManager(
             context = appContext,
-            executeRegisteredTool = toolExecutor,
             executeSpecialists = {
                 ToolExecutionResult(
                     text = buildJsonObject {
@@ -954,9 +952,8 @@ class AssistantViewModel(
         val requestHistory = context.requestHistory
         if (resumeMessage != null) pendingAgentRun = PendingAgentRun(context, resumeMessage)
 
-        val toolDispatcher = ToolDispatcher(
+        val runToolManager = ToolManager(
             context = appContext,
-            executeRegisteredTool = toolExecutor,
             executeSpecialists = { args ->
                 val delegation = AgentOrchestrator.parseRequest(args)
                 if (!AgentOrchestrator.canReserveSpecialists(
@@ -1010,14 +1007,14 @@ class AssistantViewModel(
             },
         )
         val executeTool: suspend (String, JsonObject) -> ToolExecutionResult = { name, args ->
-            toolDispatcher.execute(name, args)
+            runToolManager.execute(name, args)
         }
 
         assistantApi.streamChat(
             apiKey = context.apiKey,
             messages = requestHistory + listOfNotNull(resumeMessage),
             systemPrompt = buildInstructions(),
-            toolDefinitions = CommandExecution.definitionsFor(appContext),
+            toolDefinitions = ToolManager.definitionsFor(appContext),
             executeTool = executeTool,
             streaming = context.streaming,
             provider = context.provider,
@@ -1026,7 +1023,7 @@ class AssistantViewModel(
             providerBaseUrl = context.providerBaseUrl,
             resolvedRequest = context.resolvedRequest,
             memoryNamespace = context.memoryNamespace,
-            unavailableToolGuidance = CommandExecution.unavailableToolGuidance(appContext),
+            unavailableToolGuidance = ToolManager.unavailableToolGuidance(appContext),
         ).collect { event ->
             val assistantMessage = when (event) {
                 is AgentEvent.MessageUpdated -> event.message

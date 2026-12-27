@@ -3,7 +3,7 @@ package com.naira.assistant.core.tools.executor
 import com.naira.assistant.core.notify.AppVisibilityTracker
 import com.naira.assistant.core.sound.AppMediaPlayer
 import com.naira.assistant.core.sound.VideoPlaybackController
-import com.naira.assistant.tool.CommandExecution.jsonStringArg
+import com.naira.assistant.tool.ToolJson.jsonStringArg
 import com.naira.assistant.core.util.canonicalWatchUrl
 import com.naira.assistant.core.util.extractYouTubeVideoId
 import com.naira.assistant.core.util.formatDurationText

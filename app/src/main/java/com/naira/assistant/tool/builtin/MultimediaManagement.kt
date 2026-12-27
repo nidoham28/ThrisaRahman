@@ -1,12 +1,23 @@
 package com.naira.assistant.tool.builtin
 
-import ai.koog.agents.core.tools.annotations.LLMDescription
-import com.naira.assistant.domain.tool.ToolDefinition
-import com.naira.assistant.domain.tool.ToolFunction
+import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeGetMediaStatus
+import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeMediaPlaybackControl
+import com.naira.assistant.core.tools.executor.MediaToolExecutor.executeMediaVolumeControl
+import com.naira.assistant.core.tools.executor.StreamToolExecutor
+import com.naira.assistant.domain.tool.ToolExecutionResult
 import com.naira.assistant.domain.tool.ToolParameters
 import com.naira.assistant.domain.tool.ToolProperty
+import com.naira.assistant.tool.ToolEnvironment
+import com.naira.assistant.tool.ToolJson
+import com.naira.assistant.tool.ToolManagement
+import com.naira.assistant.tool.ToolResults
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
 
 const val MULTIMEDIA_MANAGEMENT_TOOL_NAME = "multimedia_management"
 
@@ -54,43 +65,73 @@ enum class MultimediaOperation {
 
 @Serializable
 data class MultimediaManagementArgs(
-    @property:LLMDescription("Media capability to run.")
     val action: MultimediaAction,
-    @property:LLMDescription("Stream search text or the text used to pick the first matching stream.")
     val query: String? = null,
-    @property:LLMDescription("Stream watch URL or 11-character video ID for stream information or playback.")
     val video: String? = null,
-    @property:LLMDescription("Result content type for search_stream.")
     val kind: StreamKind? = null,
-    @property:LLMDescription("Maximum number of stream search results.")
     val limit: Int? = null,
-    @property:LLMDescription("Playback command or media volume operation for the selected action.")
     val operation: MultimediaOperation? = null,
-    @property:LLMDescription("Seek duration for fast_forward or rewind, from 5 to 120 seconds.")
     val seconds: Int? = null,
-    @property:LLMDescription("Target media volume percentage for set_level.")
     val level_percent: Int? = null,
-    @property:LLMDescription("Number of media volume steps for raise or lower.")
     val steps: Int? = null,
 )
 
-fun multimediaManagementToolDefinition(): ToolDefinition = ToolDefinition(
-    function = ToolFunction(
-        name = MULTIMEDIA_MANAGEMENT_TOOL_NAME,
-        description = "Searches, inspects and plays streams, controls current playback, adjusts media volume, and reports media status. Use when the user asks to find or play a stream, control active media, change or inspect media volume, or check playback status. Set action to search_stream, get_stream_info, play_stream_audio, play_stream_video, control_stream_playback, media_playback_control, media_volume_control, or get_media_status, with matching arguments. Use phone_control to open an app or control the phone alert.",
-        parameters = ToolParameters(
-            properties = mapOf(
-                "action" to ToolProperty("string", "Media capability to run. One of: search_stream, get_stream_info, play_stream_audio, play_stream_video, control_stream_playback, media_playback_control, media_volume_control, get_media_status."),
-                "query" to ToolProperty("string", "Stream search text or the text used to pick the first matching stream."),
-                "video" to ToolProperty("string", "Stream watch URL or 11-character video ID for stream information or playback."),
-                "kind" to ToolProperty("string", "Result content type for search_stream. One of: all, videos, channels, playlists."),
-                "limit" to ToolProperty("integer", "Maximum number of stream search results."),
-                "operation" to ToolProperty("string", "Playback command or media volume operation for the selected action. One of: status, play, pause, toggle_play_pause, stop, next_track, previous_track, fast_forward, rewind, raise, lower, set_level, mute, unmute, get."),
-                "seconds" to ToolProperty("integer", "Seek duration for fast_forward or rewind, from 5 to 120 seconds."),
-                "level_percent" to ToolProperty("integer", "Target media volume percentage for set_level."),
-                "steps" to ToolProperty("integer", "Number of media volume steps for raise or lower."),
-            ),
-            required = listOf("action"),
+/** Stream search/playback and media volume/status controls. */
+object MultimediaManagement : ToolManagement() {
+
+    override val name: String = MULTIMEDIA_MANAGEMENT_TOOL_NAME
+
+    override val description: String =
+        "Searches, inspects and plays streams, controls current playback, adjusts media volume, and reports media status. Use when the user asks to find or play a stream, control active media, change or inspect media volume, or check playback status. Set action to search_stream, get_stream_info, play_stream_audio, play_stream_video, control_stream_playback, media_playback_control, media_volume_control, or get_media_status, with matching arguments. Use phone_control to open an app or control the phone alert."
+
+    override val parameters: ToolParameters = ToolParameters(
+        properties = mapOf(
+            "action" to ToolProperty("string", "Media capability to run. One of: search_stream, get_stream_info, play_stream_audio, play_stream_video, control_stream_playback, media_playback_control, media_volume_control, get_media_status."),
+            "query" to ToolProperty("string", "Stream search text or the text used to pick the first matching stream."),
+            "video" to ToolProperty("string", "Stream watch URL or 11-character video ID for stream information or playback."),
+            "kind" to ToolProperty("string", "Result content type for search_stream. One of: all, videos, channels, playlists."),
+            "limit" to ToolProperty("integer", "Maximum number of stream search results."),
+            "operation" to ToolProperty("string", "Playback command or media volume operation for the selected action. One of: status, play, pause, toggle_play_pause, stop, next_track, previous_track, fast_forward, rewind, raise, lower, set_level, mute, unmute, get."),
+            "seconds" to ToolProperty("integer", "Seek duration for fast_forward or rewind, from 5 to 120 seconds."),
+            "level_percent" to ToolProperty("integer", "Target media volume percentage for set_level."),
+            "steps" to ToolProperty("integer", "Number of media volume steps for raise or lower."),
         ),
-    ),
-)
+        required = listOf("action"),
+    )
+
+    override val ioBound: Boolean = true
+
+    override suspend fun execute(args: JsonObject, environment: ToolEnvironment): ToolExecutionResult {
+        val context = environment.appContext
+        val action = (args["action"] as? JsonPrimitive)?.contentOrNull
+            ?: return ToolResults.fromJson(
+                buildJsonObject {
+                    put("success", false)
+                    put("error", "A valid multimedia management action is required.")
+                },
+            )
+        val actionArgs = ToolJson.actionArgs(
+            args,
+            useOperation = action in setOf(
+                "media_playback_control",
+                "media_volume_control",
+                "control_stream_playback",
+            ),
+        )
+        val response = when (action) {
+            "media_playback_control" -> executeMediaPlaybackControl(actionArgs, context)
+            "media_volume_control" -> executeMediaVolumeControl(actionArgs, context)
+            "get_media_status" -> executeGetMediaStatus(context)
+            "search_stream" -> StreamToolExecutor.executeSearch(args)
+            "get_stream_info" -> StreamToolExecutor.executeVideoInfo(args)
+            "play_stream_audio" -> StreamToolExecutor.executePlayAudio(args)
+            "play_stream_video" -> StreamToolExecutor.executePlayVideo(args)
+            "control_stream_playback" -> StreamToolExecutor.executeControlAudio(actionArgs)
+            else -> buildJsonObject {
+                put("success", false)
+                put("error", "Unknown multimedia management action '$action'.")
+            }
+        }
+        return ToolResults.fromJson(response)
+    }
+}

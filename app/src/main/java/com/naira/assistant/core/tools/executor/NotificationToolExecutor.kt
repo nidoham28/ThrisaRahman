@@ -3,7 +3,7 @@ package com.naira.assistant.core.tools.executor
 import android.content.Context
 import android.util.Log
 import com.naira.assistant.core.notify.AssistantNotifier
-import com.naira.assistant.tool.CommandExecution.jsonStringArg
+import com.naira.assistant.tool.ToolJson.jsonStringArg
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject

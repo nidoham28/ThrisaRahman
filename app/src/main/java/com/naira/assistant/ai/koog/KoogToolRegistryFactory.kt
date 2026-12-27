@@ -15,9 +15,6 @@ import com.naira.assistant.domain.tool.ToolExecutionResult
 import com.naira.assistant.domain.tool.ToolProvider
 import com.naira.assistant.domain.tool.enumValues
 import com.naira.assistant.domain.tool.parseToolArguments
-import com.naira.assistant.presentation.terminal.tool.TERMINAL_MANAGEMENT_TOOL_NAME
-import com.naira.assistant.presentation.terminal.tool.TERMINAL_MANAGEMENT_TOOL_TIMEOUT_MILLIS
-import com.naira.assistant.presentation.terminal.tool.terminalApprovalRequired
 import com.naira.assistant.tool.ToolRegistry
 import kotlinx.serialization.json.JsonObject
 
@@ -36,10 +33,13 @@ internal class ProviderTool(
     val toolName: String get() = definition.function.name
 
     fun requiresApproval(rawArguments: String): Boolean {
-        if (definition.function.name != TERMINAL_MANAGEMENT_TOOL_NAME) return false
-        if (rawArguments.isBlank()) return true
-        val args = parseToolArguments(rawArguments)
-        return terminalApprovalRequired(definition.function.name, args) != null
+        val tool = ToolRegistry.management(definition.function.name) ?: return false
+        val args = if (rawArguments.isBlank()) {
+            JsonObject(emptyMap())
+        } else {
+            parseToolArguments(rawArguments)
+        }
+        return tool.approvalRequired(args) != null
     }
 
     override suspend fun execute(args: JsonObject): ToolExecutionResult {
@@ -78,16 +78,13 @@ internal fun createKoogToolRegistry(
 ): KoogToolRegistry {
     val tools = definitions.map { definition ->
         val name = definition.function.name
+        val management = ToolRegistry.management(name)
         ProviderTool(
             definition = definition,
             provider = providers.firstOrNull { it.handles(name) },
             executeFallback = executeTool,
-            executionTimeoutMillis = if (name == TERMINAL_MANAGEMENT_TOOL_NAME) {
-                TERMINAL_MANAGEMENT_TOOL_TIMEOUT_MILLIS
-            } else {
-                null
-            },
-            parallelizable = ToolRegistry.isParallelizable(name),
+            executionTimeoutMillis = management?.executionTimeoutMillis,
+            parallelizable = management?.parallelizable == true,
         )
     }
     val duplicateNames = tools.groupingBy(ProviderTool::toolName)

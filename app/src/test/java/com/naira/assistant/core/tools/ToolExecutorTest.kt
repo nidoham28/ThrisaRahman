@@ -4,7 +4,7 @@ import com.naira.assistant.domain.tool.ToolDefinition
 import com.naira.assistant.domain.tool.ToolFunction
 import com.naira.assistant.domain.tool.ToolParameters
 import com.naira.assistant.domain.tool.ToolProperty
-import com.naira.assistant.tool.ToolExecutor
+import com.naira.assistant.tool.ToolArgumentValidator
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -29,11 +29,11 @@ class ToolExecutorTest {
 
     @Test
     fun `validates missing required and incompatible types`() {
-        assertEquals("Missing required argument 'name'.", ToolExecutor.validate(definition, buildJsonObject {}))
-        assertEquals("Argument 'count' must be integer.", ToolExecutor.validate(definition, buildJsonObject {
+        assertEquals("Missing required argument 'name'.", ToolArgumentValidator.validate(definition, buildJsonObject {}))
+        assertEquals("Argument 'count' must be integer.", ToolArgumentValidator.validate(definition, buildJsonObject {
             put("name", "x")
             put("count", "many")
         }))
-        assertNull(ToolExecutor.validate(definition, buildJsonObject { put("name", "x"); put("count", 2) }))
+        assertNull(ToolArgumentValidator.validate(definition, buildJsonObject { put("name", "x"); put("count", 2) }))
     }
 }

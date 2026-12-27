@@ -3,7 +3,7 @@ package com.naira.assistant.core.tools.executor
 
 import android.content.Context
 import com.naira.assistant.core.service.cricket.CricApiService
-import com.naira.assistant.tool.CommandExecution.jsonStringArg
+import com.naira.assistant.tool.ToolJson.jsonStringArg
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject

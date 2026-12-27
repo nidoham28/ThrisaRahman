@@ -22,8 +22,6 @@ import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.domain.settings.AssistantVoice
 import com.naira.assistant.domain.tool.ToolDefinition
 import com.naira.assistant.domain.tool.ToolExecutionResult
-import com.naira.assistant.domain.tool.parseToolArguments
-import com.naira.assistant.tool.provider.builtInToolProviders
 import ai.koog.agents.core.tools.ToolRegistry as KoogToolRegistry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -80,12 +78,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
         val skillProvider = SkillTools.provider(availableToolNames, resolvedRequest, unavailableToolGuidance)
         val allTools = toolDefinitions + skillTools
         val supportsTools = ModelAbility.TOOL in model.abilities
-        val providers = buildList {
-            add(skillProvider)
-            addAll(builtInToolProviders { name, arguments ->
-                executeTool(name, parseToolArguments(arguments))
-            })
-        }
+        val providers = listOf(skillProvider)
         val koogToolRegistry = if (supportsTools) {
             createKoogToolRegistry(
                 definitions = allTools,
