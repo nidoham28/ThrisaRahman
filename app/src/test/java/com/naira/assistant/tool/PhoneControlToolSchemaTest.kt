@@ -1,12 +1,12 @@
 package com.naira.assistant.tool
 
 import com.naira.assistant.domain.tool.name
-import com.naira.assistant.domain.tool.description
 import com.naira.assistant.domain.tool.parameters
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,48 +14,52 @@ import org.junit.Test
 class PhoneControlToolSchemaTest {
 
     @Test
-    fun `phone actions share one registered schema`() {
-        val phoneControl = requireNotNull(ToolRegistry.find("phone_control"))
-        val parameters = phoneControl.parameters
-        val properties = parameters.getValue("properties").jsonObject
-        val actions = properties.getValue("action").jsonObject
-            .getValue("enum").jsonArray.map { it.jsonPrimitive.content }.toSet()
+    fun `phone capabilities are independent tools with no grouped phone_control`() {
+        val expected = setOf(
+            "read_screen", "capture_screen", "tap_screen", "long_press_screen", "set_text",
+            "scroll_screen", "swipe_screen", "navigate_back", "navigate_home", "open_recents",
+            "open_notifications", "open_quick_settings", "list_installed_apps", "open_app",
+            "control_phone_alert", "show_notification", "show_toast",
+        )
 
+        expected.forEach { name ->
+            val tool = ToolRegistry.find(name)
+                ?: error("'$name' must be registered as an independent phone tool.")
+            val properties = tool.parameters.getValue("properties").jsonObject
+            assertTrue("$name must not expose an action enum.", "action" !in properties)
+            assertTrue("$name must carry a description.", tool.function.description.isNotBlank())
+        }
+        assertNull("phone_control must no longer exist.", ToolRegistry.find("phone_control"))
+    }
+
+    @Test
+    fun `tap and text tools declare their required arguments`() {
+        val tap = ToolRegistry.find("tap_screen") ?: error("tap_screen missing")
+        val tapProperties = tap.parameters.getValue("properties").jsonObject
+        assertTrue("x" in tapProperties)
+        assertTrue("y" in tapProperties)
+        assertTrue("target" in tapProperties)
+        assertTrue("tap_count" in tapProperties)
+
+        val text = ToolRegistry.find("set_text") ?: error("set_text missing")
         assertEquals(
-            setOf(
-                "read_screen",
-                "tap",
-                "long_press",
-                "set_text",
-                "scroll",
-                "swipe",
-                "back",
-                "home",
-                "recents",
-                "notifications",
-                "quick_settings",
-                "list_apps",
-                "open_app",
-                "capture_screen",
-                "phone_alert_control",
-                "show_notification",
-                "show_toast",
-            ),
-            actions,
+            listOf("text"),
+            text.parameters.getValue("required").jsonArray.map { it.jsonPrimitive.content },
         )
+        assertTrue("target" in text.parameters.getValue("properties").jsonObject)
+    }
+
+    @Test
+    fun `phone alert tool declares its operation enum`() {
+        val alert = ToolRegistry.find("control_phone_alert")
+            ?: error("control_phone_alert missing")
+        val properties = alert.parameters.getValue("properties").jsonObject
+        val operation = properties.getValue("operation").jsonObject
         assertEquals(
-            listOf("action"),
-            parameters.getValue("required").jsonArray.map { it.jsonPrimitive.content },
+            setOf("start", "stop"),
+            operation.getValue("enum").jsonArray.map { it.jsonPrimitive.content }.toSet(),
         )
-        assertTrue("operation" in properties)
-        assertTrue("app_name" in properties)
-        assertTrue("message" in properties)
-        assertNull(ToolRegistry.find("capture_screen"))
-        assertNull(ToolRegistry.find("read_screen_text"))
-        assertNull(ToolRegistry.find("perform_screen_action"))
-        assertNull(ToolRegistry.find("list_installed_apps"))
-        assertNull(ToolRegistry.find("open_app"))
-        assertNull(ToolRegistry.find("phone_alert_control"))
-        assertNull(ToolRegistry.find("show_notification"))
+        assertNotNull(properties["sound"])
+        assertNotNull(properties["duration_seconds"])
     }
 }

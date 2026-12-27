@@ -60,7 +60,8 @@ class SqliteNotesStore(
     }
 
     override suspend fun list(pinned: Boolean?, limit: Int): String {
-        val notes = repository.getAll(limit = 100)
+        val fetchLimit = if (pinned == null) limit.coerceIn(1, 200) else 200
+        val notes = repository.getAll(limit = fetchLimit)
             .let { all -> if (pinned == null) all else all.filter { it.pinned == pinned } }
             .take(limit)
         return if (notes.isEmpty()) "No notes found." else Json.encodeToString(notes)

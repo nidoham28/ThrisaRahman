@@ -1,7 +1,5 @@
 package com.naira.assistant.presentation.terminal.tool
 
-const val TERMINAL_MANAGEMENT_TOOL_NAME = "terminal_management"
-
 /** Runtime budget for one terminal tool call; job waits clamp below this so results can return. */
 const val TERMINAL_MANAGEMENT_TOOL_TIMEOUT_MILLIS = 330_000L
 

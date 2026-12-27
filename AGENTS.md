@@ -36,7 +36,7 @@ The project currently consists of three Gradle modules:
 
 - Do not introduce a `:search` module.
 - Do not restore the removed `:search` module without an explicit requirement.
-- Do not restore the removed Termux-based `:terminal` module. The terminal now lives inside `:app` as the on-device PRoot sandbox under `sandbox/`, exposed to the model by the `terminal_management` tool; extend that implementation instead of reintroducing the old module or its `termux_command`/`web_browser` tools.
+- Do not restore the removed Termux-based `:terminal` module. The terminal now lives inside `:app` as the on-device PRoot sandbox under `sandbox/`, exposed to the model by the independent `shell_*` and `file_*` tools; extend that implementation instead of reintroducing the old module or its `termux_command`/`web_browser` tools.
 - Keep `targetSdk` at 28 while the PRoot terminal exists: Android 10+ denies `execve()` on files in the app's home directory for apps targeting API 29+, and the sandbox runs its Linux rootfs from `filesDir/<distro>-rootfs`.
 - Keep AI agent and provider code in `:app`; Koog supplies the agent runtime while existing provider adapters remain available.
 - Keep the former shared utility APIs under `:speech` so speech and app code can continue using them without a `:common` module.
@@ -118,7 +118,7 @@ Responsibilities:
 - Koog agent runtime and existing AI provider integrations.
 - Application and domain integration.
 - **AI tool definitions, registration and execution.**
-- The on-device PRoot terminal: rootfs install and package management, durable shell jobs, sandbox file tools and the `terminal_management` tool that exposes them to the model (see `sandbox/`).
+- The on-device PRoot terminal: rootfs install and package management, durable shell jobs, sandbox file tools and the independent `shell_*`/`file_*` tools that expose them to the model (see `sandbox/`).
 - Settings and user preferences.
 - Local and cloud storage integration.
 - Android permissions and system services.
@@ -144,14 +144,14 @@ the centre mic action, Recent and Explore.
 
 The terminal is the opt-in on-device PRoot sandbox in `sandbox/` (see 14.3c): the user turns
 it on in Settings → Terminal, installs a Linux environment on `presentation/terminal/ui/TerminalScreen.kt`,
-and the model reaches it through the `terminal_management` tool. Its rules:
+and the model reaches it through the independent `shell_*` and `file_*` tools. Its rules:
 
-- The tool is only offered when the switch is on and the device is `arm64-v8a`
-  (`TerminalOffer.availability`); a skill whose tool is not offered is never listed
+- The tools are only offered when the switch is on and the device is `arm64-v8a`
+  (`TerminalOffer.availability`); a skill whose tools are not offered is never listed
   for the model.
 - `shell_exec`, `file_write`, `file_edit`, `file_multi_edit` and `shell_job_stop` need the user's
   on-screen approval (`TerminalAction.needsUserApproval`). Paths that cannot ask, such as the Live
-  voice session, refuse those actions through `ToolManager(approvalsEnabled = false)`.
+  voice session, refuse those tools through `ToolManager(approvalsEnabled = false)`.
 - Settings → Terminal → Sandbox (`SandboxSettingsStorage.isSandboxIsolated`, on by default) confines
   the terminal to the Linux environment and `/home/naira`. Off, the device's shared storage is mounted
   at `/mnt/shared` only once Android granted storage access (`SandboxSharedStorageAccess.isGranted`).
@@ -585,7 +585,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/service/image/GeminiImageGenerationService.kt` | `GeneratedImage`, `GeminiImageGenerationService` | Generates/edits images with Gemini and saves them to Pictures/Naira | Image generation capability with local gallery output |
 | `core/service/image/ImgbbStorage.kt` | `ImgbbImage`, `ImgbbSize`, upload/error DTOs, `ImgbbException`, `ImgbbStorage` | Uploads images to ImgBB and returns resized URLs | Shareable image links for tools and messages |
 | `core/service/image/InlineImage.kt` | `InlineImage`, `InlineImage.Loaded` | Loads attached images with EXIF rotation, downscale and JPEG compression | Efficient, correctly oriented model vision input |
-| `core/service/screen/NairaAccessibilityService.kt` | `NairaAccessibilityService` | Accessibility service powering screen reading, gestures, screenshots and global actions | Enables `phone_control` device automation |
+| `core/service/screen/NairaAccessibilityService.kt` | `NairaAccessibilityService` | Accessibility service powering screen reading, gestures, screenshots and global actions | Enables the independent phone screen tools |
 | `core/service/screen/ScreenAccessEnablement.kt` | `isServiceEnabledInList`, `flattenedServiceMatches` | Pure parsing of the Accessibility enabled-services setting | Reliable, unit-testable accessibility status detection |
 | `core/service/weather/WeatherService.kt` | `WeatherReport`, `WeatherDay`, `WeatherService` | Fetches current weather and forecast for Dhaka or another place | Powers the weather tool and home Weather card |
 | `core/service/wikipedia/WikipediaApiService.kt` | `WikipediaApiService` | Searches Wikipedia and reads article summaries | Data source for the Wikipedia tool |
@@ -637,9 +637,9 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 
 ### 14.3c `:app` — Terminal (`sandbox/` and `presentation/terminal/`)
 
-Everything terminal-related lives in two package trees inside `:app`, one type per file and short files grouped by role: `com.naira.assistant.sandbox` (`sandbox/`: the PRoot sandbox core, with `files/` for path resolution and file tools, `jobs/` for durable jobs, `manager/` for the `SandboxManager` implementation, `packages/` for apk and apt, `process/` for process lifecycle and `rootfs/` for install) and `com.naira.assistant.presentation.terminal` (`presentation/terminal/settings/` for Settings → Terminal, `tool/` for the `terminal_management` tool, `tool/result/` for tool envelope helpers, `tool/skills/` for the built-in playbook and `ui/` for the terminal screen).
+Everything terminal-related lives in two package trees inside `:app`, one type per file and short files grouped by role: `com.naira.assistant.sandbox` (`sandbox/`: the PRoot sandbox core, with `files/` for path resolution and file tools, `jobs/` for durable jobs, `manager/` for the `SandboxManager` implementation, `packages/` for apk and apt, `process/` for process lifecycle and `rootfs/` for install) and `com.naira.assistant.presentation.terminal` (`presentation/terminal/settings/` for Settings → Terminal, `tool/` for the independent terminal tools, `tool/result/` for tool envelope helpers, `tool/skills/` for the built-in playbook and `ui/` for the terminal screen).
 
-The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) installed under `filesDir`, with durable shell jobs, direct file tools and package management. Ported from Agora's Local Sandbox; `terminal_management` is the only model-facing entry.
+The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) installed under `filesDir`, with durable shell jobs, direct file tools and package management. Ported from Agora's Local Sandbox; each `shell_*` and `file_*` tool is registered independently through `TerminalManagement`.
 
 | File | Key declarations | Why used | Benefits |
 |---|---|---|---|
@@ -714,21 +714,21 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `presentation/terminal/settings/TerminalSettingsController.kt` | `TerminalSettingsController` | Applies the switches, stops jobs when confining, and runs the storage-permission round trip | The permission flow lives with the terminal, not in the settings screen |
 | `presentation/terminal/settings/TerminalSettingsPage.kt` | `TerminalSettingsPage` | Settings category: Local Terminal switch, Sandbox switch and the Manage Terminal entry | The user opts the terminal in, decides its reach and reaches its setup |
 | `presentation/terminal/settings/TerminalSettingsState.kt` | `TerminalSettingsState` | Observable state of the two Settings → Terminal switches | State survives recomposition and mirrors storage |
-| `presentation/terminal/tool/TerminalAction.kt` | `TerminalAction`, `wireName`, `needsUserApproval` | The tool actions, their wire names and the single approval predicate | Chat approval and callers without approval can never disagree |
-| `presentation/terminal/tool/TerminalApproval.kt` | `terminalApprovalRequired` | The wire name of the action in a call that needs on-screen approval, or null | One approval check for the dispatcher and the live session |
+| `presentation/terminal/tool/TerminalAction.kt` | `TerminalAction`, `wireName`, `needsUserApproval` | The independent terminal tool names and the single approval predicate | Chat approval and callers without approval can never disagree |
+| `presentation/terminal/tool/TerminalApproval.kt` | `terminalApprovalRequired` | The tool name in a call that needs on-screen approval, or null | One approval check for the dispatcher and the live session |
 | `presentation/terminal/tool/TerminalCallBudget.kt` | `TerminalCallBudget`, `withCallBudget` | Call budget, wait limits and helpers; a timeout becomes a model-readable error result | A slow tool never cancels the whole agent turn |
 | `presentation/terminal/tool/TerminalFileActions.kt` | `TerminalFileActions` | The file_read/write/edit/multi_edit/glob/grep actions | File actions stay bounded and inside the sandbox |
 | `presentation/terminal/tool/TerminalJobWaiter.kt` | `TerminalJobWaiter` | Polling waits over durable jobs for foreground shell runs and `shell_job_wait` | A wait expiry hands back the same job instead of killing it |
-| `presentation/terminal/tool/TerminalManagementArgs.kt` | `TerminalManagementArgs`, `TerminalFileEditArgs` | The tool's argument schema with model-facing descriptions | Typed arguments decoded straight from the call |
+| `presentation/terminal/tool/TerminalManagementArgs.kt` | `TerminalManagementArgs`, `TerminalFileEditArgs` | Arguments shared by the independent terminal tools | Typed arguments decoded straight from the call |
 | `presentation/terminal/tool/TerminalOffer.kt` | `TerminalAvailability`, `TerminalOffer` (`availability`, `unavailableGuidance`, `guidanceByTool`) | Whether the tool is offered this turn and what to say when it is not | The switch and device check are enforced in one place |
 | `presentation/terminal/tool/TerminalOutcome.kt` | `TerminalOutcome`, `TerminalModelText` | Both result forms: the JSON envelope for the UI and the plain text the model reads | One result contract for every action |
 | `presentation/terminal/tool/TerminalSession.kt` | `TerminalSession.withManager` | Runs an action against the installed sandbox and converts failures into error envelopes | One error contract for every action |
 | `presentation/terminal/tool/TerminalSetupGuidance.kt` | `TerminalSetupGuidance` | Says why the sandbox cannot run a command and what the user does about it | The model gets actionable setup steps |
 | `presentation/terminal/tool/TerminalShellList.kt` | `TerminalShellList.envelope` | The `shell_list` result: installed state, description, `access`, `shared_storage` and setup | The model sees what is installed and reachable |
 | `presentation/terminal/tool/TerminalStorageNote.kt` | `TerminalStorageNote` | Adds a warning when a shell command names device storage | The model never reports an unmounted /mnt/shared as empty |
-| `presentation/terminal/tool/TerminalManagement.kt` | `TerminalManagement` | Self-contained `terminal_management` tool: name, description, schema, availability, approval gate and execution | One class owns the terminal tool end to end |
-| `presentation/terminal/tool/TerminalToolContracts.kt` | `TERMINAL_MANAGEMENT_TOOL_NAME`, `TERMINAL_MANAGEMENT_TOOL_TIMEOUT_MILLIS`, `TERMINAL_DEFAULT_WAIT_MILLIS`, `TERMINAL_SETUP_PATH` | Tool name, budgets and the setup path shown to the model | One source for the tool identity and limits |
-| `presentation/terminal/tool/TerminalToolExecutor.kt` | `TerminalToolExecutor` | Routes `terminal_management` actions into the sandbox: argument decoding, call budget, dispatch | One robust boundary between the tool call and the PRoot sandbox |
+| `presentation/terminal/tool/TerminalManagement.kt` | `TerminalManagement` | Provider of the independent terminal tools: each `shell_*`/`file_*` tool has its own schema, availability, approval gate and handler | One class owns the terminal tools end to end |
+| `presentation/terminal/tool/TerminalToolContracts.kt` | `TERMINAL_MANAGEMENT_TOOL_TIMEOUT_MILLIS`, `TERMINAL_DEFAULT_WAIT_MILLIS`, `TERMINAL_SETUP_PATH` | Budgets and the setup path shown to the model | One source for the terminal limits |
+| `presentation/terminal/tool/TerminalToolExecutor.kt` | `TerminalToolExecutor` | Routes one independent terminal tool into the sandbox: argument decoding, call budget, dispatch | One robust boundary between the tool call and the PRoot sandbox |
 | `presentation/terminal/tool/result/ShellFileEdit.kt` | `ShellFileEdit` | One replacement inside a file_edit batch | Typed edit model |
 | `presentation/terminal/tool/result/ShellFileEditResult.kt` | `ShellFileEditResult` | Result of a file edit with replacements, hash and snippets | Typed edit result |
 | `presentation/terminal/tool/result/ShellFileReadResult.kt` | `ShellFileReadResult` | Result of a bounded read with offsets, hash and truncation | Typed read result |
@@ -761,7 +761,7 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `presentation/terminal/tool/result/text/ShellGenericText.kt` | `ShellGenericText.render` | Renders an envelope as key: value header lines and a raw body | Compact model-facing output |
 | `presentation/terminal/tool/result/text/ShellModelText.kt` | `ShellModelText` (`of`, `render`, `tailLines`, `headLines`) | Chooses the plain-text form of a tool result | The model reads text while the UI keeps JSON |
 | `presentation/terminal/tool/result/text/ShellSearchText.kt` | `ShellSearchText` (`glob`, `grep`) | Renders file_glob and file_grep with paths relative to the search root | Shorter, readable search results |
-| `presentation/terminal/tool/skills/LocalTerminalSkill.kt` | `localTerminalSkill` | Built-in playbook over `terminal_management` | The model has a reusable workflow for the terminal |
+| `presentation/terminal/tool/skills/LocalTerminalSkill.kt` | `localTerminalSkill` | Built-in playbook over the `shell_*` and `file_*` tools | The model has a reusable workflow for the terminal |
 | `presentation/terminal/ui/TerminalCard.kt` | `TerminalCard` | Rounded, bordered container shared by the terminal screen sections | Consistent section styling |
 | `presentation/terminal/ui/TerminalDialogs.kt` | `TerminalRemovePackageDialog`, `TerminalResetDialog` | Confirmation dialogs for removing a package and resetting the environment | Destructive actions are confirmed |
 | `presentation/terminal/ui/TerminalEnvironmentCard.kt` | `TerminalEnvironmentCard` | Installed environment or the distribution chooser, plus the mirror chooser | The top card of the terminal screen |
@@ -800,27 +800,30 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 
 | File | Key declarations | Why used | Benefits |
 |---|---|---|---|
-| `tool/ToolManagement.kt` | `ToolManagement` | Abstract base every tool extends: name, description, schema, policy flags (settings permission, plugin, parallelizable, IO, timeout), availability, approval hook and `execute` | One class owns a tool end to end; adding a tool is one subclass plus one registry line |
-| `tool/ToolManager.kt` | `ToolManager` | Runs one call: registry lookup, availability, schema validation, approval gating, IO dispatch and failure/timeout normalization; `definitionsFor`/`unavailableToolGuidance` are the single source for what is offered | One policy/execution boundary for model tool calls without a tool-name switch |
-| `tool/ToolRegistry.kt` | `ToolRegistry` | Registers the `ToolManagement` classes only; derives `definitions`, `settingsPermissionRequiredNames`, `customPluginTools`, `isParallelizable`, `customPluginForTool`, `definitionsForInstalledCustomPlugins`, `management`, `find` and `search` | Registration lists classes, never tool names |
-| `tool/ToolEnvironment.kt` | `ToolEnvironment` | Lazily builds application-scoped dependencies (stores, auth, API keys, cricket client) for tool execution | Tools share one dependency set without wiring inside each tool |
+| `tool/ManagedTool.kt` | `ManagedTool`, `managedTool` | One independent tool owned by a provider: its own `ToolDefinition`, policy flags (settings permission, plugin, parallelizable, IO, timeout), availability, approval hook and handler | Each capability is a separate tool with its own schema; adding one is one entry plus one registry line |
+| `tool/ToolManagement.kt` | `ToolManagement` | Abstract provider listing `ManagedTool`s; derives `definitions`, `handles`, `tool` and `execute` | Groups related independent tools in one `*Management` class (for example `NotesManagement` exposes `read_note`, `create_note`, ...) |
+| `tool/ManagementToolProvider.kt` | `ManagementToolProvider` | Bridges the independent tool definitions to the domain `ToolProvider` contract and forwards every call to `ToolManager` | Every model transport keeps approval gating, validation, IO dispatch and error handling |
+| `tool/ToolManager.kt` | `ToolManager` | Runs one independent tool call: lookup, availability, schema validation, approval gating, IO dispatch and failure/timeout normalization; `definitionsFor`/`unavailableToolGuidance` are the single source for what is offered | One policy/execution boundary for model tool calls without a tool-name switch |
+| `tool/ToolRegistry.kt` | `ToolRegistry` | Registers the `ToolManagement` providers only; flattens their `tools` into `definitions`, `settingsPermissionRequiredNames`, `customPluginTools`, `isParallelizable`, `customPluginForTool`, `definitionsForInstalledCustomPlugins`, `tool`, `providerFor`, `find` and `search` | Registration lists classes, never tool names or actions |
+| `tool/ToolEnvironment.kt` | `ToolEnvironment` | Lazily builds application-scoped dependencies (stores, auth, API keys, cricket client, memory storage) for tool execution | Tools share one dependency set without wiring inside each tool |
 | `tool/ToolArgumentValidator.kt` | `ToolArgumentValidator.validate` | JSON Schema subset validation for tool arguments before handler execution | Rejects malformed arguments early with model-readable errors |
-| `tool/ToolJson.kt` | `ToolJson` (`jsonStringArg`, `actionArgs`, `phoneActionArgs`) | Reads string arguments and shapes nested action arguments | Shared argument parsing for tools and executors |
-| `tool/ToolResults.kt` | `ToolResults` (`fromJson`, `management`, `managementCall`, `error`, `failure`, `timeout`) | One result-shaping contract for JSON envelopes, typed management calls, errors and timeouts | Every tool returns the same model/UI result form |
-| `tool/builtin/AlarmManagement.kt` | `AlarmManagement`, `AlarmManagementAction`, `AlarmManagementArgs` | Alarm tool: its own name, description, schema, validation and store-backed execution | One self-contained management tool class |
-| `tool/builtin/CalendarManagement.kt` | `CalendarManagement`, `CalendarManagementAction`, `CalendarManagementArgs` | Calendar tool: its own name, description, schema and event execution | One self-contained management tool class |
-| `tool/builtin/CommunicateManagement.kt` | `CommunicateManagement`, `CommunicateAction`, `CommunicateManagementArgs` | Communication tool: contacts, drafts, share sheet | One self-contained management tool class |
-| `tool/builtin/DeviceManagement.kt` | `DeviceManagement`, `DeviceAction`, `DeviceInfoCategory`, `DeviceSwitchOperation`, `DeviceManagementArgs` | Time, device info, switches and app checks | One self-contained management tool class |
-| `tool/builtin/LiveCricketReport.kt` | `LiveCricketReport`, `CricketReportAction`, `LiveCricketReportArgs` | Cricket plugin tool with plugin availability | One self-contained management tool class |
-| `tool/builtin/LiveWeatherReport.kt` | `LiveWeatherReport`, `LiveWeatherReportArgs` | Weather plugin tool with plugin availability | One self-contained management tool class |
-| `tool/builtin/MultimediaManagement.kt` | `MultimediaManagement`, `MultimediaAction`, `StreamKind`, `MultimediaOperation`, `MultimediaManagementArgs` | Stream search/playback and media volume/status | One self-contained management tool class |
-| `tool/builtin/NairaInformation.kt` | `NairaInformation`, `NairaInformationAction`, `NairaInformationTopic`, `NairaInformationArgs` | Public identity/developer info | One self-contained management tool class |
-| `tool/builtin/NotesManagement.kt` | `NotesManagement`, `NotesManagementAction`, `NotesManagementArgs` | Notes tool: own name, description, schema, validation and store-backed execution | One self-contained management tool class |
-| `tool/builtin/PhoneControl.kt` | `PhoneControl`, `PhoneControlAction`, `ScrollDirection`, `PhoneAlertOperation`, `PhoneAlertSound`, `PhoneControlArgs` | Screen, apps, screenshots, alert, toast and notifications | One self-contained management tool class |
-| `tool/builtin/RandomManagement.kt` | `RandomManagement`, `RandomManagementAction`, `RandomManagementArgs` | Random number/boolean/photo | One self-contained management tool class |
-| `tool/builtin/ReminderManagement.kt` | `ReminderManagement`, `ReminderManagementAction`, `ReminderRecurrence`, `ReminderPriority`, `ReminderStatusFilter`, `ReminderManagementArgs` | Reminder tool: own name, description, schema, validation and store-backed execution | One self-contained management tool class |
-| `tool/builtin/TodoManagement.kt` | `TodoManagement`, `TodoManagementAction`, `TodoPriorityValue`, `TodoManagementArgs` | To-do tool: own name, description, schema, validation and store-backed execution | One self-contained management tool class |
-| `tool/builtin/WikipediaManagement.kt` | `WikipediaManagement`, `WikipediaAction`, `WikipediaManagementArgs` | Wikipedia search/read | One self-contained management tool class |
+| `tool/ToolJson.kt` | `ToolJson` (`jsonStringArg`, `stringValue`, `intValue`, `longValue`, `boolValue`, `stringListValue`, `intListValue`, `withAction`) | Reads typed arguments and shapes inner executor arguments | Shared argument parsing for tools and executors |
+| `tool/ToolResults.kt` | `ToolResults` (`fromJson`, `management`, `error`, `failure`, `timeout`) | One result-shaping contract for JSON envelopes, errors and timeouts | Every tool returns the same model/UI result form |
+| `tool/builtin/AlarmManagement.kt` | `AlarmManagement` | Independent alarm/timer tools: `create_alarm`, `read_alarm`, `list_alarms`, `update_alarm`, `delete_alarm`, `set_timer`, `show_alarms` | One self-contained management tool class |
+| `tool/builtin/CalendarManagement.kt` | `CalendarManagement` | Independent calendar tools: `create_calendar_event`, `list_calendar_events`, `get_calendar_event`, `update_calendar_event`, `delete_calendar_event` | One self-contained management tool class |
+| `tool/builtin/CommunicateManagement.kt` | `CommunicateManagement` | Independent communication tools: `compose_email`, `compose_text_message`, `share_text`, `find_email_contact` | One self-contained management tool class |
+| `tool/builtin/DeviceManagement.kt` | `DeviceManagement` | Independent device tools: `get_current_time`, `get_device_info`, `control_flashlight`, `control_bluetooth`, `control_wifi`, `check_app_installed` | One self-contained management tool class |
+| `tool/builtin/MemoryManagement.kt` | `MemoryManagement` | Independent long-term memory tools: `create_memory`, `read_memory`, `update_memory`, `delete_memory`, `list_memories`, `search_memories` over `SqliteMemoryStorage` | One self-contained management tool class |
+| `tool/builtin/MultimediaManagement.kt` | `MultimediaManagement` | Independent stream/media tools: `search_stream`, `get_stream_info`, `play_stream_audio`, `play_stream_video`, `control_stream_playback`, `media_playback_control`, `media_volume_control`, `get_media_status` | One self-contained management tool class |
+| `tool/builtin/NairaInformation.kt` | `NairaInformation` | Independent `get_naira_info` tool | One self-contained management tool class |
+| `tool/builtin/NotesManagement.kt` | `NotesManagement` | Independent notes tools: `read_note`, `create_note`, `update_note`, `delete_note`, `list_notes`, `search_notes` | One self-contained management tool class |
+| `tool/builtin/PhoneControl.kt` | `PhoneControl` | Independent phone tools: `read_screen`, `capture_screen`, `tap_screen`, `long_press_screen`, `set_text`, `scroll_screen`, `swipe_screen`, `navigate_back`, `navigate_home`, `open_recents`, `open_notifications`, `open_quick_settings`, `list_installed_apps`, `open_app`, `control_phone_alert`, `show_notification`, `show_toast` | One self-contained management tool class |
+| `tool/builtin/RandomManagement.kt` | `RandomManagement` | Independent random tools: `random_number`, `random_boolean`, `random_picture` | One self-contained management tool class |
+| `tool/builtin/ReminderManagement.kt` | `ReminderManagement` | Independent reminder tools: `create_reminder`, `read_reminder`, `update_reminder`, `delete_reminder`, `list_reminders`, `search_reminders`, `snooze_reminder`, `mark_reminder_done` | One self-contained management tool class |
+| `tool/builtin/TodoManagement.kt` | `TodoManagement` | Independent to-do tools: `read_todo`, `create_todo`, `update_todo`, `delete_todo`, `list_todos`, `search_todos`, `mark_todo_done`, `mark_todo_undone` | One self-contained management tool class |
+| `tool/installed/LiveCricketReport.kt` | `LiveCricketReport` | Independent cricket plugin tools: `get_live_cricket_scores`, `get_cricket_matches`, `get_cricket_scorecard` | One self-contained management tool class |
+| `tool/installed/LiveWeatherReport.kt` | `LiveWeatherReport` | Independent `live_weather_report` weather plugin tool | One self-contained management tool class |
+| `tool/installed/WikipediaManagement.kt` | `WikipediaManagement` | Independent Wikipedia tools: `search_wikipedia`, `read_wikipedia_article` | One self-contained management tool class |
 | `tool/database/AndroidAlarmStore.kt` | `AndroidAlarmStore : AlarmStore` | Adapts alarm callback to SQLite alarm repository/Android Clock handoff | Keeps built-in alarm tool free of Android persistence details |
 | `tool/database/AndroidCalendarStore.kt` | `AndroidCalendarStore : CalendarStore` | Adapts calendar callback to `CalendarToolExecutor` | Android Calendar persistence for the calendar tool |
 | `tool/database/RepositoryReminderStore.kt` | `RepositoryReminderStore : ReminderStore` | Adapts reminder callback to reminder repository/executor | Supabase reminder persistence for the reminder tool |
@@ -1086,7 +1089,7 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `core/tools/CricketToolsTest.kt` | Cricket tool response formatting |
 | `core/tools/RandomToolExecutorTest.kt` | Random tool behavior |
 | `core/tools/ToolExecutorTest.kt` | Tool schema validation |
-| `core/tools/ToolRegistrySchemaTest.kt` | Registry built-in schema consistency |
+| `core/tools/ToolRegistrySchemaTest.kt` | Independent-tool registry inventory and schema consistency |
 | `sandbox/SandboxSharedStorageAccessTest.kt` | The full-access rule by Android version: write permission on the legacy view, never a scoped view, all-files access, and which permissions each version requests |
 | `sandbox/files/SandboxFileSearchTest.kt` | Read-only sandbox file tools: bounded reads with a hash, and glob/grep that stay inside the sandbox and skip version-control directories |
 | `sandbox/files/SandboxPathResolverTest.kt` | `/mnt/shared` is refused while closed, resolves inside the granted directory when open, and is its own root that `..` cannot climb above |
@@ -1097,7 +1100,7 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `sandbox/process/SandboxProcessRunnerTest.kt` | Real child process: the start lock is released while the process runs and is awaited while a caller holds it |
 | `sandbox/rootfs/ProotRootfsInstallerTest.kt` | Pinned archive URLs and hashes, and what rootfs configuration writes for each distribution |
 | `sandbox/rootfs/RootfsArchiveExtractorTest.kt` | Tar extraction through guest-aware path resolution, including hard links |
-| `presentation/terminal/tool/TerminalManagementToolTest.kt` | `terminal_management` schema, and that the chat approval prompt and the gate for callers without approval agree on every action |
+| `presentation/terminal/tool/TerminalManagementToolTest.kt` | Every independent terminal tool's schema, and that the chat approval prompt and the gate for callers without approval agree on each tool |
 | `presentation/terminal/tool/TerminalToolExecutorTest.kt` | Terminal action routing against a fake sandbox: default wait budget, plain-text results, setup guidance, tool-side timeouts returning errors instead of cancelling, and the storage note |
 | `presentation/terminal/tool/result/BoundedFileReadJsonTest.kt` | Byte- and line-mode file_read paging, envelopes and error normalization |
 | `presentation/terminal/tool/result/ShellFileEditTest.kt` | file_edit matching, line endings, SHA-256 preconditions and snippets |
@@ -1133,7 +1136,9 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `presentation/main/AssistantTurnDecodingTest.kt` | Streaming assistant turn decoding |
 | `presentation/main/component/SpaceSceneTest.kt` | Sparse deterministic star field, twinkle alpha bounds, comet cycle quiet/travel/fade behavior |
 | `presentation/settings/permission/PermissionRequestOutcomeTest.kt` | Permission request outcome mapping |
-| `tool/PhoneControlToolSchemaTest.kt` | `phone_control` schema contract |
+| `tool/PhoneControlToolSchemaTest.kt` | Independent phone tool schemas |
+| `tool/ManagedToolArchitectureTest.kt` | Independent-tool provider registry and policy behavior |
+| `tool/builtin/MemoryManagementSchemaTest.kt` | Independent memory tool schemas |
 | `tool/domain/callback/` | Tool callback contracts | Callback contracts for alarm, calendar, notes, reminder and to-do tools | Decouples tool specs from storage |
 
 `:speech` and `:onnx` tests:

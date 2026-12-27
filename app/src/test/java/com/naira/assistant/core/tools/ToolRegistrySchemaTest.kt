@@ -1,18 +1,18 @@
 package com.naira.assistant.core.tools
 
-import com.naira.assistant.domain.tool.name
-import com.naira.assistant.domain.tool.description
-import com.naira.assistant.tool.ToolRegistry
 import com.naira.assistant.ai.AgentOrchestrator
+import com.naira.assistant.domain.tool.description
+import com.naira.assistant.domain.tool.name
 import com.naira.assistant.domain.tool.parameters
+import com.naira.assistant.tool.ToolRegistry
 import com.naira.assistant.tool.util.ToolSearchEngine
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,100 +51,74 @@ class ToolRegistrySchemaTest {
     }
 
     @Test
-    fun `reminder and alarm actions are grouped under their management tools`() {
-        val names = ToolRegistry.definitions.map { it.name }.toSet()
-        val expectedActions = mapOf(
-            "reminder_management" to setOf(
-                "create_reminders",
-                "read_reminders",
-                "update_reminders",
-                "delete_reminders",
-                "list_reminders",
-                "search_reminders",
-                "snooze_reminders",
-                "mark_reminders_done",
-            ),
-            "alarm_management" to setOf(
-                "create_alarms",
-                "read_alarms",
-                "list_alarms",
-                "update_alarms",
-                "delete_alarms",
-                "set_timers",
-                "show_alarms",
-            ),
-        )
-
-        expectedActions.forEach { (toolName, actions) ->
-            val tool = ToolRegistry.find(toolName)
-                ?: error("$toolName must be registered.")
-            val actionNames = tool.parameters
-                .getValue("properties").jsonObject
-                .getValue("action").jsonObject
-                .getValue("enum").jsonArray
-                .map { it.jsonPrimitive.content }
-
-            assertEquals(actions, actionNames.toSet())
+    fun `every capability is an independent tool with no action enum`() {
+        listOf(
+            "notes_management", "todo_management", "calendar_management", "alarm_management",
+            "reminder_management", "device_management", "phone_control", "multimedia_management",
+            "communicate_management", "live_cricket_report", "wikipedia_management",
+            "random_management", "terminal_management", "memory_management",
+        ).forEach { grouped ->
+            assertNull("$grouped must no longer be a single grouped tool.", ToolRegistry.find(grouped))
         }
-
-        assertTrue("reminder_management" in names)
-        assertTrue("alarm_management" in names)
-        assertFalse("create_reminder" in names)
-        assertFalse("get_alarm" in names)
-        assertFalse("list_alarms" in names)
     }
 
     @Test
-    fun `multimedia cricket and random actions are grouped under their management tools`() {
-        val groupedActions = mapOf(
-            "multimedia_management" to setOf(
-                "search_stream",
-                "get_stream_info",
-                "play_stream_audio",
-                "play_stream_video",
-                "control_stream_playback",
-                "media_playback_control",
-                "media_volume_control",
-                "get_media_status",
-            ),
-            "live_cricket_report" to setOf(
-                "get_live_cricket_scores",
-                "get_cricket_matches",
-                "get_cricket_scorecard",
-            ),
-            "random_management" to setOf(
-                "random_number",
-                "random_boolean",
-                "random_picture",
-            ),
+    fun `grouped capabilities are split into their named independent tools`() {
+        val expected = setOf(
+            // Notes
+            "read_note", "create_note", "update_note", "delete_note", "list_notes", "search_notes",
+            // Todo
+            "read_todo", "create_todo", "update_todo", "delete_todo", "list_todos", "search_todos",
+            "mark_todo_done", "mark_todo_undone",
+            // Calendar
+            "create_calendar_event", "list_calendar_events", "get_calendar_event",
+            "update_calendar_event", "delete_calendar_event",
+            // Alarms
+            "create_alarm", "read_alarm", "list_alarms", "update_alarm", "delete_alarm",
+            "set_timer", "show_alarms",
+            // Reminders
+            "create_reminder", "read_reminder", "update_reminder", "delete_reminder",
+            "list_reminders", "search_reminders", "snooze_reminder", "mark_reminder_done",
+            // Memory
+            "create_memory", "read_memory", "update_memory", "delete_memory",
+            "list_memories", "search_memories",
+            // Device
+            "get_current_time", "get_device_info", "control_flashlight", "control_bluetooth",
+            "control_wifi", "check_app_installed",
+            // Phone
+            "read_screen", "capture_screen", "tap_screen", "long_press_screen", "set_text",
+            "scroll_screen", "swipe_screen", "navigate_back", "navigate_home", "open_recents",
+            "open_notifications", "open_quick_settings", "list_installed_apps", "open_app",
+            "control_phone_alert", "show_notification", "show_toast",
+            // Multimedia
+            "search_stream", "get_stream_info", "play_stream_audio", "play_stream_video",
+            "control_stream_playback", "media_playback_control", "media_volume_control",
+            "get_media_status",
+            // Communication
+            "compose_email", "compose_text_message", "share_text", "find_email_contact",
+            // Naira information
+            "get_naira_info",
+            // External plugins
+            "get_live_cricket_scores", "get_cricket_matches", "get_cricket_scorecard",
+            "search_wikipedia", "read_wikipedia_article",
+            "live_weather_report",
+            // Random
+            "random_number", "random_boolean", "random_picture",
+            // Terminal
+            "shell_list", "shell_exec", "shell_job_list", "shell_job_get", "shell_job_wait",
+            "shell_job_stop", "file_read", "file_write", "file_edit", "file_multi_edit",
+            "file_glob", "file_grep",
         )
+        val names = ToolRegistry.definitions.map { it.name }.toSet()
 
-        groupedActions.forEach { (toolName, expectedActions) ->
-            val tool = ToolRegistry.find(toolName)
-                ?: error("$toolName must be registered.")
-            val actions = tool.parameters
-                .getValue("properties").jsonObject
-                .getValue("action").jsonObject
-                .getValue("enum").jsonArray
-                .map { it.jsonPrimitive.content }
-
-            assertEquals(expectedActions, actions.toSet())
+        expected.forEach { name ->
+            assertTrue("'$name' must be registered as an independent tool.", name in names)
         }
-
-        assertNull(ToolRegistry.find("media_playback_control"))
-        assertNull(ToolRegistry.find("media_volume_control"))
-        assertNull(ToolRegistry.find("get_media_status"))
-        assertNull(ToolRegistry.find("media_management"))
-        assertNull(ToolRegistry.find("live_cricket_news"))
-        assertNull(ToolRegistry.find("get_live_cricket_scores"))
-        assertNull(ToolRegistry.find("get_cricket_matches"))
-        assertNull(ToolRegistry.find("get_cricket_scorecard"))
-        assertNull(ToolRegistry.find("random_number"))
-        assertNull(ToolRegistry.find("random_boolean"))
-        assertNull(ToolRegistry.find("random_picture"))
-        assertTrue(ToolRegistry.isParallelizable("live_cricket_report"))
-        assertFalse(ToolRegistry.isParallelizable("multimedia_management"))
-        assertFalse(ToolRegistry.isParallelizable("random_management"))
+        expected.forEach { name ->
+            val tool = ToolRegistry.find(name) ?: error("$name missing")
+            val properties = tool.parameters["properties"] as? JsonObject ?: error("$name has no properties")
+            assertFalse("$name must not expose an action enum.", "action" in properties)
+        }
     }
 
     @Test
@@ -159,12 +133,12 @@ class ToolRegistrySchemaTest {
             .map { it.name }
             .toSet()
 
-        assertTrue("System tools stay available.", "device_management" in systemOnlyNames)
+        assertTrue("System tools stay available.", "get_current_time" in systemOnlyNames)
         assertFalse("Weather tools stay hidden until installed.", "live_weather_report" in systemOnlyNames)
-        assertFalse("Cricket tools stay hidden until installed.", "live_cricket_report" in systemOnlyNames)
+        assertFalse("Cricket tools stay hidden until installed.", "get_live_cricket_scores" in systemOnlyNames)
         assertTrue("Installing Weather exposes its tool.", "live_weather_report" in weatherInstalledNames)
-        assertFalse("Installing Weather does not expose Cricket.", "live_cricket_report" in weatherInstalledNames)
-        assertTrue("Installing Cricket exposes its tool.", "live_cricket_report" in cricketInstalledNames)
+        assertFalse("Installing Weather does not expose Cricket.", "get_live_cricket_scores" in weatherInstalledNames)
+        assertTrue("Installing Cricket exposes its tool.", "get_live_cricket_scores" in cricketInstalledNames)
         assertFalse("Installing Cricket does not expose Weather.", "live_weather_report" in cricketInstalledNames)
     }
 
@@ -231,32 +205,6 @@ class ToolRegistrySchemaTest {
     }
 
     @Test
-    fun `communication management groups actions and declares their arguments`() {
-        val tool = ToolRegistry.definitions.single { it.name == "communicate_management" }
-        val parameters = tool.parameters
-        val properties = parameters.getValue("properties").jsonObject
-        val query = properties.getValue("query").jsonObject
-        val actions = properties.getValue("action").jsonObject
-            .getValue("enum").jsonArray
-            .map { it.jsonPrimitive.content }
-
-        assertEquals(
-            setOf("compose_email", "compose_message", "share_text", "find_email_contact"),
-            actions.toSet(),
-        )
-        assertTrue(query.getValue("type").jsonPrimitive.content == "string")
-        assertTrue(properties.getValue("body").jsonObject
-            .getValue("type").jsonPrimitive.content == "string")
-        assertTrue(properties.getValue("phone_number").jsonObject
-            .getValue("type").jsonPrimitive.content == "string")
-        assertTrue(parameters.getValue("required").jsonArray.any { it.jsonPrimitive.content == "action" })
-        assertNull(ToolRegistry.find("compose_email"))
-        assertNull(ToolRegistry.find("compose_text_message"))
-        assertNull(ToolRegistry.find("share_text"))
-        assertNull(ToolRegistry.find("find_email_contact"))
-    }
-
-    @Test
     fun `the live model is offered every registered tool`() {
         // Both pipelines declare concrete tools, so any dropped declaration is an uncallable action.
         val declared = com.naira.assistant.core.sound.VoiceSessionFactory
@@ -268,76 +216,6 @@ class ToolRegistrySchemaTest {
     }
 
     @Test
-    fun `stream actions are declared by multimedia management`() {
-        val tool = ToolRegistry.find("multimedia_management")
-            ?: error("multimedia_management must remain the sole multimedia tool.")
-        val properties = tool.parameters["properties"]?.jsonObject
-            ?: error("multimedia_management must declare object properties.")
-        val actions = properties.getValue("action").jsonObject
-            .getValue("enum").jsonArray
-            .map { it.jsonPrimitive.content }
-            .toSet()
-
-        assertTrue(
-            actions.containsAll(
-                setOf(
-                    "search_stream",
-                    "get_stream_info",
-                    "play_stream_audio",
-                    "play_stream_video",
-                    "control_stream_playback",
-                ),
-            ),
-        )
-        assertTrue(properties.containsKey("query"))
-        assertTrue(properties.containsKey("video"))
-        assertFalse(ToolRegistry.isParallelizable("multimedia_management"))
-        assertNull(ToolRegistry.find("search_stream"))
-        assertNull(ToolRegistry.find("get_youtube_video_info"))
-        assertNull(ToolRegistry.find("play_youtube_audio"))
-        assertNull(ToolRegistry.find("play_youtube_video"))
-        assertNull(ToolRegistry.find("control_audio_playback"))
-    }
-
-    @Test
-    fun `wikipedia management declares bounded search and article inputs`() {
-        val tool = ToolRegistry.find("wikipedia_management")
-            ?: error("Wikipedia management must be registered.")
-        val parameters = tool.parameters
-        val properties = parameters.getValue("properties").jsonObject
-        val actions = properties.getValue("action").jsonObject
-            .getValue("enum").jsonArray
-            .map { it.jsonPrimitive.content }
-            .toSet()
-
-        assertEquals(setOf("search_wikipedia", "read_wikipedia_article"), actions)
-        assertTrue(properties.containsKey("query"))
-        assertTrue(properties.containsKey("title"))
-        assertEquals(
-            "integer",
-            properties.getValue("limit").jsonObject
-                .getValue("type").jsonPrimitive.content,
-        )
-        assertEquals(
-            "integer",
-            properties.getValue("max_chars").jsonObject
-                .getValue("type").jsonPrimitive.content,
-        )
-        assertNull(ToolRegistry.find("search_wikipedia"))
-        assertNull(ToolRegistry.find("read_wikipedia_article"))
-    }
-
-    @Test
-    fun `stream search limit is an integer parameter`() {
-        val limit = ToolRegistry.find("multimedia_management")!!
-            .parameters.getValue("properties").jsonObject
-            .getValue("limit").jsonObject
-
-        assertEquals("integer", limit.getValue("type").jsonPrimitive.content)
-        assertTrue(limit.getValue("description").jsonPrimitive.content.isNotBlank())
-    }
-
-    @Test
     fun `discovery can return the entire inventory for any wording`() {
         // The point of asking for more results than exist is "show me everything", so an
         // unrelated query must still surface every tool: nothing may be silently unreachable.
@@ -346,5 +224,18 @@ class ToolRegistrySchemaTest {
 
         assertEquals(ToolRegistry.definitions.size, all.size)
         assertTrue(ToolRegistry.definitions.all { tool -> all.any { it.name == tool.name } })
+    }
+
+    @Test
+    fun `plugin and parallel tools keep their metadata on the independent tools`() {
+        assertTrue(ToolRegistry.isParallelizable("live_weather_report"))
+        assertTrue(ToolRegistry.isParallelizable("get_live_cricket_scores"))
+        assertTrue(ToolRegistry.isParallelizable("search_wikipedia"))
+        assertFalse(ToolRegistry.isParallelizable("play_stream_audio"))
+        assertFalse(ToolRegistry.isParallelizable("create_todo"))
+        assertEquals("weather", ToolRegistry.customPluginForTool("live_weather_report"))
+        assertEquals("cricket", ToolRegistry.customPluginForTool("get_live_cricket_scores"))
+        assertNotNull(ToolRegistry.providerFor("read_screen"))
+        assertNotNull(ToolRegistry.providerFor("get_live_cricket_scores"))
     }
 }

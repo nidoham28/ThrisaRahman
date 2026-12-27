@@ -94,7 +94,7 @@ class SkillToolsTest {
     fun `get skill returns the ordered playbook with arguments and availability`() {
         val result = SkillTools.getSkillResult(
             skillId = "create_image_with_chatgpt",
-            availableTools = setOf("phone_control"),
+            availableTools = setOf("open_app"),
         )
 
         assertEquals("true", result.getValue("found").jsonPrimitive.content)
@@ -111,7 +111,7 @@ class SkillToolsTest {
         )
 
         val create = steps.first {
-            it["arguments"]?.jsonPrimitive?.content.orEmpty().contains("open_app")
+            it["tool"]?.jsonPrimitive?.content == "open_app"
         }
         assertTrue(
             "A step must carry the argument guidance the model needs.",
@@ -127,7 +127,7 @@ class SkillToolsTest {
         )
         val unavailableStep = unavailable.getValue("steps").jsonArray
             .map { it.jsonObject }
-            .first { it.getValue("tool").jsonPrimitive.content == "phone_control" }
+            .first { it.getValue("tool").jsonPrimitive.content == "open_app" }
         assertEquals("false", unavailableStep.getValue("available").jsonPrimitive.content)
     }
 
@@ -180,8 +180,8 @@ class SkillToolsTest {
         val result = SkillTools.findSkillsResult(
             query = "run a shell command in the terminal",
             limit = 5,
-            availableTools = setOf("phone_control"),
-            unavailableToolGuidance = mapOf("terminal_management" to "Turn on Local Terminal in Settings → Terminal."),
+            availableTools = setOf("open_app"),
+            unavailableToolGuidance = mapOf("shell_exec" to "Turn on Local Terminal in Settings → Terminal."),
         )
 
         val returned = result.getValue("skills").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }

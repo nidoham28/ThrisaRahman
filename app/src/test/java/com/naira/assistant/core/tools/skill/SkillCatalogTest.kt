@@ -21,11 +21,11 @@ class SkillCatalogTest {
         val imageSkill = SkillCatalog.find("create_image_with_chatgpt")
         assertEquals(SkillOrigin.BUILT_IN, imageSkill?.origin)
         assertTrue(imageSkill?.tags.orEmpty().contains("image create"))
-        assertTrue(imageSkill?.requiredTools?.contains("phone_control") == true)
+        assertTrue(imageSkill?.requiredTools?.contains("open_app") == true)
 
         val terminalSkill = SkillCatalog.find("use_local_terminal")
         assertEquals(SkillOrigin.BUILT_IN, terminalSkill?.origin)
-        assertEquals(listOf("terminal_management"), terminalSkill?.requiredTools)
+        assertEquals(listOf("shell_list", "shell_exec", "shell_job_wait", "file_read"), terminalSkill?.requiredTools)
     }
 
     /**
@@ -133,7 +133,7 @@ class SkillCatalogTest {
         val skill = SkillCatalog.search("create an image with ChatGPT", limit = 1).single()
 
         assertEquals("create_image_with_chatgpt", skill.id)
-        assertTrue(skill.steps.any { it.tool == "phone_control" })
+        assertTrue(skill.steps.any { it.tool == "open_app" })
     }
 
     @Test
@@ -171,7 +171,7 @@ class SkillCatalogTest {
 
     @Test
     fun `a tool reports the skills that explain how to use it`() {
-        val phoneUsers = SkillCatalog.skillsUsing("phone_control").map(SkillDefinition::id)
+        val phoneUsers = SkillCatalog.skillsUsing("open_app").map(SkillDefinition::id)
 
         assertTrue("create_image_with_chatgpt" in phoneUsers)
     }
@@ -190,11 +190,11 @@ class SkillCatalogTest {
 
     @Test
     fun `step state reports availability and permission requirements`() {
-        val skill = SkillCatalog.skillsUsing("phone_control").first()
-        val step = skill.steps.first { it.tool == "phone_control" }
+        val skill = SkillCatalog.skillsUsing("open_app").first()
+        val step = skill.steps.first { it.tool == "open_app" }
 
         val unavailable = SkillCatalog.stepState(step.tool, availableTools = emptySet())
-        val available = SkillCatalog.stepState(step.tool, availableTools = setOf("phone_control"))
+        val available = SkillCatalog.stepState(step.tool, availableTools = setOf("open_app"))
 
         assertFalse(unavailable.available)
         assertTrue(available.available)
@@ -209,8 +209,8 @@ class SkillCatalogTest {
     fun `a skill is runnable only with every tool it needs`() {
         val terminal = SkillCatalog.find("use_local_terminal") ?: error("terminal skill missing")
 
-        assertFalse(SkillCatalog.isRunnable(terminal, setOf("phone_control")))
-        assertTrue(SkillCatalog.isRunnable(terminal, setOf("phone_control", "terminal_management")))
+        assertFalse(SkillCatalog.isRunnable(terminal, setOf("open_app")))
+        assertTrue(SkillCatalog.isRunnable(terminal, setOf("open_app", "shell_list", "shell_exec", "shell_job_wait", "file_read")))
         assertTrue(
             "An empty tool set means the caller does not know, so nothing is filtered.",
             SkillCatalog.isRunnable(terminal, emptySet()),
@@ -226,7 +226,7 @@ class SkillCatalogTest {
         val offered = SkillCatalog.search(
             "terminal shell command",
             limit = 5,
-            availableTools = setOf("phone_control"),
+            availableTools = setOf("open_app", "read_screen", "set_text", "tap_screen"),
         )
         assertFalse(offered.any { it.id == "use_local_terminal" })
         assertEquals(listOf("create_image_with_chatgpt"), offered.map(SkillDefinition::id))

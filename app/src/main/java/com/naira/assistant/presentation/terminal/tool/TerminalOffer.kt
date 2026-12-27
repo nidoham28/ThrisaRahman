@@ -4,12 +4,12 @@ import android.content.Context
 import com.naira.assistant.sandbox.SandboxNativeBinaries
 import com.naira.assistant.presentation.terminal.settings.SandboxSettingsStorage
 
-/** Why the terminal tool is or is not offered to the model on this device. */
+/** Why the terminal tools are or are not offered to the model on this device. */
 enum class TerminalAvailability {
     /** Switched on in Settings → Terminal, on a device that can run the bundled PRoot binaries. */
     AVAILABLE,
 
-    /** Switched off in Settings → Terminal; the tool is hidden so the model never chases it. */
+    /** Switched off in Settings → Terminal; the tools are hidden so the model never chases them. */
     DISABLED,
 
     /** The device cannot run the bundled arm64-v8a PRoot binaries. */
@@ -17,13 +17,13 @@ enum class TerminalAvailability {
 }
 
 /**
- * The single source for whether the terminal tool is offered this turn, and what to say when it
- * is not. The model receives the guidance before a turn that asks for the terminal and in the
- * result of a terminal call that reaches the dispatcher anyway.
+ * The single source for whether the terminal tools are offered this turn, and what to say when
+ * they are not. The model receives the guidance before a turn that asks for the terminal and in
+ * the result of a terminal call that reaches the dispatcher anyway.
  */
 object TerminalOffer {
 
-    /** A device that cannot run the bundled PRoot binaries never sees the tool, however the Local Terminal switch is set. */
+    /** A device that cannot run the bundled PRoot binaries never sees the tools, however the Local Terminal switch is set. */
     fun availability(context: Context): TerminalAvailability {
         val appContext = context.applicationContext
         if (!SandboxNativeBinaries.arePresent(appContext)) return TerminalAvailability.UNSUPPORTED_DEVICE
@@ -43,9 +43,11 @@ object TerminalOffer {
             "arm64-v8a device. Nothing was run."
     }
 
-    /** [unavailableGuidance] keyed by tool name; empty when the terminal is offered. */
+    /** [unavailableGuidance] keyed by every terminal tool name; empty when the terminal is offered. */
     fun guidanceByTool(context: Context): Map<String, String> =
         unavailableGuidance(context)
-            ?.let { mapOf(TERMINAL_MANAGEMENT_TOOL_NAME to it) }
+            ?.let { guidance ->
+                TerminalAction.entries.associate { action -> action.wireName to guidance }
+            }
             .orEmpty()
 }

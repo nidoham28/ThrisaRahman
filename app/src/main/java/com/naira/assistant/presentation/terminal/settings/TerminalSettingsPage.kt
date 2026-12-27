@@ -27,7 +27,7 @@ internal object TerminalSettingsPage : CategoryNameUi() {
                     title = "Local Terminal",
                     subtitle = if (terminal.terminalEnabled)
                         "Enabled: the assistant can run shell commands in the sandbox"
-                    else "Disabled: terminal_management is hidden from the assistant",
+                    else "Disabled: the terminal tools are hidden from the assistant",
                     icon = Icons.Outlined.Terminal,
                     onClick = { onToggleTerminal(!terminal.terminalEnabled) },
                     trailing = {

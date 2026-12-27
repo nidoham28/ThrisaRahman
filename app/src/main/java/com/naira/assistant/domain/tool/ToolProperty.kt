@@ -8,5 +8,6 @@ data class ToolProperty(
     val description: String,
     val items: ToolProperty? = null,
     val properties: Map<String, ToolProperty> = emptyMap(),
-    val required: List<String> = emptyList()
+    val required: List<String> = emptyList(),
+    val enum: List<String>? = null,
 )

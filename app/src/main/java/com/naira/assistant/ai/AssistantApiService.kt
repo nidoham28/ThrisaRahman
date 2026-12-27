@@ -22,6 +22,7 @@ import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.domain.settings.AssistantVoice
 import com.naira.assistant.domain.tool.ToolDefinition
 import com.naira.assistant.domain.tool.ToolExecutionResult
+import com.naira.assistant.tool.ManagementToolProvider
 import ai.koog.agents.core.tools.ToolRegistry as KoogToolRegistry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -78,7 +79,14 @@ class AssistantApiService(context: Context) : AutoCloseable {
         val skillProvider = SkillTools.provider(availableToolNames, resolvedRequest, unavailableToolGuidance)
         val allTools = toolDefinitions + skillTools
         val supportsTools = ModelAbility.TOOL in model.abilities
-        val providers = listOf(skillProvider)
+        // Independent app tools execute through their management provider; skill tools through
+        // their own provider; anything else (specialist delegation) falls back to executeTool.
+        // The app provider forwards to executeTool so ToolManager policy (approval gating,
+        // validation, IO dispatch) applies on every path.
+        val appProvider = ManagementToolProvider(toolDefinitions) { name, args ->
+            executeTool(name, args)
+        }
+        val providers = listOf(appProvider, skillProvider)
         val koogToolRegistry = if (supportsTools) {
             createKoogToolRegistry(
                 definitions = allTools,

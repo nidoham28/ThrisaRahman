@@ -147,99 +147,143 @@ private class IntentRule(
          * Ordered by specificity so alarm/reminder management is suggested for relevant requests.
          */
         val catalog: List<IntentRule> = listOf(
-            IntentRule("alarm_management", "manage alarms", listOf(
-                "my alarms", "list alarms", "show alarms", "alarm", "wake me", "wake up at",
-                "set a timer", "timer", "countdown", "জাগাও", "জাগাবেন", "ঘুম থেকে",
-                "এলার্ম", "অ্যালার্ম", "টাইমার",
+            IntentRule("set_timer", "set a timer", listOf(
+                "set a timer", "timer", "countdown", "টাইমার",
             )),
-            IntentRule("reminder_management", "manage reminders", listOf(
-                "my reminders", "list reminders", "remind", "reminder", "রিমাইন্ডার",
-                "মনে করিয়ে", "মনে করান",
+            IntentRule("create_alarm", "set an alarm", listOf(
+                "alarm", "wake me", "wake up at", "জাগাও", "জাগাবেন", "ঘুম থেকে",
+                "এলার্ম", "অ্যালার্ম",
             )),
-            IntentRule("notes_management", "manage saved notes", listOf(
-                "my notes", "list notes", "show notes", "take a note", "make a note",
-                "save a note", "new note", "write a note", "নোটগুলো", "নোট দেখাও",
+            IntentRule("list_alarms", "manage alarms", listOf(
+                "my alarms", "list alarms", "show alarms",
+            )),
+            IntentRule("create_reminder", "set a reminder", listOf(
+                "remind", "রিমাইন্ডার", "মনে করিয়ে", "মনে করান",
+            )),
+            IntentRule("list_reminders", "manage reminders", listOf(
+                "my reminders", "list reminders", "reminder",
+            )),
+            IntentRule("create_note", "save a note", listOf(
+                "take a note", "make a note", "save a note", "new note", "write a note",
                 "নোট কর", "নোট লিখ",
+            )),
+            IntentRule("list_notes", "manage saved notes", listOf(
+                "my notes", "list notes", "show notes", "নোটগুলো", "নোট দেখাও",
             )),
             IntentRule("live_weather_report", "check the weather", listOf(
                 "weather", "forecast", "rain", "raining", "will it rain",
                 "আবহাওয়া", "বৃষ্টি", "রোদ",
             )),
-            IntentRule("device_management", "a flashlight request", listOf(
+            IntentRule("control_flashlight", "a flashlight request", listOf(
                 "flashlight", "torch", "lights on", "light on", "lights off", "light off",
                 "turn on the light", "turn off the light", "dark", "power cut",
                 "টর্চ", "টর্চলাইট", "লাইট", "আলো জ্বালাও", "আলো দাও", "অন্ধকার",
             )),
-            IntentRule("device_management", "switch Wi-Fi", listOf(
+            IntentRule("control_wifi", "switch Wi-Fi", listOf(
                 "wifi", "wi fi", "internet", "ওয়াইফাই", "ইন্টারনেট",
             )),
-            IntentRule("device_management", "switch Bluetooth", listOf(
+            IntentRule("control_bluetooth", "switch Bluetooth", listOf(
                 "bluetooth", "ব্লুটুথ",
             )),
-            IntentRule("phone_control", "open an app", listOf(
-                "open app", "open", "launch app", "launch", "start app", "খোলো", "ওপেন করো", "চালু করো",
+            IntentRule("open_quick_settings", "open quick settings", listOf(
+                "quick settings",
             )),
-            IntentRule("device_management", "check the device status", listOf(
-                "battery", "charging", "storage", "device info", "phone info",
-                "ব্যাটারি", "চার্জ", "স্টোরেজ",
-            )),
-            IntentRule("device_management", "tell the current time", listOf(
-                "current time", "what time", "time is it", "today's date", "what date",
-                "what day is it", "কয়টা বাজে", "সময় কত", "আজকের তারিখ", "আজ কী বার",
-            )),
-            IntentRule("communicate_management", "draft a text message", listOf(
-                "text message", "send a text", "send a message", "sms", "মেসেজ", "এসএমএস",
-            )),
-            IntentRule("communicate_management", "prepare an email", listOf(
-                "email", "e mail", "mail", "ইমেইল", "মেইল",
-            )),
-            IntentRule("communicate_management", "share or find communication details", listOf(
-                "share this text", "share the text", "share this message",
-                "find email contact", "email address for",
-            )),
-            IntentRule("multimedia_management", "control playback", listOf(
-                "play music", "play a song", "pause", "resume", "next song",
-                "previous song", "গান", "সঙ্গীত", "বাজাও", "প্লে",
-            )),
-            IntentRule("multimedia_management", "change the volume", listOf(
-                "volume", "louder", "quieter", "mute", "unmute", "ভলিউম", "জোরে", "আওয়াজ",
-            )),
-            IntentRule("phone_control", "ring the phone", listOf(
-                "find my phone", "ring the phone", "where is my phone", "phone is missing",
-                "ফোন বাজাও", "ফোন কোথায়",
-            )),
-            IntentRule("live_cricket_report", "check live cricket scores", listOf(
-                "cricket", "live score", "match score", "ক্রিকেট", "ম্যাচ", "স্কোর",
-            )),
-            IntentRule("calendar_management", "manage calendar events", listOf(
-                "calendar", "meeting", "appointment", "schedule a", "book a",
-                "ক্যালেন্ডার", "মিটিং", "অ্যাপয়েন্টমেন্ট",
-            )),
-            IntentRule("phone_control", "capture the screen", listOf(
-                "screenshot", "screen shot", "capture screen", "স্ক্রিনশট",
-            )),
-            IntentRule("phone_control", "read what is on the screen", listOf(
-                "read the screen", "on the screen", "স্ক্রিনে কী",
-            )),
-            IntentRule("phone_control", "list the installed apps", listOf(
-                "installed apps", "list apps", "which apps",
-            )),
-            IntentRule("phone_control", "control the phone screen", listOf(
-                "tap screen", "tap the screen", "long press", "set text", "type on screen", "scroll",
-                "swipe", "go back", "back button", "go home", "home screen",
-                "recent apps", "notification shade", "quick settings",
+            IntentRule("show_notification", "show a notification", listOf(
                 "show notification", "show a notification", "post a notification",
                 "send a notification", "ফোনে নোটিফিকেশন",
             )),
-            IntentRule("multimedia_management", "check media status", listOf(
+            IntentRule("capture_screen", "capture the screen", listOf(
+                "screenshot", "screen shot", "capture screen", "স্ক্রিনশট",
+            )),
+            IntentRule("read_screen", "read what is on the screen", listOf(
+                "read the screen", "on the screen", "স্ক্রিনে কী",
+            )),
+            IntentRule("list_installed_apps", "list the installed apps", listOf(
+                "installed apps", "list apps", "which apps",
+            )),
+            IntentRule("open_app", "open an app", listOf(
+                "open app", "open", "launch app", "launch", "start app", "খোলো", "ওপেন করো", "চালু করো",
+            )),
+            IntentRule("get_device_info", "check the device status", listOf(
+                "battery", "charging", "storage", "device info", "phone info",
+                "ব্যাটারি", "চার্জ", "স্টোরেজ",
+            )),
+            IntentRule("get_current_time", "tell the current time", listOf(
+                "current time", "what time", "time is it", "today's date", "what date",
+                "what day is it", "কয়টা বাজে", "সময় কত", "আজকের তারিখ", "আজ কী বার",
+            )),
+            IntentRule("compose_text_message", "draft a text message", listOf(
+                "text message", "send a text", "send a message", "sms", "মেসেজ", "এসএমএস",
+            )),
+            IntentRule("find_email_contact", "find an email contact", listOf(
+                "find email contact", "email address for", "email contact",
+            )),
+            IntentRule("share_text", "share text", listOf(
+                "share this text", "share the text", "share this message",
+            )),
+            IntentRule("compose_email", "prepare an email", listOf(
+                "email", "e mail", "mail", "ইমেইল", "মেইল",
+            )),
+            IntentRule("media_playback_control", "control playback", listOf(
+                "play music", "play a song", "pause", "resume", "next song",
+                "previous song", "গান", "সঙ্গীত", "বাজাও", "প্লে",
+            )),
+            IntentRule("media_volume_control", "change the volume", listOf(
+                "volume", "louder", "quieter", "mute", "unmute", "ভলিউম", "জোরে", "আওয়াজ",
+            )),
+            IntentRule("control_phone_alert", "ring the phone", listOf(
+                "find my phone", "ring the phone", "where is my phone", "phone is missing",
+                "ফোন বাজাও", "ফোন কোথায়",
+            )),
+            IntentRule("get_live_cricket_scores", "check live cricket scores", listOf(
+                "cricket", "live score", "match score", "ক্রিকেট", "ম্যাচ", "স্কোর",
+            )),
+            IntentRule("create_calendar_event", "add a calendar event", listOf(
+                "meeting", "appointment", "schedule a", "book a", "মিটিং", "অ্যাপয়েন্টমেন্ট",
+            )),
+            IntentRule("list_calendar_events", "manage calendar events", listOf(
+                "calendar", "ক্যালেন্ডার",
+            )),
+            IntentRule("long_press_screen", "long-press the screen", listOf(
+                "long press",
+            )),
+            IntentRule("set_text", "enter text on the screen", listOf(
+                "set text", "type on screen",
+            )),
+            IntentRule("scroll_screen", "scroll the screen", listOf(
+                "scroll",
+            )),
+            IntentRule("swipe_screen", "swipe the screen", listOf(
+                "swipe",
+            )),
+            IntentRule("navigate_back", "go back", listOf(
+                "go back", "back button",
+            )),
+            IntentRule("navigate_home", "go home", listOf(
+                "go home", "home screen",
+            )),
+            IntentRule("open_recents", "open recent apps", listOf(
+                "recent apps",
+            )),
+            IntentRule("open_notifications", "open notifications", listOf(
+                "notification shade",
+            )),
+            IntentRule("tap_screen", "control the phone screen", listOf(
+                "tap screen", "tap the screen",
+            )),
+            IntentRule("get_media_status", "check media status", listOf(
                 "media status", "what is playing", "what's playing", "is music playing",
             )),
-            IntentRule("random_management", "pick a random result", listOf(
-                "random number", "random",
+            IntentRule("random_boolean", "flip a coin", listOf(
                 "coin flip", "flip a coin", "yes or no", "heads or tails",
+            )),
+            IntentRule("random_picture", "pick a random photo", listOf(
                 "random photo", "random picture", "surprise me with a photo",
             )),
-            IntentRule("terminal_management", "run a Linux terminal command", listOf(
+            IntentRule("random_number", "pick a random number", listOf(
+                "random number", "random",
+            )),
+            IntentRule("shell_exec", "run a Linux terminal command", listOf(
                 "terminal", "shell command", "bash", "linux command", "command line",
                 "run command", "run a command", "install package", "list files",
                 "grep", "find files", "working directory", "টার্মিনাল", "শেল",

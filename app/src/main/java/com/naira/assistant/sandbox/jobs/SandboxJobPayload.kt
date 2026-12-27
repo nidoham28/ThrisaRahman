@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** Renders a job as the JSON envelope `terminal_management` returns for it. */
+/** Renders a job as the JSON envelope the terminal shell tools return for it. */
 internal class SandboxJobPayload(private val files: SandboxJobFiles) {
 
     fun of(entry: SandboxJobEntry, summary: Boolean = false) = buildJsonObject {

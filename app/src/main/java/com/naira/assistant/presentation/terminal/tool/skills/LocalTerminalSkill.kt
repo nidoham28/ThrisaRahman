@@ -4,7 +4,7 @@ import com.naira.assistant.core.tools.skill.SkillDefinition
 import com.naira.assistant.core.tools.skill.SkillOrigin
 import com.naira.assistant.core.tools.skill.SkillStep
 
-/** The built-in playbook over the `terminal_management` tool. */
+/** The built-in playbook over the independent sandbox shell and file tools. */
 internal val localTerminalSkill = SkillDefinition(
     id = "use_local_terminal",
     title = "Use the local Linux terminal",
@@ -17,29 +17,29 @@ internal val localTerminalSkill = SkillDefinition(
         "A long-running command should keep running in the background and be inspected later.",
     ),
     whenNotToUse = listOf(
-        "The user asks to change Android system settings, root the device, or automate phone UI (use phone_control).",
+        "The user asks to change Android system settings, root the device, or automate phone UI (use phone tools such as open_app and tap_screen).",
         "The request is a note, calendar, reminder, or weather task that has a dedicated tool.",
         "The Linux environment is not installed yet; shell_list reports installed=false until the user installs it in Settings → Terminal.",
     ),
     steps = listOf(
         SkillStep(
-            tool = "terminal_management",
+            tool = "shell_list",
             instruction = "Confirm the sandbox is available and see its current environment.",
-            arguments = """Use `{"action":"shell_list"}`. If `installed` is false, give the user the steps in its `setup` field and stop; no other action can work before the environment is installed.""",
+            arguments = """Call `shell_list`. If `installed` is false, give the user the steps in its `setup` field and stop; no other terminal tool can work before the environment is installed.""",
         ),
         SkillStep(
-            tool = "terminal_management",
+            tool = "shell_exec",
             instruction = "Run the requested command. The user approves it on screen before it runs. If it is long-running, start it with background=true and remember the returned job_id.",
-            arguments = """Use `{"action":"shell_exec","command":"<shell command>"}`; it waits up to 30s by default, or set `"timeout_ms"` (max 295000). Paths inside the sandbox are absolute, e.g. /home/naira. To keep something running, add `"background":true` with a `"timeout_ms"` runtime cap and give the command itself: never end it with `&`, because PRoot kills a command as soon as its shell exits.""",
+            arguments = """Use `{"command":"<shell command>"}`; it waits up to 30s by default, or set `"timeout_ms"` (max 295000). Paths inside the sandbox are absolute, e.g. /home/naira. To keep something running, add `"background":true` with a `"timeout_ms"` runtime cap and give the command itself: never end it with `&`, because PRoot kills a command as soon as its shell exits.""",
         ),
         SkillStep(
-            tool = "terminal_management",
+            tool = "shell_job_wait",
             instruction = "If the job is still running after the wait budget, inspect or keep waiting on the same job_id instead of running the command again.",
-            arguments = """Use `{"action":"shell_job_wait","job_id":"<job_id>"}` (waits up to 30s by default), `{"action":"shell_job_get","job_id":"<job_id>"}`, or stop it with `{"action":"shell_job_stop","job_id":"<job_id>"}`.""",
+            arguments = """Use `shell_job_wait` with `{"job_id":"<job_id>"}` (waits up to 30s by default), `shell_job_get` with `{"job_id":"<job_id>"}`, or stop it with `shell_job_stop` and `{"job_id":"<job_id>"}`.""",
         ),
         SkillStep(
-            tool = "terminal_management",
-            instruction = "For file work, prefer the dedicated file actions so paths stay inside the sandbox and output stays bounded. Reading and searching need no approval; writing and editing do.",
+            tool = "file_read",
+            instruction = "For file work, prefer the dedicated file tools so paths stay inside the sandbox and output stays bounded. Reading and searching need no approval; writing and editing do.",
             arguments = """Use `file_read`, `file_write`, `file_edit`, `file_multi_edit`, `file_glob`, or `file_grep` with an absolute sandbox `path`. They keep working while a background job runs.""",
         ),
         SkillStep(

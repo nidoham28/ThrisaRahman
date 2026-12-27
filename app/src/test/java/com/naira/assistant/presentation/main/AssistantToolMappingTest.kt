@@ -14,7 +14,7 @@ class AssistantToolMappingTest {
             AgentPart.Tool(
                 toolCallId = "call-1",
                 toolName = "set_timer",
-                input = """{"seconds":60}""",
+                input = """{"length_seconds":60}""",
             ),
         ).toUiToolCalls()
 
@@ -32,7 +32,7 @@ class AssistantToolMappingTest {
         val calls = listOf(
             AgentPart.Tool(
                 toolCallId = "call-2",
-                toolName = "device_management",
+                toolName = "get_current_time",
                 input = "{}",
                 output = listOf(AgentPart.Text("""{"status":"ok","time":"09:00"}""")),
             ),
@@ -51,9 +51,9 @@ class AssistantToolMappingTest {
         val calls = listOf(
             AgentPart.Tool(
                 toolCallId = "call-3",
-                toolName = "device_management",
-                input = """{"app":"Zoom"}""",
-                output = listOf(AgentPart.Text("""{"error":"Tool 'device_management' failed: app not found"}""")),
+                toolName = "check_app_installed",
+                input = """{"app_name":"Zoom"}""",
+                output = listOf(AgentPart.Text("""{"error":"Tool 'check_app_installed' failed: app not found"}""")),
             ),
         ).toUiToolCalls()
 
@@ -68,8 +68,8 @@ class AssistantToolMappingTest {
         val call = listOf(
             AgentPart.Tool(
                 toolCallId = "call-failure",
-                toolName = "reminder_management",
-                input = """{"action":"create_reminders","title":"Take medicine"}""",
+                toolName = "create_reminder",
+                input = """{"title":"Take medicine","trigger_at_ms":1000}""",
                 output = listOf(
                     AgentPart.Text("""{"success":false,"error":"Invalid timestamp"}""")
                 ),
@@ -84,8 +84,8 @@ class AssistantToolMappingTest {
         val calls = listOf(
             AgentPart.Tool(
                 toolCallId = "call-4",
-                toolName = "communicate_management",
-                input = """{"action":"share_text"}""",
+                toolName = "share_text",
+                input = """{"text":"hello"}""",
                 output = listOf(AgentPart.Text("plain text result")),
             ),
         ).toUiToolCalls()
@@ -100,13 +100,13 @@ class AssistantToolMappingTest {
         val calls = listOf(
             AgentPart.Tool(
                 toolCallId = "call-5",
-                toolName = "reminder_management",
-                input = """{"action":"create_reminders","title":"Take med""", // incomplete JSON mid-stream
+                toolName = "create_reminder",
+                input = """{"title":"Take med""", // incomplete JSON mid-stream
             ),
         ).toUiToolCalls()
 
         assertEquals(
-            """{"action":"create_reminders","title":"Take med""",
+            """{"title":"Take med""",
             calls.single().input,
         )
     }
@@ -114,11 +114,11 @@ class AssistantToolMappingTest {
     @Test
     fun `multiple tool calls keep their order and ids`() {
         val calls = listOf(
-            AgentPart.Tool(toolCallId = "a", toolName = "device_management", input = "{}"),
+            AgentPart.Tool(toolCallId = "a", toolName = "get_device_info", input = "{}"),
             AgentPart.Tool(
                 toolCallId = "b",
                 toolName = "set_timer",
-                input = "{}",
+                input = """{"length_seconds":60}""",
                 output = listOf(AgentPart.Text("""{"ok":true}""")),
             ),
         ).toUiToolCalls()
@@ -133,8 +133,8 @@ class AssistantToolMappingTest {
         val call = listOf(
             AgentPart.Tool(
                 toolCallId = "approval-1",
-                toolName = "phone_control",
-                input = """{"action":"tap"}""",
+                toolName = "tap_screen",
+                input = """{"target":"Send"}""",
                 approvalState = com.naira.assistant.ai.chat.ToolApprovalState.Pending,
             ),
         ).toUiToolCalls().single()
@@ -148,8 +148,8 @@ class AssistantToolMappingTest {
         val call = listOf(
             AgentPart.Tool(
                 toolCallId = "approval-1",
-                toolName = "phone_control",
-                input = """{"action":"tap"}""",
+                toolName = "tap_screen",
+                input = """{"target":"Send"}""",
             ),
         ).toUiToolCalls().single()
 

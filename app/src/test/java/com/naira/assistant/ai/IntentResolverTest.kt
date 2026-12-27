@@ -16,7 +16,7 @@ class IntentResolverTest {
     fun `a bare noun reaches the tool that handles it`() {
         val resolved = resolve("torch")
 
-        assertEquals("device_management", resolved.inferredTools.first())
+        assertEquals("control_flashlight", resolved.inferredTools.first())
         assertTrue(resolved.isInterpreted)
         assertTrue(resolved.interpretation.orEmpty().contains("flashlight"))
     }
@@ -27,14 +27,14 @@ class IntentResolverTest {
         val english = resolve("turn on the torch")
 
         assertEquals(bangla.inferredTools.first(), english.inferredTools.first())
-        assertEquals("device_management", bangla.inferredTools.first())
+        assertEquals("control_flashlight", bangla.inferredTools.first())
     }
 
     @Test
     fun `bangla request without a verb is still inferred`() {
         val resolved = resolve("ব্যাটারি কত")
 
-        assertEquals("device_management", resolved.inferredTools.first())
+        assertEquals("get_device_info", resolved.inferredTools.first())
         assertTrue(resolved.isInterpreted)
     }
 
@@ -43,7 +43,7 @@ class IntentResolverTest {
         val resolved = resolve("torch")
 
         assertTrue(resolved.searchQuery.contains("flashlight"))
-        assertTrue(resolved.searchQuery.contains("device management"))
+        assertTrue(resolved.searchQuery.contains("control flashlight"))
     }
 
     @Test
@@ -53,34 +53,34 @@ class IntentResolverTest {
     }
 
     @Test
-    fun `phone interaction requests resolve to the consolidated tool`() {
-        listOf(
-            "read the screen",
-            "tap the screen",
-            "scroll down",
-            "open youtube",
-            "list apps",
-            "show a notification",
-            "find my phone",
-            "open quick settings",
-        ).forEach { request ->
-            assertEquals(
-                request,
-                "phone_control",
-                resolve(request).inferredTools.firstOrNull(),
-            )
+    fun `phone interaction requests resolve to their independent phone tools`() {
+        val requests = mapOf(
+            "read the screen" to "read_screen",
+            "tap the screen" to "tap_screen",
+            "scroll down" to "scroll_screen",
+            "open youtube" to "open_app",
+            "list apps" to "list_installed_apps",
+            "show a notification" to "show_notification",
+            "find my phone" to "control_phone_alert",
+            "open quick settings" to "open_quick_settings",
+            "screenshot" to "capture_screen",
+        )
+
+        requests.forEach { (request, expectedTool) ->
+            assertEquals(request, expectedTool, resolve(request).inferredTools.firstOrNull())
         }
     }
 
     @Test
-    fun `media cricket and random requests resolve to grouped tools`() {
+    fun `media cricket and random requests resolve to their independent tools`() {
         val requests = mapOf(
-            "play music" to "multimedia_management",
-            "change the volume" to "multimedia_management",
-            "what is playing" to "multimedia_management",
-            "live cricket score" to "live_cricket_report",
-            "flip a coin" to "random_management",
-            "random photo" to "random_management",
+            "play music" to "media_playback_control",
+            "change the volume" to "media_volume_control",
+            "what is playing" to "get_media_status",
+            "live cricket score" to "get_live_cricket_scores",
+            "flip a coin" to "random_boolean",
+            "random photo" to "random_picture",
+            "random number" to "random_number",
         )
 
         requests.forEach { (request, expectedTool) ->
@@ -89,18 +89,18 @@ class IntentResolverTest {
     }
 
     @Test
-    fun `communication requests resolve to the communication manager`() {
-        val requests = listOf(
-            "write an email",
-            "send a text message",
-            "share this text",
-            "find email contact",
+    fun `communication requests resolve to their independent tools`() {
+        val requests = mapOf(
+            "write an email" to "compose_email",
+            "send a text message" to "compose_text_message",
+            "share this text" to "share_text",
+            "find email contact" to "find_email_contact",
         )
 
-        requests.forEach { request ->
+        requests.forEach { (request, expectedTool) ->
             assertEquals(
                 request,
-                "communicate_management",
+                expectedTool,
                 resolve(request).inferredTools.firstOrNull(),
             )
         }
@@ -110,7 +110,7 @@ class IntentResolverTest {
     fun `a follow up inherits the previous capability`() {
         val resolved = resolve("and tomorrow?", previous = "set an alarm for six")
 
-        assertEquals("alarm_management", resolved.inferredTools.first())
+        assertEquals("create_alarm", resolved.inferredTools.first())
         assertTrue(resolved.interpretation.orEmpty().contains("continues"))
     }
 
@@ -118,7 +118,7 @@ class IntentResolverTest {
     fun `a follow up carrying a bangla marker inherits too`() {
         val resolved = resolve("আবার", previous = "টর্চ জ্বালাও")
 
-        assertEquals("device_management", resolved.inferredTools.first())
+        assertEquals("control_flashlight", resolved.inferredTools.first())
         assertTrue(resolved.isInterpreted)
     }
 
@@ -139,10 +139,10 @@ class IntentResolverTest {
         val banglaOff = resolve("লাইট নেভাও")
 
         listOf(bare, off, banglaOff).forEach { resolved ->
-            assertEquals("device_management", resolved.inferredTools.first())
+            assertEquals("control_flashlight", resolved.inferredTools.first())
             assertFalse(resolved.interpretation.orEmpty().contains(" on", ignoreCase = true))
         }
-        assertEquals("device_management", banglaOff.inferredTools.first())
+        assertEquals("control_flashlight", banglaOff.inferredTools.first())
     }
 
     @Test
@@ -153,6 +153,7 @@ class IntentResolverTest {
             "play music", "remind me to call dad", "weather in dhaka",
             "open youtube", "bluetooth off", "what time is it", "email boss",
             "tap the screen", "quick settings", "show a notification", "list apps",
+            "terminal ls",
         )
 
         sampleMessages.forEach { message ->
@@ -179,9 +180,8 @@ class IntentResolverTest {
         val resolved = resolve("show my alarms")
 
         assertTrue(resolved.inferredTools.size <= IntentResolver.MAX_HINTS)
-        assertEquals("alarm_management", resolved.inferredTools.first())
+        assertEquals("list_alarms", resolved.inferredTools.first())
     }
-
     @Test
     fun `blank input resolves to nothing`() {
         val resolved = resolve("   ")

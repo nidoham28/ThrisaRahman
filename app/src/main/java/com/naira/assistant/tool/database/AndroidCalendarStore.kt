@@ -22,8 +22,8 @@ class AndroidCalendarStore(private val context: Context) : CalendarStore {
 
     override suspend fun list(startTimeMs: Long?, endTimeMs: Long?, limit: Int): String {
         val args = buildJsonObject {
-            startTimeMs?.let { put("start_time_ms", JsonPrimitive(it)) }
-            endTimeMs?.let { put("end_time_ms", JsonPrimitive(it)) }
+            startTimeMs?.let { put("start_from_ms", JsonPrimitive(it)) }
+            endTimeMs?.let { put("end_to_ms", JsonPrimitive(it)) }
             put("limit", limit)
         }
         return CalendarToolExecutor.executeListCalendarEvents(args, context).toString()

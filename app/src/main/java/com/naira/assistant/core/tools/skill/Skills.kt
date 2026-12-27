@@ -19,33 +19,33 @@ internal object Skills {
         ),
         steps = listOf(
             SkillStep(
-                tool = "phone_control",
+                tool = "open_app",
                 instruction = "Open the ChatGPT app.",
-                arguments = """Use `{"action":"open_app","app_name":"ChatGPT"}`.""",
+                arguments = """Use `{"app_name":"ChatGPT"}`.""",
             ),
             SkillStep(
-                tool = "phone_control",
+                tool = "read_screen",
                 instruction = "Read the screen first so the prompt field and send control are current.",
-                arguments = """Use `{"action":"read_screen"}`.""",
+                arguments = """Call `read_screen`.""",
             ),
             SkillStep(
                 tool = null,
                 instruction = "Decide the final image prompt. If the user supplied image intent or typed instructions, preserve that intent and turn it into a clear, complete image prompt. If they asked for UI help or offered no prompt details, create one useful trending-image prompt. If they gave no suggestion at all, invent a polished random trending-image prompt.",
             ),
             SkillStep(
-                tool = "phone_control",
+                tool = "set_text",
                 instruction = "Enter the prepared prompt into the ChatGPT text field.",
-                arguments = """Use `{"action":"set_text","text":"<prepared prompt>"}`. Use `target` if the screen report names the text field.""",
+                arguments = """Use `{"text":"<prepared prompt>"}`. Include `target` if the screen report names the text field.""",
             ),
             SkillStep(
-                tool = "phone_control",
+                tool = "tap_screen",
                 instruction = "Submit the prompt.",
-                arguments = """Use `{"action":"tap","target":"Send"}`. If the send control has another visible label, use that label semantically.""",
+                arguments = """Use `{"target":"Send"}`. If the send control has another visible label, use that label semantically.""",
             ),
             SkillStep(
-                tool = "phone_control",
+                tool = "read_screen",
                 instruction = "Watch the screen until the image is ready. Do not describe it as complete before the app shows the result.",
-                arguments = """Use `{"action":"read_screen"}` at reasonable intervals while generation continues.""",
+                arguments = """Call `read_screen` at reasonable intervals while generation continues.""",
             ),
             SkillStep(
                 tool = null,

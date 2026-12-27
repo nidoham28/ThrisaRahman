@@ -196,8 +196,8 @@ class KoogPromptMapperTest {
             emitToolCallDelta(id = null, name = null, args = "{", index = 1)
             emitToolCallDelta(
                 id = "call-1",
-                name = "device_management",
-                args = """"action":"battery"}""",
+                name = "get_device_info",
+                args = """"category":"battery"}""",
                 index = 1,
             )
             emitEnd()
@@ -215,8 +215,8 @@ class KoogPromptMapperTest {
         val calls = assembler.finish()
         assertEquals(1, calls.size)
         assertEquals("call-1", calls.single().id)
-        assertEquals("device_management", calls.single().name)
-        assertEquals("""{"action":"battery"}""", calls.single().arguments)
+        assertEquals("get_device_info", calls.single().name)
+        assertEquals("""{"category":"battery"}""", calls.single().arguments)
     }
 
     @Test
@@ -225,13 +225,13 @@ class KoogPromptMapperTest {
             emitToolCallDelta(
                 id = null,
                 name = "get_current_time",
-                args = """{"action":"get_current_time"}""",
+                args = """{"timezone":"UTC"}""",
                 index = 0,
             )
             emitToolCallDelta(
                 id = null,
                 name = "get_device_info",
-                args = """{"action":"get_device_info","category":"battery"}""",
+                args = """{"category":"battery"}""",
                 index = 0,
             )
             emitToolCallDelta(
@@ -257,8 +257,8 @@ class KoogPromptMapperTest {
 
         assertEquals(
             listOf(
-                Triple("tool-0", "get_current_time", """{"action":"get_current_time"}"""),
-                Triple("tool-0-1", "get_device_info", """{"action":"get_device_info","category":"battery"}"""),
+                Triple("tool-0", "get_current_time", """{"timezone":"UTC"}"""),
+                Triple("tool-0-1", "get_device_info", """{"category":"battery"}"""),
                 Triple("tool-0-2", "get_location", """{"location":"Dhaka"}"""),
             ),
             assembler.finish().map { Triple(it.id, it.name, it.arguments) },

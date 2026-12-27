@@ -13,11 +13,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
 /**
- * Runs one tool call end to end: lookup, availability, argument validation, approval gating,
- * dispatcher selection and failure normalization.
+ * Runs one independent tool call end to end: lookup, availability, argument validation,
+ * approval gating, dispatcher selection and failure normalization.
  *
- * Each [ToolManagement] owns its name, description, schema and handler; this class only applies
- * the app-wide rules around calling it, so adding a tool never means editing a tool-name switch.
+ * Each [ManagedTool] owns its name, description, schema, policy and handler; this class only
+ * applies the app-wide rules around calling it, so adding a tool never means editing a
+ * tool-name switch.
  */
 class ToolManager(
     context: Context,
@@ -36,7 +37,7 @@ class ToolManager(
                 ?: ToolResults.error("Unknown tool '$name'.")
         }
 
-        val tool = ToolRegistry.management(name)
+        val tool = ToolRegistry.tool(name)
             ?: return ToolResults.error("Unknown tool '$name'.")
 
         if (!tool.isAvailable(environment)) {
@@ -60,7 +61,7 @@ class ToolManager(
         return executeTool(tool, args)
     }
 
-    private suspend fun executeTool(tool: ToolManagement, args: JsonObject): ToolExecutionResult =
+    private suspend fun executeTool(tool: ManagedTool, args: JsonObject): ToolExecutionResult =
         try {
             if (tool.ioBound) {
                 withContext(Dispatchers.IO) { tool.execute(args, environment) }
@@ -82,7 +83,7 @@ class ToolManager(
         /** Definitions offered on this device: installed plugins and the enabled terminal only. */
         fun definitionsFor(context: Context): List<ToolDefinition> {
             val environment = ToolEnvironment(context)
-            return ToolRegistry.managementTools
+            return ToolRegistry.tools
                 .filter { it.isAvailable(environment) }
                 .map { it.definition }
         }
@@ -90,7 +91,7 @@ class ToolManager(
         /** What a user who asks for an unavailable tool needs to hear, keyed by tool name. */
         fun unavailableToolGuidance(context: Context): Map<String, String> {
             val environment = ToolEnvironment(context)
-            return ToolRegistry.managementTools
+            return ToolRegistry.tools
                 .mapNotNull { tool ->
                     tool.unavailableGuidance(environment)?.let { guidance -> tool.name to guidance }
                 }

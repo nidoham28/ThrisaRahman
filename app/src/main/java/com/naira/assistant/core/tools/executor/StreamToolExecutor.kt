@@ -34,7 +34,7 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.VideoStream
 
 /**
- * Executes stream operations used by `multimedia_management`: search, stream
+ * Executes stream operations used by the stream tools: search, stream
  * information, audio/video playback and stream playback control.
  *
  * Every network/parse args runs on [Dispatchers.IO]; NewPipeExtractor is a
@@ -263,7 +263,7 @@ object StreamToolExecutor {
         val url = canonicalWatchUrl(videoArg)
             ?: return error(
                 "'$videoArg' is not a YouTube video URL or 11-character video id. " +
-                        "Use `multimedia_management` with `action` `search_stream` to find the stream first.",
+                        "Use `search_stream` to find the stream first.",
             )
 
         val info = withContext(Dispatchers.IO) {
@@ -460,7 +460,7 @@ object StreamToolExecutor {
                 "note",
                 "Audio is playing through this device's media stream with a playback " +
                         "notification containing rewind/forward 10 seconds, play/pause and " +
-                        "stop. Use `multimedia_management` with `control_stream_playback` to stop it programmatically.",
+                        "stop. Use `control_stream_playback` to stop it programmatically.",
             )
         }
     }

@@ -1,14 +1,12 @@
 package com.naira.assistant.core.tools.executor
 
-import com.naira.assistant.domain.tool.parameters
-import com.naira.assistant.domain.tool.name
-import com.naira.assistant.domain.tool.description
-import com.naira.assistant.tool.ToolRegistry
 import com.naira.assistant.core.tools.executor.NotificationToolExecutor.MessageArguments
+import com.naira.assistant.domain.tool.description
+import com.naira.assistant.domain.tool.parameters
+import com.naira.assistant.tool.ToolRegistry
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -24,22 +22,19 @@ import org.junit.Test
 class NotificationToolExecutorTest {
 
     @Test
-    fun `toast and notifications are phone control actions`() {
-        val phoneControl = requireNotNull(ToolRegistry.find("phone_control"))
-        val properties = phoneControl.parameters.getValue("properties").jsonObject
-        val actions = properties.getValue("action").jsonObject
-            .getValue("enum").jsonArray.map { it.jsonPrimitive.content }
+    fun `toast and notifications are independent phone tools`() {
+        val toast = requireNotNull(ToolRegistry.find("show_toast"))
+        val notification = requireNotNull(ToolRegistry.find("show_notification"))
 
-        assertTrue("show_notification" in actions)
-        assertTrue("show_toast" in actions)
-        assertTrue(properties.containsKey("message"))
-        assertNull(ToolRegistry.find("show_notification"))
-        assertNull(ToolRegistry.find("show_toast"))
+        assertTrue("message" in toast.parameters.getValue("properties").jsonObject)
+        assertTrue("message" in notification.parameters.getValue("properties").jsonObject)
+        assertTrue("title" in notification.parameters.getValue("properties").jsonObject)
+        assertNull("phone_control must no longer exist.", ToolRegistry.find("phone_control"))
     }
 
     @Test
     fun `notification title is optional and documents its default`() {
-        val title = requireNotNull(ToolRegistry.find("phone_control"))
+        val title = requireNotNull(ToolRegistry.find("show_notification"))
             .parameters.getValue("properties").jsonObject
             .getValue("title").jsonObject
 
@@ -48,15 +43,18 @@ class NotificationToolExecutorTest {
     }
 
     @Test
-    fun `posting to the tray is permission gated but a toast is not`() {
-        assertTrue("phone_control" in ToolRegistry.settingsPermissionRequiredNames)
-        assertTrue("phone_control" in ToolRegistry.settingsPermissionRequiredNames)
+    fun `message tools are permission gated like other phone tools`() {
+        assertTrue("show_notification" in ToolRegistry.settingsPermissionRequiredNames)
+        assertTrue("show_toast" in ToolRegistry.settingsPermissionRequiredNames)
     }
 
     @Test
-    fun `phone control description includes toast and notification actions`() {
-        val phoneControl = requireNotNull(ToolRegistry.find("phone_control"))
-        assertTrue(phoneControl.description.contains("notification"))
+    fun `notification and toast descriptions explain their delivery surface`() {
+        val notification = requireNotNull(ToolRegistry.find("show_notification"))
+        val toast = requireNotNull(ToolRegistry.find("show_toast"))
+
+        assertTrue(notification.description.contains("notification", ignoreCase = true))
+        assertTrue(toast.description.contains("toast", ignoreCase = true))
     }
 
     // ------------------------------------------------------------------

@@ -22,7 +22,7 @@ class SkillRetrievalTest {
     fun `inferred tool tags boost skills without hiding wording matches`() {
         val matches = skillShortlist(
             query = "make an image",
-            tags = listOf("phone_control"),
+            tags = listOf("open_app"),
             limit = 3,
         )
 
@@ -63,18 +63,18 @@ class SkillRetrievalTest {
         // make: it reads the skill, finds nothing to run, and the turn dead-ends.
         val hidden = skillShortlist(
             query = "run a shell command in the terminal",
-            tags = listOf("terminal_management"),
+            tags = listOf("shell_exec"),
             limit = 3,
-            availableTools = setOf("phone_control"),
+            availableTools = setOf("open_app"),
         )
 
         assertFalse(hidden.any { it.id == "use_local_terminal" })
 
         val offered = skillShortlist(
             query = "run a shell command in the terminal",
-            tags = listOf("terminal_management"),
+            tags = listOf("shell_exec"),
             limit = 3,
-            availableTools = setOf("phone_control", "terminal_management"),
+            availableTools = setOf("open_app", "shell_list", "shell_exec", "shell_job_wait", "file_read"),
         )
 
         assertTrue(offered.any { it.id == "use_local_terminal" })
@@ -84,12 +84,12 @@ class SkillRetrievalTest {
     fun `the shortlist names only the skill tools the turn offers`() {
         val shortlist = listOf(SkillCatalog.find("use_local_terminal") ?: error("missing"))
 
-        val text = "PROMPT".withSkillShortlist(shortlist, availableTools = setOf("phone_control"))
+        val text = "PROMPT".withSkillShortlist(shortlist, availableTools = setOf("open_app"))
 
         assertFalse(text.contains("[tools:"))
         assertTrue(
-            "PROMPT".withSkillShortlist(shortlist, availableTools = setOf("terminal_management"))
-                .contains("[tools: terminal_management]"),
+            "PROMPT".withSkillShortlist(shortlist, availableTools = setOf("shell_exec"))
+                .contains("[tools: shell_exec]"),
         )
     }
 }

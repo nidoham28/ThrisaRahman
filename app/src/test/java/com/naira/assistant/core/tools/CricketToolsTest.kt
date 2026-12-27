@@ -1,39 +1,47 @@
 package com.naira.assistant.core.tools
 
-import com.naira.assistant.domain.tool.name
-import com.naira.assistant.domain.tool.description
-import com.naira.assistant.tool.ToolRegistry
 import com.naira.assistant.core.service.cricket.CricApiService
+import com.naira.assistant.domain.tool.name
 import com.naira.assistant.domain.tool.parameters
+import com.naira.assistant.tool.ToolRegistry
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CricketToolsTest {
 
     @Test
-    fun `live cricket report groups score actions and declares a scorecard match id`() {
-        val tool = ToolRegistry.find("live_cricket_report")
-            ?: error("The live cricket report must be registered.")
-        val properties = tool.parameters["properties"]?.jsonObject
-            ?: error("The live cricket tool must declare properties.")
+    fun `cricket capabilities are independent plugin tools`() {
+        val scores = ToolRegistry.find("get_live_cricket_scores")
+            ?: error("get_live_cricket_scores must be registered.")
+        val matches = ToolRegistry.find("get_cricket_matches")
+            ?: error("get_cricket_matches must be registered.")
+        val scorecard = ToolRegistry.find("get_cricket_scorecard")
+            ?: error("get_cricket_scorecard must be registered.")
 
-        assertEquals(
-            setOf("get_live_cricket_scores", "get_cricket_matches", "get_cricket_scorecard"),
-            properties.getValue("action").jsonObject.getValue("enum").jsonArray
-                .map { it.jsonPrimitive.content }.toSet(),
-        )
+        listOf(scores, matches, scorecard).forEach { tool ->
+            val properties = tool.parameters.getValue("properties").jsonObject
+            assertFalse("${tool.function.name} must not expose an action enum.", "action" in properties)
+            assertEquals("cricket", ToolRegistry.customPluginForTool(tool.function.name))
+        }
         assertEquals(
             "string",
-            properties.getValue("match_id").jsonObject.getValue("type").jsonPrimitive.content,
+            scorecard.parameters.getValue("properties").jsonObject
+                .getValue("match_id").jsonObject.getValue("type").jsonPrimitive.content,
+        )
+        assertEquals(
+            listOf("match_id"),
+            scorecard.parameters.getValue("required").jsonArray.map { it.jsonPrimitive.content },
         )
         assertFalse(ToolRegistry.definitions.any { it.name == "live_cricket_news" })
-        assertFalse(ToolRegistry.definitions.any { it.name.startsWith("get_") && it.name.contains("cricket") })
+        assertNull("live_cricket_report must no longer exist.", ToolRegistry.find("live_cricket_report"))
+        assertTrue(ToolRegistry.isParallelizable("get_live_cricket_scores"))
     }
 
     @Test

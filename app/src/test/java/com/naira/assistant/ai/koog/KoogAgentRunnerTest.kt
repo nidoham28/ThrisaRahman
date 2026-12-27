@@ -162,7 +162,8 @@ class KoogAgentRunnerTest {
 
     @Test
     fun `pauses with awaiting approval when a tool needs permission`() = runBlocking {
-        val definition = com.naira.assistant.presentation.terminal.tool.TerminalManagement.definition
+        val definition = com.naira.assistant.tool.ToolRegistry.find("shell_exec")
+            ?: error("shell_exec must be registered.")
         var executed = false
         val registry = createKoogToolRegistry(
             definitions = listOf(definition),
@@ -178,7 +179,7 @@ class KoogAgentRunnerTest {
                         MessagePart.Tool.Call(
                             id = "call-1",
                             tool = definition.function.name,
-                            args = """{"action":"shell_exec","command":"ls"}""",
+                            args = """{"command":"ls"}""",
                         ),
                     ),
                     metaInfo = ResponseMetaInfo(Clock.System.now()),

@@ -62,8 +62,8 @@ class AssistantApiServiceTest {
     fun `maps a declared tool schema to a directly callable agent tool`() = runBlocking {
         var receivedName: String? = null
         var receivedArgs: JsonObject? = null
-        val blueprint = ToolRegistry.find("device_management")
-            ?: error("Device management must be registered.")
+        val blueprint = ToolRegistry.find("get_current_time")
+            ?: error("get_current_time must be registered.")
         val registry = createKoogToolRegistry(listOf(blueprint), executeTool = { name, args ->
             receivedName = name
             receivedArgs = args
@@ -71,19 +71,13 @@ class AssistantApiServiceTest {
         })
         val schema = blueprint.parameters
         val properties = schema.getValue("properties").jsonObject
-        assertEquals(listOf("action"), schema.getValue("required").jsonArray.map { it.jsonPrimitive.content })
-        assertTrue(properties.containsKey("timezone"))
-        val tool = registry.getTool("device_management") as ProviderTool
+        assertTrue("timezone" in properties)
+        assertFalse("action" in properties)
+        val tool = registry.getTool("get_current_time") as ProviderTool
 
-        tool.execute(
-            buildJsonObject {
-                put("action", "get_current_time")
-                put("timezone", "UTC")
-            },
-        )
+        tool.execute(buildJsonObject { put("timezone", "UTC") })
 
-        assertEquals("device_management", receivedName)
-        assertEquals("get_current_time", receivedArgs?.getValue("action")?.jsonPrimitive?.content)
+        assertEquals("get_current_time", receivedName)
         assertEquals("UTC", receivedArgs?.getValue("timezone")?.jsonPrimitive?.content)
     }
 
@@ -160,17 +154,17 @@ class AssistantApiServiceTest {
     @Test
     fun `guidance is selected only for a switched-off tool the wording asks for`() {
         val guidance = mapOf(
-            "terminal_management" to "Turn it on in Settings → Terminal.",
+            "shell_exec" to "Turn it on in Settings → Terminal.",
             "another_tool" to "Unused guidance.",
         )
 
         assertEquals(
             "Turn it on in Settings → Terminal.",
-            unavailableToolGuidanceFor(listOf("alarm_management", "terminal_management"), guidance),
+            unavailableToolGuidanceFor(listOf("create_alarm", "shell_exec"), guidance),
         )
         // Nothing is added on a turn that does not ask for the capability.
-        assertEquals(null, unavailableToolGuidanceFor(listOf("alarm_management"), guidance))
-        assertEquals(null, unavailableToolGuidanceFor(listOf("terminal_management"), emptyMap()))
+        assertEquals(null, unavailableToolGuidanceFor(listOf("create_alarm"), guidance))
+        assertEquals(null, unavailableToolGuidanceFor(listOf("shell_exec"), emptyMap()))
     }
 
     @Test
@@ -346,12 +340,12 @@ class AssistantApiServiceTest {
 
     @Test
     fun `high impact tools do not request runtime approval`() {
-        val definition = ToolRegistry.find("phone_control")
-            ?: error("Phone control must be registered.")
+        val definition = ToolRegistry.find("tap_screen")
+            ?: error("tap_screen must be registered.")
         val registry = createKoogToolRegistry(listOf(definition), executeTool = { _, _ ->
             error("Execution must not be needed to evaluate approval.")
         })
-        val tool = registry.getTool("phone_control") as ProviderTool
+        val tool = registry.getTool("tap_screen") as ProviderTool
 
         assertEquals(false, tool.requiresApproval("{}"))
     }
@@ -359,21 +353,22 @@ class AssistantApiServiceTest {
     @Test
     fun `registered privacy and destructive tools require settings permission`() {
         val protectedTools = setOf(
-            "phone_control",
-            "notes_management",
-            "todo_management",
-            "calendar_management",
-            "reminder_management",
-            "alarm_management",
-            "device_management",
-            "communicate_management",
+            "read_screen", "capture_screen", "tap_screen", "open_app",
+            "read_note", "create_note", "update_note", "delete_note",
+            "read_todo", "create_todo", "update_todo", "delete_todo",
+            "create_calendar_event", "delete_calendar_event",
+            "create_reminder", "delete_reminder",
+            "create_alarm", "delete_alarm",
+            "get_current_time", "get_device_info", "control_flashlight",
+            "compose_email", "compose_text_message", "share_text",
+            "shell_exec", "file_write",
+            "create_memory", "delete_memory",
         )
 
         assertTrue(protectedTools.all { it in ToolRegistry.settingsPermissionRequiredNames })
-        assertFalse("get_current_time" in ToolRegistry.settingsPermissionRequiredNames)
         assertFalse("live_weather_report" in ToolRegistry.settingsPermissionRequiredNames)
-        assertFalse("naira_information" in ToolRegistry.settingsPermissionRequiredNames)
-        assertTrue(ToolRegistry.find("naira_information") != null)
+        assertFalse("get_naira_info" in ToolRegistry.settingsPermissionRequiredNames)
+        assertTrue(ToolRegistry.find("get_naira_info") != null)
     }
 
     @Test
@@ -384,7 +379,14 @@ class AssistantApiServiceTest {
             .toSet()
 
         assertEquals(
-            setOf("live_cricket_report", "live_weather_report"),
+            setOf(
+                "live_weather_report",
+                "get_live_cricket_scores",
+                "get_cricket_matches",
+                "get_cricket_scorecard",
+                "search_wikipedia",
+                "read_wikipedia_article",
+            ),
             parallelToolNames,
         )
     }

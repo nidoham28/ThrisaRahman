@@ -17,7 +17,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** The sandbox file actions of `terminal_management`: read, write, edit, glob and grep. */
+/** The sandbox file tools: read, write, edit, glob and grep. */
 internal object TerminalFileActions {
 
     suspend fun read(

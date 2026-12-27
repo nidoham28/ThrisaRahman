@@ -196,7 +196,7 @@ object ScreenToolExecutor {
         return if (text.isNullOrBlank()) {
             error(
                 "The current window exposes no readable accessibility text. " +
-                        "Use phone_control with action capture_screen instead."
+                        "Use capture_screen instead."
             )
         } else {
             buildJsonObject {

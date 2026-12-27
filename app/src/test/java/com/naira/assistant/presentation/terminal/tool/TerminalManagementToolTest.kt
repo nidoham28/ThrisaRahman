@@ -1,6 +1,8 @@
 package com.naira.assistant.presentation.terminal.tool
 
+import com.naira.assistant.domain.tool.name
 import com.naira.assistant.domain.tool.parameters
+import com.naira.assistant.tool.ToolRegistry
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -8,12 +10,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Guards the terminal tool's approval gate, the only one in the app. Shell commands and file
+ * Guards the terminal tools' approval gate, the only one in the app. Shell commands and file
  * changes need the user's on-screen approval, reads never do, and every path that checks must
  * agree: the chat agent asks before a call runs, and a caller that cannot ask refuses it.
  */
@@ -25,9 +28,8 @@ class TerminalManagementToolTest {
         "file_read", "file_glob", "file_grep",
     )
 
-    /** Enough arguments for every action, so decoding succeeds whichever action it carries. */
-    private fun arguments(action: String): JsonObject = buildJsonObject {
-        put("action", action)
+    /** Enough arguments for every tool, so decoding succeeds whichever terminal tool is called. */
+    private fun arguments(): JsonObject = buildJsonObject {
         put("command", "ls -la")
         put("path", "/home/naira/notes.txt")
         put("job_id", "3d2f0a6e-1111-4222-8333-944455556666")
@@ -37,7 +39,7 @@ class TerminalManagementToolTest {
     }
 
     @Test
-    fun `every action is either gated or read-only`() {
+    fun `every terminal tool is either gated or read-only`() {
         val names = TerminalAction.entries.map { it.wireName }
 
         assertEquals(names.size, names.toSet().size)
@@ -46,60 +48,69 @@ class TerminalManagementToolTest {
     }
 
     @Test
-    fun `the schema requires only the action and lists every action`() {
-        val definition = TerminalManagement.definition
-        val parameters = definition.parameters
-        val required = parameters.getValue("required").jsonArray.map { it.jsonPrimitive.content }
-        val actionEnum = parameters.getValue("properties").jsonObject
-            .getValue("action").jsonObject.getValue("enum").jsonArray
-            .map { it.jsonPrimitive.content }
+    fun `every terminal tool is registered independently without an action enum`() {
+        TerminalAction.entries.forEach { action ->
+            val name = action.wireName
+            val definition = ToolRegistry.find(name)
+                ?: error("$name must be registered as an independent tool.")
+            val parameters = definition.parameters
+            val properties = parameters.getValue("properties").jsonObject
+            val required = (parameters["required"] as? kotlinx.serialization.json.JsonArray)
+                .orEmpty().map { it.jsonPrimitive.content }
 
-        assertEquals(listOf("action"), required)
-        assertEquals(TerminalAction.entries.map { it.wireName }.toSet(), actionEnum.toSet())
-        // The wait budget is optional: a call that omitted it used to fail before anything ran.
-        assertFalse("timeout_ms" in required)
-        assertEquals(TERMINAL_MANAGEMENT_TOOL_NAME, definition.function.name)
+            assertEquals(name, definition.function.name)
+            assertTrue("$name must declare properties.", "type" in parameters)
+            assertTrue("$name must not expose an action enum.", "action" !in properties)
+            assertTrue("$name must require explicit arguments.", "command" !in required || name == "shell_exec")
+            assertTrue("$name must have a meaningful description.", definition.function.description.length > 20)
+        }
+        assertNull("terminal_management must not exist as a grouped tool.", ToolRegistry.find("terminal_management"))
     }
 
     @Test
-    fun `the chat approval prompt and the gate without approval agree on every action`() {
-        (gated + readOnly).forEach { action ->
-            val args = arguments(action)
-            val mustApprove = action in gated
+    fun `the chat approval prompt and the gate without approval agree on every tool`() {
+        (gated + readOnly).forEach { name ->
+            val mustApprove = name in gated
 
             assertEquals(
-                "gate for callers that cannot ask, for $action",
-                action.takeIf { mustApprove },
-                terminalApprovalRequired(TERMINAL_MANAGEMENT_TOOL_NAME, args),
+                "gate for callers that cannot ask, for $name",
+                name.takeIf { mustApprove },
+                terminalApprovalRequired(name, arguments()),
             )
         }
     }
 
     @Test
-    fun `an unreadable terminal call is never allowed through unchecked`() {
+    fun `unreadable arguments cannot turn a gated terminal tool read-only`() {
         val blank = buildJsonObject { }
-        val unknownAction = buildJsonObject { put("action", "rm_rf_everything") }
-        val notAnObject = buildJsonObject { put("action", buildJsonObject { put("nested", true) }) }
+        val odd = buildJsonObject { put("path", buildJsonObject { put("nested", true) }) }
 
-        assertEquals("action", terminalApprovalRequired(TERMINAL_MANAGEMENT_TOOL_NAME, blank))
-        assertEquals("action", terminalApprovalRequired(TERMINAL_MANAGEMENT_TOOL_NAME, unknownAction))
-        assertEquals("action", terminalApprovalRequired(TERMINAL_MANAGEMENT_TOOL_NAME, notAnObject))
+        assertEquals("shell_exec", terminalApprovalRequired("shell_exec", blank))
+        assertEquals("shell_exec", terminalApprovalRequired("shell_exec", odd))
+        assertEquals("file_write", terminalApprovalRequired("file_write", odd))
     }
 
     @Test
-    fun `other tools and readable actions pass the gate untouched`() {
-        assertNull(terminalApprovalRequired("phone_control", arguments("shell_exec")))
-        assertNull(terminalApprovalRequired(TERMINAL_MANAGEMENT_TOOL_NAME, arguments("file_read")))
-        assertNull(terminalApprovalRequired(TERMINAL_MANAGEMENT_TOOL_NAME, arguments("shell_list")))
+    fun `non-terminal tools and readable tools pass the gate untouched`() {
+        assertNull(terminalApprovalRequired("open_app", arguments()))
+        assertNull(terminalApprovalRequired("file_read", arguments()))
+        assertNull(terminalApprovalRequired("shell_list", arguments()))
     }
 
     @Test
-    fun `an unknown extra argument does not turn a read into a gated action`() {
-        val args = buildJsonObject {
-            put("action", "shell_list")
-            put("cwd", "/tmp")
-        }
+    fun `an unknown terminal tool name is not silently approved`() {
+        assertNull(terminalApprovalRequired("terminal_management", arguments()))
+        assertNull(inputAt("rm_rf_everything"))
+    }
 
-        assertNull(terminalApprovalRequired(TERMINAL_MANAGEMENT_TOOL_NAME, args))
+    private fun inputAt(name: String): String? = terminalApprovalRequired(name, arguments())
+
+    @Test
+    fun `the shell command tool requires the command argument`() {
+        val shellExec = ToolRegistry.find("shell_exec") ?: error("shell_exec must be registered.")
+        val required = shellExec.parameters.getValue("required").jsonArray
+            .map { it.jsonPrimitive.content }
+        assertEquals(listOf("command"), required)
+        assertNotNull(shellExec.parameters.getValue("properties").jsonObject["workdir"])
     }
 }

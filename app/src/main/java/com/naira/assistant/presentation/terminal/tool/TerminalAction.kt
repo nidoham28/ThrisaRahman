@@ -21,9 +21,16 @@ enum class TerminalAction {
     @SerialName("file_multi_edit") file_multi_edit,
     @SerialName("file_glob") file_glob,
     @SerialName("file_grep") file_grep,
+    ;
+
+    companion object {
+        /** Parses one terminal tool name, or null when [name] is not a terminal tool. */
+        fun fromWireName(name: String): TerminalAction? =
+            entries.firstOrNull { it.wireName == name }
+    }
 }
 
-/** The action name exactly as the model sends and receives it. */
+/** The tool name exactly as the model sends and receives it. */
 val TerminalAction.wireName: String
     get() = when (this) {
         TerminalAction.shell_list -> "shell_list"
@@ -41,8 +48,8 @@ val TerminalAction.wireName: String
     }
 
 /**
- * Actions that run commands or change sandbox files. Each needs the user's on-screen approval
- * before it runs; the remaining actions only read.
+ * Tools that run commands or change sandbox files. Each needs the user's on-screen approval
+ * before it runs; the remaining tools only read.
  *
  * This is the single source of truth for the chat agent's approval prompt and for callers that
  * cannot ask the user, so the two can never disagree about what is gated.

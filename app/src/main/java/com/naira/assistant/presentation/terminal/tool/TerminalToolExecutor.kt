@@ -8,22 +8,23 @@ import com.naira.assistant.presentation.terminal.tool.result.json.ShellToolJson
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 
 /**
- * Routes `terminal_management` actions into the on-device PRoot sandbox (ported from Agora's
- * Local Sandbox shell/file tools).
+ * Routes one independent terminal tool (`shell_*` or `file_*`) into the on-device PRoot sandbox
+ * (ported from Agora's Local Sandbox shell/file tools).
  *
- * Each action returns Agora's JSON envelope; the model receives the plain-text rendering from
+ * Each tool returns Agora's JSON envelope; the model receives the plain-text rendering from
  * [TerminalModelText.render], while the JSON envelope stays structured for the chat UI.
  */
 object TerminalToolExecutor {
 
-    /** Runs one terminal action against the process-shared sandbox. */
-    suspend fun execute(rawArgs: JsonObject, context: Context): TerminalOutcome =
-        executeWith(rawArgs) { managerOrNull(context.applicationContext) }
+    /** Runs one terminal tool against the process-shared sandbox. */
+    suspend fun execute(toolName: String, rawArgs: JsonObject, context: Context): TerminalOutcome =
+        executeWith(toolName, rawArgs) { managerOrNull(context.applicationContext) }
 
     /**
-     * Runs one terminal action and returns both forms of the result:
+     * Runs one terminal tool and returns both forms of the result:
      * - [TerminalOutcome.envelope] is the structured JSON the UI parses;
      * - [TerminalOutcome.modelText] is the plain-text view the model receives.
      *
@@ -31,30 +32,43 @@ object TerminalToolExecutor {
      * fake manager here instead of the Android-backed one.
      */
     internal suspend fun executeWith(
+        toolName: String,
         rawArgs: JsonObject,
         managerProvider: () -> SandboxManager?,
     ): TerminalOutcome {
+        val action = TerminalAction.fromWireName(toolName)
+            ?: return invalidToolOutcome(toolName)
         val args = try {
             TerminalCallBudget.json.decodeFromJsonElement(TerminalManagementArgs.serializer(), rawArgs)
         } catch (error: Exception) {
-            val message = ShellToolJson.error("terminal_management", "Invalid arguments: ${error.message}")
+            val message = ShellToolJson.error(toolName, "Invalid arguments: ${error.message}")
             return TerminalOutcome(envelope = message, modelText = message)
         }
         val argumentsJson = rawArgs.toString()
-        val action = args.action.wireName
+        val wireName = action.wireName
         val envelope = try {
-            withCallBudget(TerminalCallBudget.CALL_TIMEOUT_MS, action) {
-                dispatch(args, rawArgs, managerProvider)
+            withCallBudget(TerminalCallBudget.CALL_TIMEOUT_MS, wireName) {
+                dispatch(action, args, rawArgs, managerProvider)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            ShellToolJson.error(action, error.message ?: "Terminal action failed")
+            ShellToolJson.error(wireName, error.message ?: "Terminal action failed")
         }
         return TerminalOutcome(
             envelope = envelope,
-            modelText = TerminalModelText.render(action, argumentsJson, envelope),
+            modelText = TerminalModelText.render(wireName, argumentsJson, envelope),
         )
+    }
+
+    /** Kept for tests that pin the timeout contract through a single named action. */
+    internal suspend fun executeWith(
+        rawArgs: JsonObject,
+        managerProvider: () -> SandboxManager?,
+    ): TerminalOutcome {
+        val action = (rawArgs["action"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+            ?: return invalidToolOutcome("terminal")
+        return executeWith(action, rawArgs, managerProvider)
     }
 
     /** A budget that runs out is a result, not a cancellation; the tests pin that behavior. */
@@ -68,10 +82,11 @@ object TerminalToolExecutor {
     internal fun unavailableMessage(detail: String?): String = TerminalSetupGuidance.message(detail)
 
     private suspend fun dispatch(
+        action: TerminalAction,
         args: TerminalManagementArgs,
         rawArgs: Map<String, JsonElement>,
         managerProvider: () -> SandboxManager?,
-    ): String = when (args.action) {
+    ): String = when (action) {
         TerminalAction.shell_list -> TerminalShellList.envelope(managerProvider())
         TerminalAction.shell_exec -> shellExec(args, managerProvider)
         TerminalAction.shell_job_list -> TerminalSession.withManager("shell_job_list", managerProvider) { manager ->
@@ -136,5 +151,13 @@ object TerminalToolExecutor {
         return TerminalSession.withManager("shell_job_wait", managerProvider) { manager ->
             TerminalJobWaiter.waitOnJob(manager, jobId, timeoutMs)
         }
+    }
+
+    private fun invalidToolOutcome(toolName: String): TerminalOutcome {
+        val message = ShellToolJson.error(
+            toolName,
+            "Unknown terminal tool '$toolName'. Use shell_list, shell_exec, shell_job_*, file_*.",
+        )
+        return TerminalOutcome(envelope = message, modelText = message)
     }
 }

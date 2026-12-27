@@ -1,13 +1,11 @@
 package com.naira.assistant.tool
 
 import com.naira.assistant.domain.tool.ToolExecutionResult
-import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
 
 /** One result-shaping contract shared by every [ToolManagement] and [ToolManager]. */
@@ -25,31 +23,6 @@ internal object ToolResults {
 
     /** Wraps a management handler's string result in the app's JSON envelope. */
     fun management(result: String): ToolExecutionResult = fromJson(managementEnvelope(result))
-
-    /**
-     * Decodes typed arguments for one management action and wraps its string result.
-     *
-     * Decode failures become a model-readable error envelope; execution exceptions propagate to
-     * the caller so cancellation and timeout handling stay in one place.
-     */
-    suspend fun <T> managementCall(
-        name: String,
-        args: JsonObject,
-        deserializer: DeserializationStrategy<T>,
-        execute: suspend (T) -> String,
-    ): ToolExecutionResult {
-        val decoded = try {
-            managementJson.decodeFromJsonElement(deserializer, args)
-        } catch (error: Exception) {
-            return management("Error: Invalid arguments for '$name': ${error.message}")
-        }
-        return management(execute(decoded))
-    }
-
-    fun invalidArguments(name: String, error: Exception): ToolExecutionResult =
-        management("Error: Invalid arguments for '$name': ${error.message}")
-
-    private val managementJson = Json { ignoreUnknownKeys = true }
 
     /** A rejected call: validation, availability, approval, or an unknown tool. */
     fun error(message: String): ToolExecutionResult {

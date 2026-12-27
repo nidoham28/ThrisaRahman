@@ -70,8 +70,9 @@ fun ToolParameters.toJsonSchema(): JsonObject = buildJsonObject {
 
 private const val ENUM_MARKER = "One of:"
 
-/** Allowed values declared as `One of: a, b, c.` in this property's description. */
+/** Allowed values declared on this property, from its explicit enum or `One of: a, b, c.` description. */
 fun ToolProperty.enumValues(): List<String>? {
+    enum?.takeIf { it.isNotEmpty() }?.let { return it }
     val index = description.lastIndexOf(ENUM_MARKER)
     if (index < 0) return null
     val raw = description.substring(index + ENUM_MARKER.length).trim().trimEnd('.')

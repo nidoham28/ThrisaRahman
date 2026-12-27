@@ -33,7 +33,7 @@ internal class ProviderTool(
     val toolName: String get() = definition.function.name
 
     fun requiresApproval(rawArguments: String): Boolean {
-        val tool = ToolRegistry.management(definition.function.name) ?: return false
+        val tool = ToolRegistry.tool(definition.function.name) ?: return false
         val args = if (rawArguments.isBlank()) {
             JsonObject(emptyMap())
         } else {
@@ -78,13 +78,13 @@ internal fun createKoogToolRegistry(
 ): KoogToolRegistry {
     val tools = definitions.map { definition ->
         val name = definition.function.name
-        val management = ToolRegistry.management(name)
+        val tool = ToolRegistry.tool(name)
         ProviderTool(
             definition = definition,
             provider = providers.firstOrNull { it.handles(name) },
             executeFallback = executeTool,
-            executionTimeoutMillis = management?.executionTimeoutMillis,
-            parallelizable = management?.parallelizable == true,
+            executionTimeoutMillis = tool?.executionTimeoutMillis,
+            parallelizable = tool?.parallelizable == true,
         )
     }
     val duplicateNames = tools.groupingBy(ProviderTool::toolName)

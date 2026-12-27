@@ -31,15 +31,15 @@ class ToolSearchEngineTest {
     fun `keyword ranking prioritizes relevant tools and respects topK`() {
         val engine = ToolSearchEngine(
             listOf(
-                tool("calendar_management", "Create a calendar appointment"),
-                tool("notes_management", "Search, create, update, and delete saved notes"),
+                tool("create_calendar_event", "Create a calendar appointment"),
+                tool("create_note", "Save a note"),
                 tool("set_timer", "Start a countdown timer"),
             )
         )
 
         val results = engine.search("create calendar appointment", topK = 1)
 
-        assertEquals("calendar_management", results.single().name)
+        assertEquals("create_calendar_event", results.single().name)
     }
 
     @Test

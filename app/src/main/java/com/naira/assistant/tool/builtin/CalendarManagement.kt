@@ -1,127 +1,205 @@
 package com.naira.assistant.tool.builtin
 
-import com.naira.assistant.domain.tool.ToolExecutionResult
 import com.naira.assistant.domain.tool.ToolParameters
 import com.naira.assistant.domain.tool.ToolProperty
-import com.naira.assistant.tool.ToolEnvironment
+import com.naira.assistant.tool.ManagedTool
+import com.naira.assistant.tool.ToolJson
 import com.naira.assistant.tool.ToolManagement
 import com.naira.assistant.tool.ToolResults
 import com.naira.assistant.tool.domain.callback.CalendarStore
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
+import com.naira.assistant.tool.managedTool
 import kotlinx.serialization.json.JsonObject
 
-const val CALENDAR_MANAGEMENT_TOOL_NAME = "calendar_management"
-
-@Suppress("EnumEntryName")
-@Serializable
-enum class CalendarManagementAction {
-    @SerialName("create_calendar_events") create_calendar_events,
-    @SerialName("read_calendar_events") read_calendar_events,
-    @SerialName("list_calendar_events") list_calendar_events,
-    @SerialName("update_calendar_events") update_calendar_events,
-    @SerialName("delete_calendar_events") delete_calendar_events,
-}
-
-@Serializable
-data class CalendarManagementArgs(
-    val action: CalendarManagementAction,
-    val title: String? = null,
-    val start_time_ms: Long? = null,
-    val end_time_ms: Long? = null,
-    val all_day: Boolean? = null,
-    val description: String? = null,
-    val location: String? = null,
-    val event_id: Long? = null,
-    val limit: Int? = null,
-)
-
-/** Calendar tool: name, description, schema and event CRUD execution all live here. */
+/** Calendar event tools: one independent tool per calendar operation. */
 object CalendarManagement : ToolManagement() {
 
-    override val name: String = CALENDAR_MANAGEMENT_TOOL_NAME
-
-    override val description: String =
-        "Creates, reads, lists, updates, and deletes calendar events. Use for calendar events the user wants to add, find, inspect, change, or remove. Set action to create_calendar_events, read_calendar_events, list_calendar_events, update_calendar_events, or delete_calendar_events; use exact event IDs from calendar results and validated timestamps. Do not create, update, or delete events unless the user's request explicitly matches that action."
-
-    override val parameters: ToolParameters = ToolParameters(
-        properties = mapOf(
-            "action" to ToolProperty("string", "Calendar capability to run. One of: create_calendar_events, read_calendar_events, list_calendar_events, update_calendar_events, delete_calendar_events."),
-            "title" to ToolProperty("string", "Event title."),
-            "start_time_ms" to ToolProperty("integer", "Positive start Unix timestamp in milliseconds."),
-            "end_time_ms" to ToolProperty("integer", "Optional end Unix timestamp in milliseconds."),
-            "all_day" to ToolProperty("boolean", "Whether this is an all-day event."),
-            "description" to ToolProperty("string", "Optional event description."),
-            "location" to ToolProperty("string", "Optional event location."),
-            "event_id" to ToolProperty("integer", "Existing calendar event ID."),
-            "limit" to ToolProperty("integer", "Maximum results."),
+    override val tools: List<ManagedTool> = listOf(
+        managedTool(
+            name = "create_calendar_event",
+            description = "Creates a timed or all-day calendar event with a required title and start time in Unix epoch milliseconds. Use when the user asks to add a meeting, appointment, or other event to the calendar. Do not create an event unless the user asks for it.",
+            parameters = ToolParameters(
+                properties = mapOf(
+                    "title" to ToolProperty("string", "Event title."),
+                    "start_time_ms" to ToolProperty("integer", "Positive start Unix timestamp in milliseconds."),
+                    "end_time_ms" to ToolProperty("integer", "Optional end Unix timestamp in milliseconds."),
+                    "all_day" to ToolProperty("boolean", "Whether this is an all-day event."),
+                    "description" to ToolProperty("string", "Optional event description."),
+                    "location" to ToolProperty("string", "Optional event location."),
+                ),
+                required = listOf("title", "start_time_ms"),
+            ),
+            settingsPermissionRequired = true,
+            execute = { args, environment ->
+                ToolResults.management(createEvent(args, environment.calendarStore))
+            },
         ),
-        required = listOf("action"),
+        managedTool(
+            name = "list_calendar_events",
+            description = "Lists calendar events within an optional time range with an optional keyword filter. Use when the user asks about their schedule or wants to find calendar events.",
+            parameters = ToolParameters(
+                properties = mapOf(
+                    "start_from_ms" to ToolProperty("integer", "Optional inclusive range start in Unix epoch milliseconds; defaults to the start of today."),
+                    "end_to_ms" to ToolProperty("integer", "Optional exclusive range end in Unix epoch milliseconds; defaults to 30 days ahead."),
+                    "limit" to ToolProperty("integer", "Maximum results (1-100; default 20)."),
+                ),
+            ),
+            settingsPermissionRequired = true,
+            execute = { args, environment ->
+                ToolResults.management(listEvents(args, environment.calendarStore))
+            },
+        ),
+        managedTool(
+            name = "get_calendar_event",
+            description = "Reads one calendar event by its numeric event ID. Use when the user asks for details about a specific event. Use the exact ID from list_calendar_events; never invent an event ID.",
+            parameters = ToolParameters(
+                properties = mapOf("event_id" to ToolProperty("integer", "Existing calendar event ID.")),
+                required = listOf("event_id"),
+            ),
+            settingsPermissionRequired = true,
+            execute = { args, environment ->
+                ToolResults.management(getEvent(args, environment.calendarStore))
+            },
+        ),
+        managedTool(
+            name = "update_calendar_event",
+            description = "Updates only the supplied fields of an existing calendar event and preserves omitted fields. Use when the user asks to change an event's title, time, description, or location. Use an exact event ID and provide at least one field to change.",
+            parameters = ToolParameters(
+                properties = mapOf(
+                    "event_id" to ToolProperty("integer", "Existing calendar event ID."),
+                    "title" to ToolProperty("string", "Replacement event title."),
+                    "start_time_ms" to ToolProperty("integer", "Replacement start Unix timestamp in milliseconds."),
+                    "end_time_ms" to ToolProperty("integer", "Replacement end Unix timestamp in milliseconds."),
+                    "all_day" to ToolProperty("boolean", "Whether this is an all-day event."),
+                    "description" to ToolProperty("string", "Replacement event description."),
+                    "location" to ToolProperty("string", "Replacement event location."),
+                ),
+                required = listOf("event_id"),
+            ),
+            settingsPermissionRequired = true,
+            execute = { args, environment ->
+                ToolResults.management(updateEvent(args, environment.calendarStore))
+            },
+        ),
+        managedTool(
+            name = "delete_calendar_event",
+            description = "Permanently deletes one calendar event by its numeric event ID. Use only when the user explicitly asks to delete that event; use the exact ID from list_calendar_events.",
+            parameters = ToolParameters(
+                properties = mapOf("event_id" to ToolProperty("integer", "Existing calendar event ID.")),
+                required = listOf("event_id"),
+            ),
+            settingsPermissionRequired = true,
+            execute = { args, environment ->
+                ToolResults.management(deleteEvent(args, environment.calendarStore))
+            },
+        ),
     )
 
-    override val settingsPermissionRequired: Boolean = true
-
-    override suspend fun execute(args: JsonObject, environment: ToolEnvironment): ToolExecutionResult =
-        ToolResults.managementCall(name, args, CalendarManagementArgs.serializer()) { decoded ->
-            executeCalendarManagement(decoded, environment.calendarStore)
-        }
-
-    private suspend fun executeCalendarManagement(
-        args: CalendarManagementArgs,
-        store: CalendarStore?,
-    ): String {
+    private suspend fun createEvent(args: JsonObject, store: CalendarStore?): String {
         val storage = store ?: return "Error: Calendar storage is unavailable."
-        return when (args.action) {
-            CalendarManagementAction.create_calendar_events -> {
-                val title = args.title?.trim()?.takeIf(String::isNotEmpty)
-                    ?: return "Error: 'title' is required."
-                val start = args.start_time_ms?.takeIf { it > 0 }
-                    ?: return "Error: 'start_time_ms' must be a positive timestamp."
-                val end = args.end_time_ms?.takeIf { it > 0 }
-                storage.create(
-                    title,
-                    start,
-                    end,
-                    args.all_day ?: false,
-                    args.description?.trim() ?: "",
-                    args.location?.trim() ?: "",
-                )
-            }
-
-            CalendarManagementAction.read_calendar_events -> {
-                val id = args.event_id?.takeIf { it > 0 }
-                    ?: return "Error: 'event_id' must be a positive event ID."
-                storage.get(id.toString())
-            }
-
-            CalendarManagementAction.list_calendar_events -> {
-                val limit = args.limit ?: 20
-                if (limit !in 1..100) return "Error: 'limit' must be between 1 and 100."
-                storage.list(args.start_time_ms, args.end_time_ms, limit)
-            }
-
-            CalendarManagementAction.update_calendar_events -> {
-                val id = args.event_id?.takeIf { it > 0 }
-                    ?: return "Error: 'event_id' must be a positive event ID."
-                val title = args.title?.trim()?.takeIf(String::isNotEmpty)
-                val start = args.start_time_ms
-                val end = args.end_time_ms
-                val allDay = args.all_day
-                val description = args.description?.trim()?.takeIf(String::isNotEmpty)
-                val location = args.location?.trim()?.takeIf(String::isNotEmpty)
-                if (title == null && start == null && end == null && allDay == null &&
-                    description == null && location == null
-                ) {
-                    return "Error: Provide at least one field to update."
-                }
-                storage.update(id.toString(), title, start, end, allDay, description, location)
-            }
-
-            CalendarManagementAction.delete_calendar_events -> {
-                val id = args.event_id?.takeIf { it > 0 }
-                    ?: return "Error: 'event_id' must be a positive event ID."
-                storage.delete(id.toString())
-            }
+        val title = ToolJson.stringValue(args, "title")?.trim()?.takeIf(String::isNotEmpty)
+            ?: return "Error: 'title' is required."
+        val start = ToolJson.longValue(args, "start_time_ms")?.takeIf { it > 0 }
+            ?: return "Error: 'start_time_ms' must be a positive timestamp."
+        val end = if (args.containsKey("end_time_ms")) {
+            ToolJson.longValue(args, "end_time_ms")?.takeIf { it > 0 }
+                ?: return "Error: 'end_time_ms' must be a positive timestamp."
+        } else {
+            null
         }
+        val allDay = if (args.containsKey("all_day")) {
+            ToolJson.boolValue(args, "all_day")
+                ?: return "Error: 'all_day' must be a boolean."
+        } else {
+            false
+        }
+        val description = ToolJson.stringValue(args, "description")?.trim() ?: ""
+        val location = ToolJson.stringValue(args, "location")?.trim() ?: ""
+        return storage.create(title, start, end, allDay, description, location)
+    }
+
+    private suspend fun listEvents(args: JsonObject, store: CalendarStore?): String {
+        val storage = store ?: return "Error: Calendar storage is unavailable."
+        val start = if (args.containsKey("start_from_ms")) {
+            ToolJson.longValue(args, "start_from_ms")
+                ?: return "Error: 'start_from_ms' must be an integer timestamp."
+        } else {
+            null
+        }
+        val end = if (args.containsKey("end_to_ms")) {
+            ToolJson.longValue(args, "end_to_ms")
+                ?: return "Error: 'end_to_ms' must be an integer timestamp."
+        } else {
+            null
+        }
+        val limit = if (args.containsKey("limit")) {
+            ToolJson.intValue(args, "limit")
+                ?: return "Error: 'limit' must be an integer."
+        } else {
+            20
+        }
+        if (limit !in 1..100) return "Error: 'limit' must be between 1 and 100."
+        return storage.list(start, end, limit)
+    }
+
+    private suspend fun getEvent(args: JsonObject, store: CalendarStore?): String {
+        val storage = store ?: return "Error: Calendar storage is unavailable."
+        val id = ToolJson.longValue(args, "event_id")?.takeIf { it > 0 }
+            ?: return "Error: 'event_id' must be a positive event ID."
+        return storage.get(id.toString())
+    }
+
+    private suspend fun updateEvent(args: JsonObject, store: CalendarStore?): String {
+        val storage = store ?: return "Error: Calendar storage is unavailable."
+        val id = ToolJson.longValue(args, "event_id")?.takeIf { it > 0 }
+            ?: return "Error: 'event_id' must be a positive event ID."
+        val title = if (args.containsKey("title")) {
+            ToolJson.stringValue(args, "title")?.trim()?.takeIf(String::isNotEmpty)
+                ?: return "Error: 'title' must be a non-empty string."
+        } else {
+            null
+        }
+        val start = if (args.containsKey("start_time_ms")) {
+            ToolJson.longValue(args, "start_time_ms")
+                ?: return "Error: 'start_time_ms' must be an integer timestamp."
+        } else {
+            null
+        }
+        val end = if (args.containsKey("end_time_ms")) {
+            ToolJson.longValue(args, "end_time_ms")
+                ?: return "Error: 'end_time_ms' must be an integer timestamp."
+        } else {
+            null
+        }
+        val allDay = if (args.containsKey("all_day")) {
+            ToolJson.boolValue(args, "all_day")
+                ?: return "Error: 'all_day' must be a boolean."
+        } else {
+            null
+        }
+        val description = if (args.containsKey("description")) {
+            ToolJson.stringValue(args, "description")?.trim()?.takeIf(String::isNotEmpty)
+                ?: return "Error: 'description' must be a string."
+        } else {
+            null
+        }
+        val location = if (args.containsKey("location")) {
+            ToolJson.stringValue(args, "location")?.trim()?.takeIf(String::isNotEmpty)
+                ?: return "Error: 'location' must be a string."
+        } else {
+            null
+        }
+        if (title == null && start == null && end == null && allDay == null &&
+            description == null && location == null
+        ) {
+            return "Error: Provide at least one field to update."
+        }
+        return storage.update(id.toString(), title, start, end, allDay, description, location)
+    }
+
+    private suspend fun deleteEvent(args: JsonObject, store: CalendarStore?): String {
+        val storage = store ?: return "Error: Calendar storage is unavailable."
+        val id = ToolJson.longValue(args, "event_id")?.takeIf { it > 0 }
+            ?: return "Error: 'event_id' must be a positive event ID."
+        return storage.delete(id.toString())
     }
 }
