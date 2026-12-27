@@ -100,7 +100,7 @@ internal fun createKoogClient(
             baseUrl = setting.baseUrl,
             chatCompletionsPath = "chat/completions",
         ),
-        httpClientFactory = KtorKoogHttpClient.Factory(),
+        httpClientFactory = OpenAiStreamCompatibilityFactory(),
     )
     else -> OpenAILLMClient(
         apiKey = setting.apiKey,
@@ -108,7 +108,7 @@ internal fun createKoogClient(
             baseUrl = setting.baseUrl,
             chatCompletionsPath = "chat/completions",
         ),
-        httpClientFactory = KtorKoogHttpClient.Factory(),
+        httpClientFactory = OpenAiStreamCompatibilityFactory(),
     )
 }
 

@@ -266,6 +266,17 @@ class InstructionsTest {
     }
 
     @Test
+    fun `prompt requires short concise and immediate replies`() {
+        val prompt = prompt()
+
+        assertTrue(prompt.contains("Always answer very short and concise"))
+        assertTrue(prompt.contains("no filler, no preamble, and no restating the request"))
+        assertTrue(prompt.contains("Expand only when the user asks for detail"))
+        assertTrue(prompt.contains("answer as soon as possible"))
+        assertTrue(prompt.contains("Always keep response very short and concise"))
+    }
+
+    @Test
     fun `prompt does not repeat tool names already carried by declared schemas`() {
         val prompt = prompt()
 
