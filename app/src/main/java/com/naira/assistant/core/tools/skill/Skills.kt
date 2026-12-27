@@ -1,6 +1,6 @@
 package com.naira.assistant.core.tools.skill
 
-import com.naira.assistant.terminal.tool.skills.localTerminalSkill
+import com.naira.assistant.presentation.terminal.tool.skills.localTerminalSkill
 
 internal object Skills {
     private val createImageWithChatGPT = SkillDefinition(

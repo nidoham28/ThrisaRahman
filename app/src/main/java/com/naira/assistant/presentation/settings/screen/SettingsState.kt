@@ -25,8 +25,8 @@ import com.naira.assistant.domain.settings.RelationType
 import com.naira.assistant.domain.settings.SpeechSettingsStorage
 import com.naira.assistant.domain.settings.UserSettingsStorage
 import com.naira.assistant.presentation.settings.model.EditField
-import com.naira.assistant.terminal.settings.SandboxSettingsStorage
-import com.naira.assistant.terminal.settings.TerminalSettingsState
+import com.naira.assistant.presentation.terminal.settings.SandboxSettingsStorage
+import com.naira.assistant.presentation.terminal.settings.TerminalSettingsState
 
 
 /* ------------------------------------------------------------------ */

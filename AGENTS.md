@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-refactor: move every terminal file under the terminal/ package tree and split the large classes into one type per short file (sandbox, files, jobs, rootfs, packages, process, manager, tool, tool/result, settings, ui); extract the terminal policy from ToolCallDispatcher and the terminal skill from Skills, and the Settings -> Terminal flow out of SettingsScreen
+refactor: move the terminal files into two package trees (com.naira.assistant.sandbox for the sandbox core; com.naira.assistant.presentation.terminal for tool, settings and ui) and split the large classes into one type per short file (files, jobs, rootfs, packages, process, manager, tool, tool/result); extract the terminal policy from ToolCallDispatcher and the terminal skill from Skills, and the Settings -> Terminal flow out of SettingsScreen
 
 # AGENTS.md — Naira Assistant
 
@@ -36,7 +36,7 @@ The project currently consists of three Gradle modules:
 
 - Do not introduce a `:search` module.
 - Do not restore the removed `:search` module without an explicit requirement.
-- Do not restore the removed Termux-based `:terminal` module. The terminal now lives inside `:app` as the on-device PRoot sandbox under `terminal/sandbox/`, exposed to the model by the `terminal_management` tool; extend that implementation instead of reintroducing the old module or its `termux_command`/`web_browser` tools.
+- Do not restore the removed Termux-based `:terminal` module. The terminal now lives inside `:app` as the on-device PRoot sandbox under `sandbox/`, exposed to the model by the `terminal_management` tool; extend that implementation instead of reintroducing the old module or its `termux_command`/`web_browser` tools.
 - Keep `targetSdk` at 28 while the PRoot terminal exists: Android 10+ denies `execve()` on files in the app's home directory for apps targeting API 29+, and the sandbox runs its Linux rootfs from `filesDir/<distro>-rootfs`.
 - Keep AI agent and provider code in `:app`; Koog supplies the agent runtime while existing provider adapters remain available.
 - Keep the former shared utility APIs under `:speech` so speech and app code can continue using them without a `:common` module.
@@ -118,7 +118,7 @@ Responsibilities:
 - Koog agent runtime and existing AI provider integrations.
 - Application and domain integration.
 - **AI tool definitions, registration and execution.**
-- The on-device PRoot terminal: rootfs install and package management, durable shell jobs, sandbox file tools and the `terminal_management` tool that exposes them to the model (see `terminal/sandbox/`).
+- The on-device PRoot terminal: rootfs install and package management, durable shell jobs, sandbox file tools and the `terminal_management` tool that exposes them to the model (see `sandbox/`).
 - Settings and user preferences.
 - Local and cloud storage integration.
 - Android permissions and system services.
@@ -142,8 +142,8 @@ when providers share its wire format.
 Main screens live under `presentation/main/pages/`. The bottom navigation exposes Home, Chat,
 the centre mic action, Recent and Explore.
 
-The terminal is the opt-in on-device PRoot sandbox in `terminal/sandbox/` (see 14.3c): the user turns
-it on in Settings → Terminal, installs a Linux environment on `terminal/ui/TerminalScreen.kt`,
+The terminal is the opt-in on-device PRoot sandbox in `sandbox/` (see 14.3c): the user turns
+it on in Settings → Terminal, installs a Linux environment on `presentation/terminal/ui/TerminalScreen.kt`,
 and the model reaches it through the `terminal_management` tool. Its rules:
 
 - The tool is only offered when the switch is on and the device is `arm64-v8a`
@@ -635,142 +635,142 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/tools/skill/Skills.kt` | `Skills` (`create_image_with_chatgpt`, `local_terminal`) | Built-in procedural playbooks over the app's own tools | Gives the model reusable multi-step workflows |
 | `core/tools/skill/SkillStore.kt` | `StoredSkill`, `SkillStore` | Persists user/developer-authored text-only skills on disk | Custom knowledge skills without granting new tools |
 
-### 14.3c `:app` — Terminal (`terminal/`)
+### 14.3c `:app` — Terminal (`sandbox/` and `presentation/terminal/`)
 
-Everything terminal-related lives in the `com.naira.assistant.terminal` package tree inside `:app`, one type per file and short files grouped by role: `sandbox/` (the PRoot sandbox core), `sandbox/files/` (path resolution and file tools), `sandbox/jobs/` (durable jobs), `sandbox/manager/` (the `SandboxManager` implementation), `sandbox/packages/` (apk and apt), `sandbox/process/` (process lifecycle), `sandbox/rootfs/` (install), `settings/` (Settings → Terminal), `tool/` (the `terminal_management` tool), `tool/result/` (tool envelope helpers), `tool/skills/` (the built-in playbook) and `ui/` (the terminal screen).
+Everything terminal-related lives in two package trees inside `:app`, one type per file and short files grouped by role: `com.naira.assistant.sandbox` (`sandbox/`: the PRoot sandbox core, with `files/` for path resolution and file tools, `jobs/` for durable jobs, `manager/` for the `SandboxManager` implementation, `packages/` for apk and apt, `process/` for process lifecycle and `rootfs/` for install) and `com.naira.assistant.presentation.terminal` (`presentation/terminal/settings/` for Settings → Terminal, `tool/` for the `terminal_management` tool, `tool/result/` for tool envelope helpers, `tool/skills/` for the built-in playbook and `ui/` for the terminal screen).
 
 The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) installed under `filesDir`, with durable shell jobs, direct file tools and package management. Ported from Agora's Local Sandbox; `terminal_management` is the only model-facing entry.
 
 | File | Key declarations | Why used | Benefits |
 |---|---|---|---|
-| `terminal/sandbox/RootfsInstallPhase.kt` | `RootfsInstallPhase` | Phases of a rootfs install shown on the terminal screen | One typed phase model for progress reporting |
-| `terminal/sandbox/SandboxDistribution.kt` | `SandboxDistribution` | Alpine/Debian/Ubuntu descriptors (id, version, package manager, quick packages) | Typed selectable environments sharing one home |
-| `terminal/sandbox/SandboxManager.kt` | `SandboxManager` (`SandboxResult`, `GrepMatch`, `PackageInfo`) | Interface for the sandbox: distribution, install, jobs, file tools, packages, `sharedStoragePath()` and `stopAllJobs()` | One contract for the PRoot implementation and test fakes |
-| `terminal/sandbox/SandboxManagerFactory.kt` | `SandboxManagerFactory` | Factory contract returning the process-shared manager | Flavor-neutral access to the sandbox |
-| `terminal/sandbox/SandboxMirror.kt` | `SandboxMirror` | Package-source mirrors (official, Aliyun, Huawei, NJU, TUNA) | Faster downloads; archives stay SHA-256 verified |
-| `terminal/sandbox/SandboxNativeBinaries.kt` | `SandboxNativeBinaries` | Cached check that the bundled arm64 PRoot binaries are installed | Unsupported devices report the terminal as unavailable |
-| `terminal/sandbox/SandboxRuntime.kt` | `SandboxRuntime` | Process-shared entry point that lazily creates the one manager | Every consumer shares one rootfs mutation lock |
-| `terminal/sandbox/SandboxSharedStorageAccess.kt` | `SandboxSharedStorageAccess` (`isGranted`, `missingPermissions`), `SHARED_STORAGE_REMEDY`, `SHARED_STORAGE_UNREACHABLE` | The permission half of full access: the legacy-view rule by Android version, the refusal text and message check | Shared storage is mounted only after the user turned Sandbox off and Android granted access |
-| `terminal/sandbox/files/PortableGlobMatcher.kt` | `PortableGlobMatcher` | Glob matcher for `*`, `**`, `?` and character classes | File matching that works on every supported API level |
-| `terminal/sandbox/files/ResolvedSandboxPath.kt` | `ResolvedSandboxPath` | A guest path mapped to its host file plus mount roots | Typed result of sandbox path resolution |
-| `terminal/sandbox/files/SandboxFileEditor.kt` | `SandboxFileEditor.fileEdit` | Applies file_edit batches to a sandbox file and writes the result atomically | Edits keep working while a background job runs |
-| `terminal/sandbox/files/SandboxFileReader.kt` | `SandboxFileReader.fileRead`, streaming SHA-256 | Bounded reads with a whole-file hash for `expected_sha256` | Reads never load more than the limit |
-| `terminal/sandbox/files/SandboxFileSearch.kt` | `SandboxFileSearch.fileGlob`, `fileGrep` | Glob and regex search over sandbox files that never leaves the sandbox | Search without spawning a shell |
-| `terminal/sandbox/files/SandboxFileWriter.kt` | `SandboxFileWriter.fileWrite`, `writeAtomically` | Atomic writes guarded by an optional expected SHA-256 | A failed write never leaves a partial file |
-| `terminal/sandbox/files/SandboxPathResolver.kt` | `SandboxPathResolver` | Maps guest paths to host files across the rootfs/home/shared mounts without following links outside them; refuses `/mnt/shared` while closed | Path-traversal-safe file tools |
-| `terminal/sandbox/files/SandboxStorageUsage.kt` | `SandboxStorageUsage.privateBytes` | Counts private rootfs and home usage | Disk usage shown on the terminal screen |
-| `terminal/sandbox/files/SandboxTreeDeletion.kt` | `SandboxTreeDeletion.delete` | Deletes a sandbox tree without following links out of its root | Safe reset and cleanup |
-| `terminal/sandbox/files/SandboxVirtualPaths.kt` | `SandboxVirtualPaths` (`normalize`, `globMatch`) | Guest path normalization and relative glob resolution | Consistent search roots |
-| `terminal/sandbox/files/documents/SandboxDocumentsProvider.kt` | `SandboxDocumentsProvider` | Exposes the sandbox as a documents provider | Sandbox files reachable from other apps |
-| `terminal/sandbox/files/documents/SandboxRootOpener.kt` | `SandboxRootOpener` (`openSandboxRoot`) | Opens the sandbox in the system file picker | One entry point for the file picker |
-| `terminal/sandbox/jobs/SandboxJobEntry.kt` | `SandboxJobEntry` | In-memory job state: record, output buffer, execution job, persistence failure | Live execution state stays out of the saved record |
-| `terminal/sandbox/jobs/SandboxJobFiles.kt` | `SandboxJobFiles` | Persists job metadata and output through two atomic slots | A crash never publishes half-written output |
-| `terminal/sandbox/jobs/SandboxJobOutput.kt` | `SandboxJobOutput` | UTF-8 byte ring that retains the tail of a job transcript | Bounded memory for long-running output |
-| `terminal/sandbox/jobs/SandboxJobPayload.kt` | `SandboxJobPayload` | Renders a job as the JSON envelope the tool returns | One envelope shape for get, list, stop and acknowledge |
-| `terminal/sandbox/jobs/SandboxJobRecord.kt` | `SandboxJobLimits`, `SandboxJobJson`, `SandboxJobRecord` | Limits, shared state names and the persisted job metadata | One serializable record schema |
-| `terminal/sandbox/jobs/SandboxJobStore.kt` | `SandboxJobStore` | Durable shell jobs: restart recovery, start/get/list/stop, stop-all, reset and admission limits | Long commands outlive a wait and stay inspectable |
-| `terminal/sandbox/manager/ProotSandboxManager.kt` | `ProotSandboxManager` | The PRoot `SandboxManager`: wires the layout, selection store, operation state, install step, jobs, files and package operations under one mutation lock | Single authority over the rootfs and its lock |
-| `terminal/sandbox/manager/ProotSandboxManagerFactory.kt` | `ProotSandboxManagerFactory` | Keeps one manager for the whole process | Shared scope and lock for all callers |
-| `terminal/sandbox/manager/RootfsInstallation.kt` | `RootfsInstallation.install` | Installs into staging, verifies the shell and linker, then publishes in one move | A failed install leaves no half rootfs behind |
-| `terminal/sandbox/manager/RootfsRepairs.kt` | `RootfsRepairs.apply` | Legacy repairs before a command: mount targets, plain-HTTP repos, certificates, base metadata, root home | Rootfs installed by older Naira versions keeps working |
-| `terminal/sandbox/manager/SandboxBinaries.kt` | `SandboxBinaries` | Checks for `/bin/sh` and the dynamic linker, and repairs Alpine's shell from busybox | Broken legacy rootfs still runs commands |
-| `terminal/sandbox/manager/SandboxDistributionStore.kt` | `SandboxDistributionStore` | Reads and atomically replaces the saved distribution | A crash cannot leave the selection half written |
-| `terminal/sandbox/manager/SandboxLayout.kt` | `SandboxLayout` | Host paths: rootfs per distribution, staging, shared home, jobs dir, selection file | One place for every sandbox path |
-| `terminal/sandbox/manager/SandboxMessages.kt` | `SandboxMessages` | User-facing snackbar texts of the terminal manager | Strings stay in one place |
-| `terminal/sandbox/manager/SandboxOperationState.kt` | `SandboxOperationState` | Observable busy/progress/output state and the one-operation-at-a-time runner with reset cancellation | The screen observes one state; operations never overlap |
-| `terminal/sandbox/manager/SandboxPackageOperations.kt` | `SandboxPackageOperations` | Runs a package call under the mutation lock on a prepared rootfs and records the backend error | Package flows share the locking and error contract |
-| `terminal/sandbox/manager/SandboxPackages.kt` | `SandboxPackages` | Picks apk or apt by distribution and exposes list/install/remove/upgrade | One package facade for both backends |
-| `terminal/sandbox/manager/SharedStorageMount.kt` | `SharedStorageMount` (`hostDir`, `pathOrNull`) | The one gate for shared storage: Sandbox off and the permission granted | Both the PRoot mount and the file tools consult the same rule |
-| `terminal/sandbox/packages/AlpineApkIndex.kt` | `AlpineApkIndex.parse` | Parses the APKINDEX listing of available Alpine packages | Host-side reads without the guest |
-| `terminal/sandbox/packages/AlpineDownloads.kt` | `AlpineDownloads.fetch` | Downloads one index or archive to a file with cancellation checks | Shared HTTP download for package operations |
-| `terminal/sandbox/packages/AlpineIndexFetcher.kt` | `AlpineIndexFetcher.fetch` | Downloads and merges the APKINDEX of every repository the mirror publishes | Newest version wins across main and community |
-| `terminal/sandbox/packages/AlpineInstalledDb.kt` | `AlpineInstalledDb.read` | Reads `lib/apk/db/installed`, the authoritative installed list | Package list without running apk |
-| `terminal/sandbox/packages/AlpinePackageChanges.kt` | `AlpinePackageChanges.collect` | Resolves which Alpine packages an install or upgrade adds, replaces or removes | Host-side fallback dependency resolution |
-| `terminal/sandbox/packages/AlpinePackageInstaller.kt` | `AlpinePackageInstaller.apply` | Stages resolved archives inside the guest and installs them offline | One transaction for the resolved change set |
-| `terminal/sandbox/packages/AlpinePackageMetadataStore.kt` | `AlpinePackageMetadataStore` | Tracks base and explicit Alpine packages and normalizes `world` | Correct upgrades; base packages stay protected |
-| `terminal/sandbox/packages/AlpineVersions.kt` | `AlpineVersions.compare` | Orders Alpine version strings the way apk does | Correct upgrade decisions |
-| `terminal/sandbox/packages/AptPackageBase.kt` | `AptPackageBase.prepare` | Records the apt base package set and writes the daemon-blocking `policy-rc.d` | Base packages stay protected and installs stay noninteractive |
-| `terminal/sandbox/packages/AptPackageNames.kt` | `AptPackageNames` (`valid`, `operand`, `matches`) | Package-name rules shared by the apt flows | One validation and matching rule |
-| `terminal/sandbox/packages/DpkgStatus.kt` | `DpkgStatus.readInstalled` | Parses `/var/lib/dpkg/status` into installed packages | Installed list and change detection without calling dpkg |
-| `terminal/sandbox/packages/FullPkgEntry.kt` | `FullPkgEntry` | One parsed APKINDEX package entry | Typed package data for the host-side resolver |
-| `terminal/sandbox/packages/PackageCommandRunner.kt` | `PackageCommandRunner.run` | Runs one package-manager command in the guest and streams whole output lines | Live install output; cancellation never starts a process |
-| `terminal/sandbox/packages/ProotAlpinePackages.kt` | `ProotAlpinePackages` | Alpine install, remove and upgrade via the guest's `apk` with a host-side index fallback | Alpine package management |
-| `terminal/sandbox/packages/ProotAptPackages.kt` | `ProotAptPackages` | Debian/Ubuntu `apt-get` install, remove and upgrade with base-package protection | apt package management |
-| `terminal/sandbox/packages/SandboxOutputLines.kt` | `SandboxOutputLines` | Splits package-manager output into whole, bounded lines | Readable live install output |
-| `terminal/sandbox/packages/ShellQuote.kt` | `ShellQuote.wrap` | Quotes one argument for the guest shell | Shared safe quoting for apk and apt commands |
-| `terminal/sandbox/process/ProotProcessRunner.kt` | `ProotProcessRunner` | Builds the `proot` command line (bind mounts, `/home/naira`, environment) and interrupts an orphaned PRoot | Correct guest paths and safe cleanup after a restart |
-| `terminal/sandbox/process/SandboxProcessIdentity.kt` | `SandboxProcessIdentity` | Identity of a running guest process, persisted with the job | An orphan can be verified before it is interrupted |
-| `terminal/sandbox/process/SandboxProcessRunner.kt` | `SandboxProcessRunner` | Starts a process under an optional start lock, drains bounded merged output, enforces the runtime cap | One owner of process lifecycle |
-| `terminal/sandbox/rootfs/AndroidSystemCertificates.kt` | `AndroidSystemCertificates` | Seeds the device's CA bundle into the rootfs | Guest `apt`/`apk` TLS verification works |
-| `terminal/sandbox/rootfs/CancellationInputStream.kt` | `CancellationInputStream` | Checks coroutine cancellation around every read | A cancelled install stops promptly |
-| `terminal/sandbox/rootfs/ProotRootfsInstaller.kt` | `ProotRootfsInstaller.install` | Downloads, verifies, extracts and configures a pinned rootfs into a staging directory | Reproducible, verified environment installs |
-| `terminal/sandbox/rootfs/RootfsArchiveDownloader.kt` | `RootfsArchiveDownloader` | Downloads the archive with progress, hashes it, and probes the package index | A bad mirror is visible before the first install |
-| `terminal/sandbox/rootfs/RootfsArchiveExtractor.kt` | `RootfsArchiveExtractor.extract` | Extracts a rootfs tarball through guest-aware path resolution | Safe extraction that keeps guest links |
-| `terminal/sandbox/rootfs/RootfsCatalog.kt` | `RootfsCatalog` (`archiveUrl`, `archiveUrls`, `archiveSha256`) | Pinned archive URLs and SHA-256 per distribution | One place for the verified downloads |
-| `terminal/sandbox/rootfs/RootfsConfigurator.kt` | `RootfsConfigurator` (`configure`, `configureSources`, `usePlainHttp`) | Brings a rootfs to the expected layout and package sources | New and legacy rootfs get the same configuration |
-| `terminal/sandbox/rootfs/RootfsFiles.kt` | `RootfsFiles` | Creates directories and configuration files inside a rootfs without following guest links out | Safe configuration writes |
-| `terminal/sandbox/rootfs/RootfsSources.kt` | `RootfsSources` | Repository URLs and `toPlainHttp` for the guest package sources | Mirror and plain-HTTP rules stay together |
-| `terminal/settings/SandboxSettingsStorage.kt` | `SandboxSettingsStorage` | Device-local terminal settings: Local Terminal switch (off by default), Sandbox switch (on by default) and the package mirror | The user decides whether the terminal is offered and whether it may leave its sandbox |
-| `terminal/settings/TerminalSettingsController.kt` | `TerminalSettingsController` | Applies the switches, stops jobs when confining, and runs the storage-permission round trip | The permission flow lives with the terminal, not in the settings screen |
-| `terminal/settings/TerminalSettingsPage.kt` | `TerminalSettingsPage` | Settings category: Local Terminal switch, Sandbox switch and the Manage Terminal entry | The user opts the terminal in, decides its reach and reaches its setup |
-| `terminal/settings/TerminalSettingsState.kt` | `TerminalSettingsState` | Observable state of the two Settings → Terminal switches | State survives recomposition and mirrors storage |
-| `terminal/tool/TerminalAction.kt` | `TerminalAction`, `wireName`, `needsUserApproval` | The tool actions, their wire names and the single approval predicate | Chat approval and callers without approval can never disagree |
-| `terminal/tool/TerminalApproval.kt` | `terminalApprovalRequired` | The wire name of the action in a call that needs on-screen approval, or null | One approval check for the dispatcher and the live session |
-| `terminal/tool/TerminalCallBudget.kt` | `TerminalCallBudget`, `withCallBudget` | Call budget, wait limits and helpers; a timeout becomes a model-readable error result | A slow tool never cancels the whole agent turn |
-| `terminal/tool/TerminalFileActions.kt` | `TerminalFileActions` | The file_read/write/edit/multi_edit/glob/grep actions | File actions stay bounded and inside the sandbox |
-| `terminal/tool/TerminalJobWaiter.kt` | `TerminalJobWaiter` | Polling waits over durable jobs for foreground shell runs and `shell_job_wait` | A wait expiry hands back the same job instead of killing it |
-| `terminal/tool/TerminalManagementArgs.kt` | `TerminalManagementArgs`, `TerminalFileEditArgs` | The tool's argument schema with model-facing descriptions | Typed arguments decoded straight from the call |
-| `terminal/tool/TerminalOffer.kt` | `TerminalAvailability`, `TerminalOffer` (`availability`, `unavailableGuidance`, `guidanceByTool`) | Whether the tool is offered this turn and what to say when it is not | The switch and device check are enforced in one place |
-| `terminal/tool/TerminalOutcome.kt` | `TerminalOutcome`, `TerminalModelText` | Both result forms: the JSON envelope for the UI and the plain text the model reads | One result contract for every action |
-| `terminal/tool/TerminalSession.kt` | `TerminalSession.withManager` | Runs an action against the installed sandbox and converts failures into error envelopes | One error contract for every action |
-| `terminal/tool/TerminalSetupGuidance.kt` | `TerminalSetupGuidance` | Says why the sandbox cannot run a command and what the user does about it | The model gets actionable setup steps |
-| `terminal/tool/TerminalShellList.kt` | `TerminalShellList.envelope` | The `shell_list` result: installed state, description, `access`, `shared_storage` and setup | The model sees what is installed and reachable |
-| `terminal/tool/TerminalStorageNote.kt` | `TerminalStorageNote` | Adds a warning when a shell command names device storage | The model never reports an unmounted /mnt/shared as empty |
-| `terminal/tool/TerminalToolBlueprint.kt` | `terminalManagementToolBlueprint` | Declares `terminal_management` with its purpose, trigger, prerequisites and approval | One tool definition the model sees |
-| `terminal/tool/TerminalToolContracts.kt` | `TERMINAL_MANAGEMENT_TOOL_NAME`, `TERMINAL_MANAGEMENT_TOOL_TIMEOUT_MILLIS`, `TERMINAL_DEFAULT_WAIT_MILLIS`, `TERMINAL_SETUP_PATH` | Tool name, budgets and the setup path shown to the model | One source for the tool identity and limits |
-| `terminal/tool/TerminalToolExecutor.kt` | `TerminalToolExecutor` | Routes `terminal_management` actions into the sandbox: argument decoding, call budget, dispatch | One robust boundary between the tool call and the PRoot sandbox |
-| `terminal/tool/result/ShellFileEdit.kt` | `ShellFileEdit` | One replacement inside a file_edit batch | Typed edit model |
-| `terminal/tool/result/ShellFileEditResult.kt` | `ShellFileEditResult` | Result of a file edit with replacements, hash and snippets | Typed edit result |
-| `terminal/tool/result/ShellFileReadResult.kt` | `ShellFileReadResult` | Result of a bounded read with offsets, hash and truncation | Typed read result |
-| `terminal/tool/result/ShellGrepMatch.kt` | `ShellGrepMatch` | One regex match with optional context lines | Typed grep result |
-| `terminal/tool/result/ShellGrepOptions.kt` | `ShellGrepOptions` | Grep options: case and context | Typed grep request |
-| `terminal/tool/result/ShellGrepResult.kt` | `ShellGrepResult` | Grep matches with truncation and skipped-file counts | Typed grep response |
-| `terminal/tool/result/ShellLimits.kt` | `ShellLimits` | Size and count limits shared by the terminal shell and file tools | Every limit in one place |
-| `terminal/tool/result/args/ShellArgs.kt` | `ShellArgs` (`parse`, `string`, `stringOrNull`, `bool`) | Reads decoded tool arguments; absent, null and non-primitive values are never mistaken for empty string | Safe argument access for every action |
-| `terminal/tool/result/args/ShellEditArgs.kt` | `ShellEditArgs` (`single`, `batch`) | Decodes file_edit and file_multi_edit arguments | Consistent edit argument validation |
-| `terminal/tool/result/edit/FileEditRangeTracker.kt` | `FileEditRangeTracker` | Tracks inserted ranges across edits and renders snippets | The model confirms an edit without rereading |
-| `terminal/tool/result/edit/ShellFileEditSnippet.kt` | `ShellFileEditSnippet` | One numbered excerpt around an edited region | Typed snippet model |
-| `terminal/tool/result/edit/ShellFileEdits.kt` | `ShellFileEdits` (`apply`, `matchRanges`, `replaceMatches`, `sha256`, `expectedSha256Error`) | Applies file_edit batches: matching, replacement and the SHA-256 guard | Correct edits with optimistic concurrency |
-| `terminal/tool/result/edit/ShellLineEndings.kt` | `ShellLineEndings` | Keeps the dominant line ending of a file when an edit inserts text | Edits do not mix line endings |
-| `terminal/tool/result/json/ShellGrepJson.kt` | `ShellGrepJson.envelope` | file_grep JSON that drops whole matches instead of being clipped | The stored result always parses |
-| `terminal/tool/result/json/ShellToolFailure.kt` | `ShellToolFailure.readable` | Turns a raw backend failure into one readable sentence | The model sees what to change |
-| `terminal/tool/result/json/ShellToolJson.kt` | `ShellToolJson` (`error`, `editSuccess`, `missingNewString`) | JSON envelopes for failed and successful tool calls | One envelope shape for the UI and state logic |
-| `terminal/tool/result/output/ShellOutputReader.kt` | `ShellOutputReader` | Drains a command's output into a bounded, valid UTF-8 prefix | Command output stays bounded |
-| `terminal/tool/result/output/ShellTextLines.kt` | `ShellTextLines` (`count`, `shellGrepLine`, `grep`) | Line counting, capping and regex search over file text | Correct line numbers for grep and snippets |
-| `terminal/tool/result/output/ShellUtf8.kt` | `ShellUtf8` | Cuts text and raw bytes on UTF-8 character boundaries | Paging never splits a character |
-| `terminal/tool/result/read/FileReadArgs.kt` | `FileReadArgs` | Parsed file_read paging arguments | Typed read request |
-| `terminal/tool/result/read/FileReadLimits.kt` | `FileReadLimits` | Paging limits of line-mode file_read | Line-mode bounds in one place |
-| `terminal/tool/result/read/FileReadLine.kt` | `FileReadLine` | One returned line with its number and end offset | Typed line model |
-| `terminal/tool/result/read/FileReadLineCollector.kt` | `FileReadLineCollector.collect` | Collects numbered lines by paging through the backend reader | Line mode reads bounded slices |
-| `terminal/tool/result/read/FileReadLines.kt` | `FileReadLines` | Collected lines with totals and continuation state | Typed line-mode result |
-| `terminal/tool/result/read/ShellFileReadArgs.kt` | `ShellFileReadArgs.parse` | Parses file_read paging arguments | Blank, null and 0 all mean not set |
-| `terminal/tool/result/read/ShellFileReadJson.kt` | `ShellFileReadJson` (`content`, `lines`, `encodeLines`, `error`) | Bounded file_read envelopes: byte mode, line mode and the not-found error | Paged reads of large files |
-| `terminal/tool/result/text/JsonText.kt` | `JsonText` | Small JSON and string readers for the text renderers | Shared readers for the plain-text views |
-| `terminal/tool/result/text/SearchPathShortener.kt` | `SearchPathShortener` | Shortens result paths under a search root | Relative paths with one echoed root |
-| `terminal/tool/result/text/ShellEditResultText.kt` | `ShellEditResultText.render` | Renders a file_edit result with numbered snippets | The model confirms an edit without rereading |
-| `terminal/tool/result/text/ShellGenericText.kt` | `ShellGenericText.render` | Renders an envelope as key: value header lines and a raw body | Compact model-facing output |
-| `terminal/tool/result/text/ShellModelText.kt` | `ShellModelText` (`of`, `render`, `tailLines`, `headLines`) | Chooses the plain-text form of a tool result | The model reads text while the UI keeps JSON |
-| `terminal/tool/result/text/ShellSearchText.kt` | `ShellSearchText` (`glob`, `grep`) | Renders file_glob and file_grep with paths relative to the search root | Shorter, readable search results |
-| `terminal/tool/skills/LocalTerminalSkill.kt` | `localTerminalSkill` | Built-in playbook over `terminal_management` | The model has a reusable workflow for the terminal |
-| `terminal/ui/TerminalCard.kt` | `TerminalCard` | Rounded, bordered container shared by the terminal screen sections | Consistent section styling |
-| `terminal/ui/TerminalDialogs.kt` | `TerminalRemovePackageDialog`, `TerminalResetDialog` | Confirmation dialogs for removing a package and resetting the environment | Destructive actions are confirmed |
-| `terminal/ui/TerminalEnvironmentCard.kt` | `TerminalEnvironmentCard` | Installed environment or the distribution chooser, plus the mirror chooser | The top card of the terminal screen |
-| `terminal/ui/TerminalInstallPackageCard.kt` | `TerminalInstallPackageCard` | Package search field and quick-install chips | Installing packages from the screen |
-| `terminal/ui/TerminalInstalledPackagesCard.kt` | `TerminalInstalledPackagesCard` | Installed package list with a remove button per package | Managing installed packages |
-| `terminal/ui/TerminalOutputCard.kt` | `TerminalOutputCard` | The live output log of installs and package commands | Visible install and package output |
-| `terminal/ui/TerminalPhaseLabel.kt` | `phaseLabel` | Human label for an install phase | Readable progress text |
-| `terminal/ui/TerminalResetCard.kt` | `TerminalResetCard` | The reset-environment card | Resetting the Linux environment |
-| `terminal/ui/TerminalScreen.kt` | `TerminalScreen` | Terminal management screen: wires the cards and dialogs to the manager state | One screen to set up and maintain the Linux environment |
+| `sandbox/RootfsInstallPhase.kt` | `RootfsInstallPhase` | Phases of a rootfs install shown on the terminal screen | One typed phase model for progress reporting |
+| `sandbox/SandboxDistribution.kt` | `SandboxDistribution` | Alpine/Debian/Ubuntu descriptors (id, version, package manager, quick packages) | Typed selectable environments sharing one home |
+| `sandbox/SandboxManager.kt` | `SandboxManager` (`SandboxResult`, `GrepMatch`, `PackageInfo`) | Interface for the sandbox: distribution, install, jobs, file tools, packages, `sharedStoragePath()` and `stopAllJobs()` | One contract for the PRoot implementation and test fakes |
+| `sandbox/SandboxManagerFactory.kt` | `SandboxManagerFactory` | Factory contract returning the process-shared manager | Flavor-neutral access to the sandbox |
+| `sandbox/SandboxMirror.kt` | `SandboxMirror` | Package-source mirrors (official, Aliyun, Huawei, NJU, TUNA) | Faster downloads; archives stay SHA-256 verified |
+| `sandbox/SandboxNativeBinaries.kt` | `SandboxNativeBinaries` | Cached check that the bundled arm64 PRoot binaries are installed | Unsupported devices report the terminal as unavailable |
+| `sandbox/SandboxRuntime.kt` | `SandboxRuntime` | Process-shared entry point that lazily creates the one manager | Every consumer shares one rootfs mutation lock |
+| `sandbox/SandboxSharedStorageAccess.kt` | `SandboxSharedStorageAccess` (`isGranted`, `missingPermissions`), `SHARED_STORAGE_REMEDY`, `SHARED_STORAGE_UNREACHABLE` | The permission half of full access: the legacy-view rule by Android version, the refusal text and message check | Shared storage is mounted only after the user turned Sandbox off and Android granted access |
+| `sandbox/files/PortableGlobMatcher.kt` | `PortableGlobMatcher` | Glob matcher for `*`, `**`, `?` and character classes | File matching that works on every supported API level |
+| `sandbox/files/ResolvedSandboxPath.kt` | `ResolvedSandboxPath` | A guest path mapped to its host file plus mount roots | Typed result of sandbox path resolution |
+| `sandbox/files/SandboxFileEditor.kt` | `SandboxFileEditor.fileEdit` | Applies file_edit batches to a sandbox file and writes the result atomically | Edits keep working while a background job runs |
+| `sandbox/files/SandboxFileReader.kt` | `SandboxFileReader.fileRead`, streaming SHA-256 | Bounded reads with a whole-file hash for `expected_sha256` | Reads never load more than the limit |
+| `sandbox/files/SandboxFileSearch.kt` | `SandboxFileSearch.fileGlob`, `fileGrep` | Glob and regex search over sandbox files that never leaves the sandbox | Search without spawning a shell |
+| `sandbox/files/SandboxFileWriter.kt` | `SandboxFileWriter.fileWrite`, `writeAtomically` | Atomic writes guarded by an optional expected SHA-256 | A failed write never leaves a partial file |
+| `sandbox/files/SandboxPathResolver.kt` | `SandboxPathResolver` | Maps guest paths to host files across the rootfs/home/shared mounts without following links outside them; refuses `/mnt/shared` while closed | Path-traversal-safe file tools |
+| `sandbox/files/SandboxStorageUsage.kt` | `SandboxStorageUsage.privateBytes` | Counts private rootfs and home usage | Disk usage shown on the terminal screen |
+| `sandbox/files/SandboxTreeDeletion.kt` | `SandboxTreeDeletion.delete` | Deletes a sandbox tree without following links out of its root | Safe reset and cleanup |
+| `sandbox/files/SandboxVirtualPaths.kt` | `SandboxVirtualPaths` (`normalize`, `globMatch`) | Guest path normalization and relative glob resolution | Consistent search roots |
+| `sandbox/files/documents/SandboxDocumentsProvider.kt` | `SandboxDocumentsProvider` | Exposes the sandbox as a documents provider | Sandbox files reachable from other apps |
+| `sandbox/files/documents/SandboxRootOpener.kt` | `SandboxRootOpener` (`openSandboxRoot`) | Opens the sandbox in the system file picker | One entry point for the file picker |
+| `sandbox/jobs/SandboxJobEntry.kt` | `SandboxJobEntry` | In-memory job state: record, output buffer, execution job, persistence failure | Live execution state stays out of the saved record |
+| `sandbox/jobs/SandboxJobFiles.kt` | `SandboxJobFiles` | Persists job metadata and output through two atomic slots | A crash never publishes half-written output |
+| `sandbox/jobs/SandboxJobOutput.kt` | `SandboxJobOutput` | UTF-8 byte ring that retains the tail of a job transcript | Bounded memory for long-running output |
+| `sandbox/jobs/SandboxJobPayload.kt` | `SandboxJobPayload` | Renders a job as the JSON envelope the tool returns | One envelope shape for get, list, stop and acknowledge |
+| `sandbox/jobs/SandboxJobRecord.kt` | `SandboxJobLimits`, `SandboxJobJson`, `SandboxJobRecord` | Limits, shared state names and the persisted job metadata | One serializable record schema |
+| `sandbox/jobs/SandboxJobStore.kt` | `SandboxJobStore` | Durable shell jobs: restart recovery, start/get/list/stop, stop-all, reset and admission limits | Long commands outlive a wait and stay inspectable |
+| `sandbox/manager/ProotSandboxManager.kt` | `ProotSandboxManager` | The PRoot `SandboxManager`: wires the layout, selection store, operation state, install step, jobs, files and package operations under one mutation lock | Single authority over the rootfs and its lock |
+| `sandbox/manager/ProotSandboxManagerFactory.kt` | `ProotSandboxManagerFactory` | Keeps one manager for the whole process | Shared scope and lock for all callers |
+| `sandbox/manager/RootfsInstallation.kt` | `RootfsInstallation.install` | Installs into staging, verifies the shell and linker, then publishes in one move | A failed install leaves no half rootfs behind |
+| `sandbox/manager/RootfsRepairs.kt` | `RootfsRepairs.apply` | Legacy repairs before a command: mount targets, plain-HTTP repos, certificates, base metadata, root home | Rootfs installed by older Naira versions keeps working |
+| `sandbox/manager/SandboxBinaries.kt` | `SandboxBinaries` | Checks for `/bin/sh` and the dynamic linker, and repairs Alpine's shell from busybox | Broken legacy rootfs still runs commands |
+| `sandbox/manager/SandboxDistributionStore.kt` | `SandboxDistributionStore` | Reads and atomically replaces the saved distribution | A crash cannot leave the selection half written |
+| `sandbox/manager/SandboxLayout.kt` | `SandboxLayout` | Host paths: rootfs per distribution, staging, shared home, jobs dir, selection file | One place for every sandbox path |
+| `sandbox/manager/SandboxMessages.kt` | `SandboxMessages` | User-facing snackbar texts of the terminal manager | Strings stay in one place |
+| `sandbox/manager/SandboxOperationState.kt` | `SandboxOperationState` | Observable busy/progress/output state and the one-operation-at-a-time runner with reset cancellation | The screen observes one state; operations never overlap |
+| `sandbox/manager/SandboxPackageOperations.kt` | `SandboxPackageOperations` | Runs a package call under the mutation lock on a prepared rootfs and records the backend error | Package flows share the locking and error contract |
+| `sandbox/manager/SandboxPackages.kt` | `SandboxPackages` | Picks apk or apt by distribution and exposes list/install/remove/upgrade | One package facade for both backends |
+| `sandbox/manager/SharedStorageMount.kt` | `SharedStorageMount` (`hostDir`, `pathOrNull`) | The one gate for shared storage: Sandbox off and the permission granted | Both the PRoot mount and the file tools consult the same rule |
+| `sandbox/packages/AlpineApkIndex.kt` | `AlpineApkIndex.parse` | Parses the APKINDEX listing of available Alpine packages | Host-side reads without the guest |
+| `sandbox/packages/AlpineDownloads.kt` | `AlpineDownloads.fetch` | Downloads one index or archive to a file with cancellation checks | Shared HTTP download for package operations |
+| `sandbox/packages/AlpineIndexFetcher.kt` | `AlpineIndexFetcher.fetch` | Downloads and merges the APKINDEX of every repository the mirror publishes | Newest version wins across main and community |
+| `sandbox/packages/AlpineInstalledDb.kt` | `AlpineInstalledDb.read` | Reads `lib/apk/db/installed`, the authoritative installed list | Package list without running apk |
+| `sandbox/packages/AlpinePackageChanges.kt` | `AlpinePackageChanges.collect` | Resolves which Alpine packages an install or upgrade adds, replaces or removes | Host-side fallback dependency resolution |
+| `sandbox/packages/AlpinePackageInstaller.kt` | `AlpinePackageInstaller.apply` | Stages resolved archives inside the guest and installs them offline | One transaction for the resolved change set |
+| `sandbox/packages/AlpinePackageMetadataStore.kt` | `AlpinePackageMetadataStore` | Tracks base and explicit Alpine packages and normalizes `world` | Correct upgrades; base packages stay protected |
+| `sandbox/packages/AlpineVersions.kt` | `AlpineVersions.compare` | Orders Alpine version strings the way apk does | Correct upgrade decisions |
+| `sandbox/packages/AptPackageBase.kt` | `AptPackageBase.prepare` | Records the apt base package set and writes the daemon-blocking `policy-rc.d` | Base packages stay protected and installs stay noninteractive |
+| `sandbox/packages/AptPackageNames.kt` | `AptPackageNames` (`valid`, `operand`, `matches`) | Package-name rules shared by the apt flows | One validation and matching rule |
+| `sandbox/packages/DpkgStatus.kt` | `DpkgStatus.readInstalled` | Parses `/var/lib/dpkg/status` into installed packages | Installed list and change detection without calling dpkg |
+| `sandbox/packages/FullPkgEntry.kt` | `FullPkgEntry` | One parsed APKINDEX package entry | Typed package data for the host-side resolver |
+| `sandbox/packages/PackageCommandRunner.kt` | `PackageCommandRunner.run` | Runs one package-manager command in the guest and streams whole output lines | Live install output; cancellation never starts a process |
+| `sandbox/packages/ProotAlpinePackages.kt` | `ProotAlpinePackages` | Alpine install, remove and upgrade via the guest's `apk` with a host-side index fallback | Alpine package management |
+| `sandbox/packages/ProotAptPackages.kt` | `ProotAptPackages` | Debian/Ubuntu `apt-get` install, remove and upgrade with base-package protection | apt package management |
+| `sandbox/packages/SandboxOutputLines.kt` | `SandboxOutputLines` | Splits package-manager output into whole, bounded lines | Readable live install output |
+| `sandbox/packages/ShellQuote.kt` | `ShellQuote.wrap` | Quotes one argument for the guest shell | Shared safe quoting for apk and apt commands |
+| `sandbox/process/ProotProcessRunner.kt` | `ProotProcessRunner` | Builds the `proot` command line (bind mounts, `/home/naira`, environment) and interrupts an orphaned PRoot | Correct guest paths and safe cleanup after a restart |
+| `sandbox/process/SandboxProcessIdentity.kt` | `SandboxProcessIdentity` | Identity of a running guest process, persisted with the job | An orphan can be verified before it is interrupted |
+| `sandbox/process/SandboxProcessRunner.kt` | `SandboxProcessRunner` | Starts a process under an optional start lock, drains bounded merged output, enforces the runtime cap | One owner of process lifecycle |
+| `sandbox/rootfs/AndroidSystemCertificates.kt` | `AndroidSystemCertificates` | Seeds the device's CA bundle into the rootfs | Guest `apt`/`apk` TLS verification works |
+| `sandbox/rootfs/CancellationInputStream.kt` | `CancellationInputStream` | Checks coroutine cancellation around every read | A cancelled install stops promptly |
+| `sandbox/rootfs/ProotRootfsInstaller.kt` | `ProotRootfsInstaller.install` | Downloads, verifies, extracts and configures a pinned rootfs into a staging directory | Reproducible, verified environment installs |
+| `sandbox/rootfs/RootfsArchiveDownloader.kt` | `RootfsArchiveDownloader` | Downloads the archive with progress, hashes it, and probes the package index | A bad mirror is visible before the first install |
+| `sandbox/rootfs/RootfsArchiveExtractor.kt` | `RootfsArchiveExtractor.extract` | Extracts a rootfs tarball through guest-aware path resolution | Safe extraction that keeps guest links |
+| `sandbox/rootfs/RootfsCatalog.kt` | `RootfsCatalog` (`archiveUrl`, `archiveUrls`, `archiveSha256`) | Pinned archive URLs and SHA-256 per distribution | One place for the verified downloads |
+| `sandbox/rootfs/RootfsConfigurator.kt` | `RootfsConfigurator` (`configure`, `configureSources`, `usePlainHttp`) | Brings a rootfs to the expected layout and package sources | New and legacy rootfs get the same configuration |
+| `sandbox/rootfs/RootfsFiles.kt` | `RootfsFiles` | Creates directories and configuration files inside a rootfs without following guest links out | Safe configuration writes |
+| `sandbox/rootfs/RootfsSources.kt` | `RootfsSources` | Repository URLs and `toPlainHttp` for the guest package sources | Mirror and plain-HTTP rules stay together |
+| `presentation/terminal/settings/SandboxSettingsStorage.kt` | `SandboxSettingsStorage` | Device-local terminal settings: Local Terminal switch (off by default), Sandbox switch (on by default) and the package mirror | The user decides whether the terminal is offered and whether it may leave its sandbox |
+| `presentation/terminal/settings/TerminalSettingsController.kt` | `TerminalSettingsController` | Applies the switches, stops jobs when confining, and runs the storage-permission round trip | The permission flow lives with the terminal, not in the settings screen |
+| `presentation/terminal/settings/TerminalSettingsPage.kt` | `TerminalSettingsPage` | Settings category: Local Terminal switch, Sandbox switch and the Manage Terminal entry | The user opts the terminal in, decides its reach and reaches its setup |
+| `presentation/terminal/settings/TerminalSettingsState.kt` | `TerminalSettingsState` | Observable state of the two Settings → Terminal switches | State survives recomposition and mirrors storage |
+| `presentation/terminal/tool/TerminalAction.kt` | `TerminalAction`, `wireName`, `needsUserApproval` | The tool actions, their wire names and the single approval predicate | Chat approval and callers without approval can never disagree |
+| `presentation/terminal/tool/TerminalApproval.kt` | `terminalApprovalRequired` | The wire name of the action in a call that needs on-screen approval, or null | One approval check for the dispatcher and the live session |
+| `presentation/terminal/tool/TerminalCallBudget.kt` | `TerminalCallBudget`, `withCallBudget` | Call budget, wait limits and helpers; a timeout becomes a model-readable error result | A slow tool never cancels the whole agent turn |
+| `presentation/terminal/tool/TerminalFileActions.kt` | `TerminalFileActions` | The file_read/write/edit/multi_edit/glob/grep actions | File actions stay bounded and inside the sandbox |
+| `presentation/terminal/tool/TerminalJobWaiter.kt` | `TerminalJobWaiter` | Polling waits over durable jobs for foreground shell runs and `shell_job_wait` | A wait expiry hands back the same job instead of killing it |
+| `presentation/terminal/tool/TerminalManagementArgs.kt` | `TerminalManagementArgs`, `TerminalFileEditArgs` | The tool's argument schema with model-facing descriptions | Typed arguments decoded straight from the call |
+| `presentation/terminal/tool/TerminalOffer.kt` | `TerminalAvailability`, `TerminalOffer` (`availability`, `unavailableGuidance`, `guidanceByTool`) | Whether the tool is offered this turn and what to say when it is not | The switch and device check are enforced in one place |
+| `presentation/terminal/tool/TerminalOutcome.kt` | `TerminalOutcome`, `TerminalModelText` | Both result forms: the JSON envelope for the UI and the plain text the model reads | One result contract for every action |
+| `presentation/terminal/tool/TerminalSession.kt` | `TerminalSession.withManager` | Runs an action against the installed sandbox and converts failures into error envelopes | One error contract for every action |
+| `presentation/terminal/tool/TerminalSetupGuidance.kt` | `TerminalSetupGuidance` | Says why the sandbox cannot run a command and what the user does about it | The model gets actionable setup steps |
+| `presentation/terminal/tool/TerminalShellList.kt` | `TerminalShellList.envelope` | The `shell_list` result: installed state, description, `access`, `shared_storage` and setup | The model sees what is installed and reachable |
+| `presentation/terminal/tool/TerminalStorageNote.kt` | `TerminalStorageNote` | Adds a warning when a shell command names device storage | The model never reports an unmounted /mnt/shared as empty |
+| `presentation/terminal/tool/TerminalToolBlueprint.kt` | `terminalManagementToolBlueprint` | Declares `terminal_management` with its purpose, trigger, prerequisites and approval | One tool definition the model sees |
+| `presentation/terminal/tool/TerminalToolContracts.kt` | `TERMINAL_MANAGEMENT_TOOL_NAME`, `TERMINAL_MANAGEMENT_TOOL_TIMEOUT_MILLIS`, `TERMINAL_DEFAULT_WAIT_MILLIS`, `TERMINAL_SETUP_PATH` | Tool name, budgets and the setup path shown to the model | One source for the tool identity and limits |
+| `presentation/terminal/tool/TerminalToolExecutor.kt` | `TerminalToolExecutor` | Routes `terminal_management` actions into the sandbox: argument decoding, call budget, dispatch | One robust boundary between the tool call and the PRoot sandbox |
+| `presentation/terminal/tool/result/ShellFileEdit.kt` | `ShellFileEdit` | One replacement inside a file_edit batch | Typed edit model |
+| `presentation/terminal/tool/result/ShellFileEditResult.kt` | `ShellFileEditResult` | Result of a file edit with replacements, hash and snippets | Typed edit result |
+| `presentation/terminal/tool/result/ShellFileReadResult.kt` | `ShellFileReadResult` | Result of a bounded read with offsets, hash and truncation | Typed read result |
+| `presentation/terminal/tool/result/ShellGrepMatch.kt` | `ShellGrepMatch` | One regex match with optional context lines | Typed grep result |
+| `presentation/terminal/tool/result/ShellGrepOptions.kt` | `ShellGrepOptions` | Grep options: case and context | Typed grep request |
+| `presentation/terminal/tool/result/ShellGrepResult.kt` | `ShellGrepResult` | Grep matches with truncation and skipped-file counts | Typed grep response |
+| `presentation/terminal/tool/result/ShellLimits.kt` | `ShellLimits` | Size and count limits shared by the terminal shell and file tools | Every limit in one place |
+| `presentation/terminal/tool/result/args/ShellArgs.kt` | `ShellArgs` (`parse`, `string`, `stringOrNull`, `bool`) | Reads decoded tool arguments; absent, null and non-primitive values are never mistaken for empty string | Safe argument access for every action |
+| `presentation/terminal/tool/result/args/ShellEditArgs.kt` | `ShellEditArgs` (`single`, `batch`) | Decodes file_edit and file_multi_edit arguments | Consistent edit argument validation |
+| `presentation/terminal/tool/result/edit/FileEditRangeTracker.kt` | `FileEditRangeTracker` | Tracks inserted ranges across edits and renders snippets | The model confirms an edit without rereading |
+| `presentation/terminal/tool/result/edit/ShellFileEditSnippet.kt` | `ShellFileEditSnippet` | One numbered excerpt around an edited region | Typed snippet model |
+| `presentation/terminal/tool/result/edit/ShellFileEdits.kt` | `ShellFileEdits` (`apply`, `matchRanges`, `replaceMatches`, `sha256`, `expectedSha256Error`) | Applies file_edit batches: matching, replacement and the SHA-256 guard | Correct edits with optimistic concurrency |
+| `presentation/terminal/tool/result/edit/ShellLineEndings.kt` | `ShellLineEndings` | Keeps the dominant line ending of a file when an edit inserts text | Edits do not mix line endings |
+| `presentation/terminal/tool/result/json/ShellGrepJson.kt` | `ShellGrepJson.envelope` | file_grep JSON that drops whole matches instead of being clipped | The stored result always parses |
+| `presentation/terminal/tool/result/json/ShellToolFailure.kt` | `ShellToolFailure.readable` | Turns a raw backend failure into one readable sentence | The model sees what to change |
+| `presentation/terminal/tool/result/json/ShellToolJson.kt` | `ShellToolJson` (`error`, `editSuccess`, `missingNewString`) | JSON envelopes for failed and successful tool calls | One envelope shape for the UI and state logic |
+| `presentation/terminal/tool/result/output/ShellOutputReader.kt` | `ShellOutputReader` | Drains a command's output into a bounded, valid UTF-8 prefix | Command output stays bounded |
+| `presentation/terminal/tool/result/output/ShellTextLines.kt` | `ShellTextLines` (`count`, `shellGrepLine`, `grep`) | Line counting, capping and regex search over file text | Correct line numbers for grep and snippets |
+| `presentation/terminal/tool/result/output/ShellUtf8.kt` | `ShellUtf8` | Cuts text and raw bytes on UTF-8 character boundaries | Paging never splits a character |
+| `presentation/terminal/tool/result/read/FileReadArgs.kt` | `FileReadArgs` | Parsed file_read paging arguments | Typed read request |
+| `presentation/terminal/tool/result/read/FileReadLimits.kt` | `FileReadLimits` | Paging limits of line-mode file_read | Line-mode bounds in one place |
+| `presentation/terminal/tool/result/read/FileReadLine.kt` | `FileReadLine` | One returned line with its number and end offset | Typed line model |
+| `presentation/terminal/tool/result/read/FileReadLineCollector.kt` | `FileReadLineCollector.collect` | Collects numbered lines by paging through the backend reader | Line mode reads bounded slices |
+| `presentation/terminal/tool/result/read/FileReadLines.kt` | `FileReadLines` | Collected lines with totals and continuation state | Typed line-mode result |
+| `presentation/terminal/tool/result/read/ShellFileReadArgs.kt` | `ShellFileReadArgs.parse` | Parses file_read paging arguments | Blank, null and 0 all mean not set |
+| `presentation/terminal/tool/result/read/ShellFileReadJson.kt` | `ShellFileReadJson` (`content`, `lines`, `encodeLines`, `error`) | Bounded file_read envelopes: byte mode, line mode and the not-found error | Paged reads of large files |
+| `presentation/terminal/tool/result/text/JsonText.kt` | `JsonText` | Small JSON and string readers for the text renderers | Shared readers for the plain-text views |
+| `presentation/terminal/tool/result/text/SearchPathShortener.kt` | `SearchPathShortener` | Shortens result paths under a search root | Relative paths with one echoed root |
+| `presentation/terminal/tool/result/text/ShellEditResultText.kt` | `ShellEditResultText.render` | Renders a file_edit result with numbered snippets | The model confirms an edit without rereading |
+| `presentation/terminal/tool/result/text/ShellGenericText.kt` | `ShellGenericText.render` | Renders an envelope as key: value header lines and a raw body | Compact model-facing output |
+| `presentation/terminal/tool/result/text/ShellModelText.kt` | `ShellModelText` (`of`, `render`, `tailLines`, `headLines`) | Chooses the plain-text form of a tool result | The model reads text while the UI keeps JSON |
+| `presentation/terminal/tool/result/text/ShellSearchText.kt` | `ShellSearchText` (`glob`, `grep`) | Renders file_glob and file_grep with paths relative to the search root | Shorter, readable search results |
+| `presentation/terminal/tool/skills/LocalTerminalSkill.kt` | `localTerminalSkill` | Built-in playbook over `terminal_management` | The model has a reusable workflow for the terminal |
+| `presentation/terminal/ui/TerminalCard.kt` | `TerminalCard` | Rounded, bordered container shared by the terminal screen sections | Consistent section styling |
+| `presentation/terminal/ui/TerminalDialogs.kt` | `TerminalRemovePackageDialog`, `TerminalResetDialog` | Confirmation dialogs for removing a package and resetting the environment | Destructive actions are confirmed |
+| `presentation/terminal/ui/TerminalEnvironmentCard.kt` | `TerminalEnvironmentCard` | Installed environment or the distribution chooser, plus the mirror chooser | The top card of the terminal screen |
+| `presentation/terminal/ui/TerminalInstallPackageCard.kt` | `TerminalInstallPackageCard` | Package search field and quick-install chips | Installing packages from the screen |
+| `presentation/terminal/ui/TerminalInstalledPackagesCard.kt` | `TerminalInstalledPackagesCard` | Installed package list with a remove button per package | Managing installed packages |
+| `presentation/terminal/ui/TerminalOutputCard.kt` | `TerminalOutputCard` | The live output log of installs and package commands | Visible install and package output |
+| `presentation/terminal/ui/TerminalPhaseLabel.kt` | `phaseLabel` | Human label for an install phase | Readable progress text |
+| `presentation/terminal/ui/TerminalResetCard.kt` | `TerminalResetCard` | The reset-environment card | Resetting the Linux environment |
+| `presentation/terminal/ui/TerminalScreen.kt` | `TerminalScreen` | Terminal management screen: wires the cards and dialogs to the manager state | One screen to set up and maintain the Linux environment |
 
 ### 14.4 `:app` — Domain and presentation-independent models
 
@@ -1084,22 +1084,22 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `core/tools/RandomToolExecutorTest.kt` | Random tool behavior |
 | `core/tools/ToolExecutorTest.kt` | Tool schema validation |
 | `core/tools/ToolRegistrySchemaTest.kt` | Registry built-in schema consistency |
-| `terminal/sandbox/SandboxSharedStorageAccessTest.kt` | The full-access rule by Android version: write permission on the legacy view, never a scoped view, all-files access, and which permissions each version requests |
-| `terminal/sandbox/files/SandboxFileSearchTest.kt` | Read-only sandbox file tools: bounded reads with a hash, and glob/grep that stay inside the sandbox and skip version-control directories |
-| `terminal/sandbox/files/SandboxPathResolverTest.kt` | `/mnt/shared` is refused while closed, resolves inside the granted directory when open, and is its own root that `..` cannot climb above |
-| `terminal/sandbox/jobs/SandboxJobOutputTest.kt` | The UTF-8 byte ring: tail retention, truncation counting and boundary-safe text |
-| `terminal/sandbox/jobs/SandboxJobStoreTest.kt` | Durable job state, output retention, stop, stop-all with reopening admission, and that a running job leaves the rootfs mutation lock free (uses `BlockingProcessMain.kt`) |
-| `terminal/sandbox/packages/AlpinePackageIndexTest.kt` | APKINDEX parsing, Alpine version ordering and dependency change resolution |
-| `terminal/sandbox/packages/PackageManagementTest.kt` | apt and apk flows against a fake executor: base-package protection, naming rules and world metadata |
-| `terminal/sandbox/process/SandboxProcessRunnerTest.kt` | Real child process: the start lock is released while the process runs and is awaited while a caller holds it |
-| `terminal/sandbox/rootfs/ProotRootfsInstallerTest.kt` | Pinned archive URLs and hashes, and what rootfs configuration writes for each distribution |
-| `terminal/sandbox/rootfs/RootfsArchiveExtractorTest.kt` | Tar extraction through guest-aware path resolution, including hard links |
-| `terminal/tool/TerminalManagementToolTest.kt` | `terminal_management` schema, and that the chat approval prompt and the gate for callers without approval agree on every action |
-| `terminal/tool/TerminalToolExecutorTest.kt` | Terminal action routing against a fake sandbox: default wait budget, plain-text results, setup guidance, tool-side timeouts returning errors instead of cancelling, and the storage note |
-| `terminal/tool/result/BoundedFileReadJsonTest.kt` | Byte- and line-mode file_read paging, envelopes and error normalization |
-| `terminal/tool/result/ShellFileEditTest.kt` | file_edit matching, line endings, SHA-256 preconditions and snippets |
-| `terminal/tool/result/ShellTextUtilitiesTest.kt` | UTF-8 slicing, line counting, glob matching and path normalization |
-| `terminal/tool/result/ShellToolTextTest.kt` | The plain-text rendering of terminal tool envelopes for the model |
+| `sandbox/SandboxSharedStorageAccessTest.kt` | The full-access rule by Android version: write permission on the legacy view, never a scoped view, all-files access, and which permissions each version requests |
+| `sandbox/files/SandboxFileSearchTest.kt` | Read-only sandbox file tools: bounded reads with a hash, and glob/grep that stay inside the sandbox and skip version-control directories |
+| `sandbox/files/SandboxPathResolverTest.kt` | `/mnt/shared` is refused while closed, resolves inside the granted directory when open, and is its own root that `..` cannot climb above |
+| `sandbox/jobs/SandboxJobOutputTest.kt` | The UTF-8 byte ring: tail retention, truncation counting and boundary-safe text |
+| `sandbox/jobs/SandboxJobStoreTest.kt` | Durable job state, output retention, stop, stop-all with reopening admission, and that a running job leaves the rootfs mutation lock free (uses `BlockingProcessMain.kt`) |
+| `sandbox/packages/AlpinePackageIndexTest.kt` | APKINDEX parsing, Alpine version ordering and dependency change resolution |
+| `sandbox/packages/PackageManagementTest.kt` | apt and apk flows against a fake executor: base-package protection, naming rules and world metadata |
+| `sandbox/process/SandboxProcessRunnerTest.kt` | Real child process: the start lock is released while the process runs and is awaited while a caller holds it |
+| `sandbox/rootfs/ProotRootfsInstallerTest.kt` | Pinned archive URLs and hashes, and what rootfs configuration writes for each distribution |
+| `sandbox/rootfs/RootfsArchiveExtractorTest.kt` | Tar extraction through guest-aware path resolution, including hard links |
+| `presentation/terminal/tool/TerminalManagementToolTest.kt` | `terminal_management` schema, and that the chat approval prompt and the gate for callers without approval agree on every action |
+| `presentation/terminal/tool/TerminalToolExecutorTest.kt` | Terminal action routing against a fake sandbox: default wait budget, plain-text results, setup guidance, tool-side timeouts returning errors instead of cancelling, and the storage note |
+| `presentation/terminal/tool/result/BoundedFileReadJsonTest.kt` | Byte- and line-mode file_read paging, envelopes and error normalization |
+| `presentation/terminal/tool/result/ShellFileEditTest.kt` | file_edit matching, line endings, SHA-256 preconditions and snippets |
+| `presentation/terminal/tool/result/ShellTextUtilitiesTest.kt` | UTF-8 slicing, line counting, glob matching and path normalization |
+| `presentation/terminal/tool/result/ShellToolTextTest.kt` | The plain-text rendering of terminal tool envelopes for the model |
 | `core/tools/ToolSearchEngineTest.kt` | BM25 tool ranking |
 | `core/tools/definition/DeviceManagementToolSchemaTest.kt` | Device management schema shape |
 | `core/tools/executor/AppToolExecutorTest.kt` | Installed-app matching/open behavior |

@@ -41,11 +41,11 @@ import com.naira.assistant.core.tools.executor.executeWeatherReport
 import com.naira.assistant.domain.FunctionCall
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.EmailContactStorage
-import com.naira.assistant.terminal.tool.TERMINAL_MANAGEMENT_TOOL_NAME
-import com.naira.assistant.terminal.tool.TerminalAvailability
-import com.naira.assistant.terminal.tool.TerminalOffer
-import com.naira.assistant.terminal.tool.TerminalToolExecutor
-import com.naira.assistant.terminal.tool.terminalApprovalRequired
+import com.naira.assistant.presentation.terminal.tool.TERMINAL_MANAGEMENT_TOOL_NAME
+import com.naira.assistant.presentation.terminal.tool.TerminalAvailability
+import com.naira.assistant.presentation.terminal.tool.TerminalOffer
+import com.naira.assistant.presentation.terminal.tool.TerminalToolExecutor
+import com.naira.assistant.presentation.terminal.tool.terminalApprovalRequired
 import com.naira.assistant.tool.builtin.AlarmManagementArgs
 import com.naira.assistant.tool.builtin.CalendarManagementArgs
 import com.naira.assistant.tool.builtin.NotesManagementArgs

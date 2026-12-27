@@ -77,7 +77,7 @@ import com.naira.assistant.presentation.settings.permission.openExactAlarmSettin
 import com.naira.assistant.presentation.settings.permission.openModifySystemSettings
 import com.naira.assistant.presentation.settings.permission.openNotificationSettings
 import com.naira.assistant.presentation.settings.permission.permissionRequestOutcome
-import com.naira.assistant.terminal.settings.TerminalSettingsController
+import com.naira.assistant.presentation.terminal.settings.TerminalSettingsController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 

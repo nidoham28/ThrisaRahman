@@ -29,7 +29,7 @@ import com.naira.assistant.presentation.plugins.PluginsScreen
 import com.naira.assistant.presentation.schedule.ScheduleScreen
 import com.naira.assistant.presentation.settings.screen.SettingsScreen
 import com.naira.assistant.presentation.splash.SplashScreen
-import com.naira.assistant.terminal.ui.TerminalScreen
+import com.naira.assistant.presentation.terminal.ui.TerminalScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull

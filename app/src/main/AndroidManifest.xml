@@ -155,7 +155,7 @@
 
         <!-- Exposes the PRoot terminal sandbox in the system file picker. -->
         <provider
-            android:name=".terminal.sandbox.files.documents.SandboxDocumentsProvider"
+            android:name=".sandbox.files.documents.SandboxDocumentsProvider"
             android:authorities="${applicationId}.documents"
             android:exported="true"
             android:grantUriPermissions="true"
