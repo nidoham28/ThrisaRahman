@@ -2,19 +2,21 @@ package com.naira.assistant.sandbox.rootfs
 
 import com.naira.assistant.sandbox.SandboxDistribution
 import com.naira.assistant.sandbox.SandboxMirror
+import com.naira.assistant.sandbox.download.DownloadRequest
+import com.naira.assistant.sandbox.download.SandboxDownloader
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
 /** Downloads the pinned rootfs archive and probes the package index of a mirror. */
 internal class RootfsArchiveDownloader(
-    private val openConnection: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
+    openConnection: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
 ) {
-    data class Result(val bytes: Long, val sha256: String)
+    private val downloader = SandboxDownloader(openConnection)
+    private val probe = openConnection
 
     /** Tries each source of the mirror in turn; a checksum mismatch is never retried. */
     suspend fun download(
@@ -23,70 +25,21 @@ internal class RootfsArchiveDownloader(
         archive: File,
         progress: (Float?) -> Unit,
         output: (String) -> Unit,
-    ): Result {
-        var lastError: Exception? = null
-        for (url in RootfsCatalog.archiveUrls(distribution, mirror)) {
-            currentCoroutineContext().ensureActive()
-            try {
-                return downloadFrom(url, archive, progress, output)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                lastError = error
-                output("Download attempt failed: ${error.message}\n")
-                archive.delete()
-                progress(null)
-            }
-        }
-        throw lastError ?: IllegalStateException("No rootfs source configured")
+    ): DownloadResult {
+        val result = downloader.download(
+            DownloadRequest(
+                sources = RootfsCatalog.archiveUrls(distribution, mirror),
+                destination = archive,
+                expectedBytes = RootfsCatalog.archiveBytes(distribution),
+                expectedSha256 = RootfsCatalog.archiveSha256(distribution),
+                onProgress = progress,
+                onLog = output,
+            ),
+        )
+        return DownloadResult(result.bytes, result.sha256.orEmpty())
     }
 
-    private suspend fun downloadFrom(
-        url: String,
-        archive: File,
-        progress: (Float?) -> Unit,
-        output: (String) -> Unit,
-    ): Result {
-        val context = currentCoroutineContext()
-        val connection = openConnection(URL(url))
-        try {
-            connection.connectTimeout = 20_000
-            connection.readTimeout = 60_000
-            connection.instanceFollowRedirects = true
-            connection.setRequestProperty("Accept-Encoding", "identity")
-            context.ensureActive()
-            connection.connect()
-            val code = connection.responseCode
-            check(code == HttpURLConnection.HTTP_OK) { "HTTP $code fetching rootfs" }
-            val length = connection.contentLengthLong
-            output("Source: ${connection.url.host}${connection.url.path}\n")
-            output("Expected size: ${if (length >= 0) "$length bytes" else "unknown"}\n")
-            val digest = MessageDigest.getInstance("SHA-256")
-            var downloaded = 0L
-            progress(if (length > 0) 0f else null)
-            CancellationInputStream(connection.inputStream, context).use { input ->
-                archive.outputStream().buffered().use { outputStream ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count == -1) break
-                        outputStream.write(buffer, 0, count)
-                        digest.update(buffer, 0, count)
-                        downloaded += count
-                        progress(if (length > 0) (downloaded.toFloat() / length).coerceIn(0f, 1f) else null)
-                    }
-                }
-            }
-            context.ensureActive()
-            check(length < 0 || downloaded == length) {
-                "Rootfs download was truncated ($downloaded of $length bytes)"
-            }
-            val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            return Result(downloaded, actual)
-        } finally {
-            connection.disconnect()
-        }
-    }
+    data class DownloadResult(val bytes: Long, val sha256: String)
 
     /** Probes the configured package index so a bad mirror is visible before the first install. */
     suspend fun verifyPackageIndex(
@@ -97,7 +50,7 @@ internal class RootfsArchiveDownloader(
         val url = RootfsSources.packageIndexUrl(distribution, mirror)
         currentCoroutineContext().ensureActive()
         try {
-            val connection = openConnection(URL(url))
+            val connection = probe(URL(url))
             try {
                 connection.connectTimeout = 15_000
                 connection.readTimeout = 15_000

@@ -41,6 +41,7 @@ class ProotRootfsInstallerTest {
             "f31202c4070c4ef7de9e157e1bd01cb4da3a2150035d74ea5372c5e86f1efac1",
             RootfsCatalog.archiveSha256(SandboxDistribution.ALPINE),
         )
+        assertEquals(3_851_686L, RootfsCatalog.archiveBytes(SandboxDistribution.ALPINE))
 
         val ubuntu = RootfsCatalog.archiveUrl(SandboxDistribution.UBUNTU)
         assertTrue(ubuntu, ubuntu.startsWith("https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/"))
@@ -48,6 +49,7 @@ class ProotRootfsInstallerTest {
             "a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2",
             RootfsCatalog.archiveSha256(SandboxDistribution.UBUNTU),
         )
+        assertEquals(29_936_675L, RootfsCatalog.archiveBytes(SandboxDistribution.UBUNTU))
 
         assertTrue(RootfsCatalog.archiveUrl(SandboxDistribution.DEBIAN).startsWith("https://raw.githubusercontent.com/"))
     }

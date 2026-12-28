@@ -46,4 +46,10 @@ internal object RootfsCatalog {
         // Canonical's releases/24.04/release/SHA256SUMS.
         SandboxDistribution.UBUNTU -> "a91d5a93010193712d346d761372b7c9db6dfcf093893161c64ca107f05914f2"
     }
+
+    fun archiveBytes(distribution: SandboxDistribution): Long = when (distribution) {
+        SandboxDistribution.ALPINE -> 3_851_686L
+        SandboxDistribution.DEBIAN -> 49_778_695L
+        SandboxDistribution.UBUNTU -> 29_936_675L
+    }
 }

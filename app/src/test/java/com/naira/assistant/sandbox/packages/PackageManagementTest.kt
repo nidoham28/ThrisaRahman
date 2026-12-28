@@ -128,7 +128,7 @@ class PackageManagementTest {
             "lib/apk/db/installed",
             "P:bash\nV:5.2.15-r0\nT:The GNU Bourne Again shell\n\nP:busybox\nV:1.36.1-r0\nT:Size optimized toolbox\n\n",
         )
-        val apk = ProotAlpinePackages(rootfs, cache) { _, _, _ -> successful }
+        val apk = ProotAlpinePackages(rootfs, cache, execute = { _, _, _ -> successful })
 
         val packages = apk.list()
 
@@ -142,10 +142,10 @@ class PackageManagementTest {
         write("etc/apk/world", "busybox\n")
         write("lib/apk/db/installed", "P:busybox\nV:1.36.1-r0\n\n")
         val executed = mutableListOf<String>()
-        val apk = ProotAlpinePackages(rootfs, cache) { command, _, _ ->
+        val apk = ProotAlpinePackages(rootfs, cache, execute = { command, _, _ ->
             executed += command
             successful
-        }
+        })
 
         assertFalse(apk.remove("busybox"))
         assertEquals("Refusing to remove base package: busybox", apk.lastError)
@@ -161,10 +161,10 @@ class PackageManagementTest {
         write("etc/apk/world", "busybox\npython3\n")
         write("lib/apk/db/installed", "P:busybox\nV:1.36.1-r0\n\n")
         val executed = mutableListOf<String>()
-        val apk = ProotAlpinePackages(rootfs, cache) { command, _, _ ->
+        val apk = ProotAlpinePackages(rootfs, cache, execute = { command, _, _ ->
             executed += command
             successful
-        }
+        })
 
         assertTrue(apk.remove("python3"))
 

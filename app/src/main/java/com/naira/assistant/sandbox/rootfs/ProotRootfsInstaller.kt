@@ -3,6 +3,7 @@ package com.naira.assistant.sandbox.rootfs
 import com.naira.assistant.sandbox.RootfsInstallPhase
 import com.naira.assistant.sandbox.SandboxDistribution
 import com.naira.assistant.sandbox.SandboxMirror
+import com.naira.assistant.sandbox.download.CancellationInputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -35,7 +36,8 @@ internal class ProotRootfsInstaller(
         require(!Files.isSymbolicLink(destination.toPath())) { "Rootfs staging directory must not be a symbolic link" }
         check(destination.isDirectory || destination.mkdirs()) { "Cannot create rootfs staging directory" }
         check(destination.list()?.isEmpty() == true) { "Rootfs staging directory must be empty" }
-        val archive = File.createTempFile("naira-sandbox-${distribution.id}-", ".tar.gz", destination.parentFile)
+        val archive = File(destination.parentFile, "naira-sandbox-${distribution.id}-rootfs.tar.gz")
+        var installed = false
         try {
             phase(RootfsInstallPhase.DOWNLOADING)
             output("Downloading ${distribution.displayName} ${distribution.versionLabel} rootfs…\n")
@@ -64,9 +66,11 @@ internal class ProotRootfsInstaller(
             context.ensureActive()
             downloader.verifyPackageIndex(distribution, mirror, output)
             context.ensureActive()
+            installed = true
             output("${distribution.displayName} rootfs prepared and verified.\n")
         } finally {
-            archive.delete()
+            // Keep the partial/verified archive on failure so the next attempt can resume or reuse it.
+            if (installed) archive.delete()
             progress(null)
         }
     }

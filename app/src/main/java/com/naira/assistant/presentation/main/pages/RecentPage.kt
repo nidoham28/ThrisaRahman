@@ -75,46 +75,6 @@ fun RecentPage(
             .fillMaxSize()
             .padding(horizontal = 20.dp),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Recent",
-                color = TextHigh,
-                fontSize = 23.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            if (sessions.isNotEmpty()) {
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Aqua.copy(alpha = 0.14f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = sessions.size.toString(),
-                        color = Aqua,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-        }
-        Text(
-            text = if (sessions.isEmpty()) {
-                "Your conversations will appear here"
-            } else {
-                "${sessions.size} saved conversation${if (sessions.size == 1) "" else "s"}"
-            },
-            color = TextSoft,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(bottom = 12.dp),
-        )
-
         if (sessions.isEmpty()) {
             RecentEmptyState(Modifier.fillMaxWidth().weight(1f))
         } else {

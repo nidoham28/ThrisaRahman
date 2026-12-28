@@ -11,6 +11,7 @@ internal class AlpinePackageInstaller(
     private val cacheDir: File,
     private val repositories: List<String>,
     private val runner: PackageCommandRunner,
+    private val downloads: AlpineDownloads = AlpineDownloads(),
 ) {
     suspend fun apply(
         changes: Set<String>,
@@ -29,13 +30,15 @@ internal class AlpinePackageInstaller(
                 val version = entry.version
                 val filename = "$name-$version.apk"
                 val cached = File(cacheDir, filename)
-                if (!cached.exists() || cached.length() == 0L) {
+                if (!cachedMatches(cached, entry)) {
                     onProgress("Downloading $filename...")
                     try {
-                        AlpineDownloads.fetch(
+                        downloads.fetch(
                             "${entry.repositoryBase.ifBlank { repositories.first() }}/aarch64/$filename",
                             cached,
-                            onProgress,
+                            expectedBytes = entry.sizeBytes.takeIf { it > 0L },
+                            expectedChecksum = entry.checksum.takeIf { it.isNotBlank() },
+                            onProgress = onProgress,
                         )
                     } catch (error: Exception) {
                         cached.delete()
@@ -59,5 +62,12 @@ internal class AlpinePackageInstaller(
             // Only this transaction's archives are temporary; /tmp may contain user files.
             tmpDir.deleteRecursively()
         }
+    }
+
+    private fun cachedMatches(cached: File, entry: FullPkgEntry): Boolean {
+        if (!cached.isFile || cached.length() == 0L) return false
+        val expectedBytes = entry.sizeBytes
+        if (expectedBytes > 0L && cached.length() != expectedBytes) return false
+        return ApkArchiveVerifier.mismatch(cached, entry.checksum.takeIf { it.isNotBlank() }) == null
     }
 }

@@ -34,11 +34,12 @@ internal object RootfsSources {
         SandboxDistribution.ALPINE -> error("Alpine uses APK repositories")
     }
 
+    /** Host-side probe URL uses HTTPS so it is allowed under Android's cleartext-traffic policy. */
     fun packageIndexUrl(distribution: SandboxDistribution, mirror: SandboxMirror): String =
         when (distribution) {
-            SandboxDistribution.ALPINE -> "${mirror.alpineRepositories.first()}/aarch64/APKINDEX.tar.gz"
-            SandboxDistribution.DEBIAN -> "${debianBase(mirror)}/dists/trixie/Release"
-            SandboxDistribution.UBUNTU -> "${ubuntuPortsBase(mirror)}/dists/noble/Release"
+            SandboxDistribution.ALPINE -> "https://${mirror.host ?: "dl-cdn.alpinelinux.org"}/alpine/v3.21/main/aarch64/APKINDEX.tar.gz"
+            SandboxDistribution.DEBIAN -> "https://${mirror.host ?: "deb.debian.org"}/debian/dists/trixie/Release"
+            SandboxDistribution.UBUNTU -> "https://${mirror.host ?: "ports.ubuntu.com"}/ubuntu-ports/dists/noble/Release"
         }
 
     /**

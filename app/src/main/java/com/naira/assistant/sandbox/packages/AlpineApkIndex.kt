@@ -28,7 +28,12 @@ internal object AlpineApkIndex {
                                 soToPkg[name] = provided
                             } else if (name.isNotEmpty() && version.isNotEmpty()) {
                                 result[name] = FullPkgEntry(
-                                    name, version, apkIndexWords(fields['D']), repositoryBase,
+                                    name,
+                                    version,
+                                    apkIndexWords(fields['D']),
+                                    repositoryBase,
+                                    checksum = fields['C'].orEmpty(),
+                                    sizeBytes = fields['S']?.toLongOrNull() ?: 0L,
                                 )
                                 provides[name] = apkIndexWords(provided).map { it.substringBefore('=') }
                                 priorities[name] = fields['k']?.toIntOrNull() ?: 0

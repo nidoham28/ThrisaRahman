@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-refactor: separate the universal engine prompt from character presets, remove the free-form assistant name field and editor, and make each character (Naira, Venom, Jervis) a complete developer-defined preset with its own roleplay instructions, knowledge and mood range
+feat: replace terminal rootfs and Alpine package downloads with one shared retrying, resumable, mirror-fallback downloader that verifies sizes and checksums, uses HTTPS for host downloads, reuses verified rootfs archives, and cancels blocked transfers promptly
 
 # AGENTS.md — Naira Assistant
 
@@ -697,18 +697,23 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `sandbox/manager/SandboxPackageOperations.kt` | `SandboxPackageOperations` | Runs a package call under the mutation lock on a prepared rootfs and records the backend error | Package flows share the locking and error contract |
 | `sandbox/manager/SandboxPackages.kt` | `SandboxPackages` | Picks apk or apt by distribution and exposes list/install/remove/upgrade | One package facade for both backends |
 | `sandbox/manager/SharedStorageMount.kt` | `SharedStorageMount` (`hostDir`, `pathOrNull`) | The one gate for shared storage: Sandbox off and the permission granted | Both the PRoot mount and the file tools consult the same rule |
-| `sandbox/packages/AlpineApkIndex.kt` | `AlpineApkIndex.parse` | Parses the APKINDEX listing of available Alpine packages | Host-side reads without the guest |
-| `sandbox/packages/AlpineDownloads.kt` | `AlpineDownloads.fetch` | Downloads one index or archive to a file with cancellation checks | Shared HTTP download for package operations |
+| `sandbox/download/CancellationInputStream.kt` | `CancellationInputStream` | Checks coroutine cancellation around every read | A cancelled download or extraction stops promptly |
+| `sandbox/download/DownloadRequest.kt` | `DownloadRequest` | One file fetch: equivalent sources, destination, expected size/checksum, retry and validation rules | Shared description of a verified mirror download |
+| `sandbox/download/DownloadResult.kt` | `DownloadResult` | Verified byte count and optional SHA-256 of a download | Typed completion result |
+| `sandbox/download/SandboxDownloader.kt` | `SandboxDownloader.download` | Fetches from mirror sources in order with retry, HTTP Range resume, size/SHA-256/validator checks and prompt cancellation | One reliable download path for rootfs, Alpine indexes and packages |
+| `sandbox/packages/AlpineApkIndex.kt` | `AlpineApkIndex.parse` | Parses the APKINDEX listing of available Alpine packages (including `C:` checksum and `S:` size) | Host-side reads without the guest |
+| `sandbox/packages/AlpineDownloads.kt` | `AlpineDownloads.fetch`, `httpsUrl` | Downloads one Alpine index or package archive over HTTPS with the official CDN fallback and APK verification | Shared host download for package operations |
 | `sandbox/packages/AlpineIndexFetcher.kt` | `AlpineIndexFetcher.fetch` | Downloads and merges the APKINDEX of every repository the mirror publishes | Newest version wins across main and community |
 | `sandbox/packages/AlpineInstalledDb.kt` | `AlpineInstalledDb.read` | Reads `lib/apk/db/installed`, the authoritative installed list | Package list without running apk |
 | `sandbox/packages/AlpinePackageChanges.kt` | `AlpinePackageChanges.collect` | Resolves which Alpine packages an install or upgrade adds, replaces or removes | Host-side fallback dependency resolution |
-| `sandbox/packages/AlpinePackageInstaller.kt` | `AlpinePackageInstaller.apply` | Stages resolved archives inside the guest and installs them offline | One transaction for the resolved change set |
+| `sandbox/packages/AlpinePackageInstaller.kt` | `AlpinePackageInstaller.apply` | Stages resolved archives inside the guest and installs them offline, reusing only verified cached archives | One transaction for the resolved change set |
 | `sandbox/packages/AlpinePackageMetadataStore.kt` | `AlpinePackageMetadataStore` | Tracks base and explicit Alpine packages and normalizes `world` | Correct upgrades; base packages stay protected |
 | `sandbox/packages/AlpineVersions.kt` | `AlpineVersions.compare` | Orders Alpine version strings the way apk does | Correct upgrade decisions |
+| `sandbox/packages/ApkArchiveVerifier.kt` | `ApkArchiveVerifier.mismatch` | Verifies an Alpine `.apk` archive against its APKINDEX `Q1` checksum by hashing gzip members | Corrupt or truncated package archives are rejected before staging |
 | `sandbox/packages/AptPackageBase.kt` | `AptPackageBase.prepare` | Records the apt base package set and writes the daemon-blocking `policy-rc.d` | Base packages stay protected and installs stay noninteractive |
 | `sandbox/packages/AptPackageNames.kt` | `AptPackageNames` (`valid`, `operand`, `matches`) | Package-name rules shared by the apt flows | One validation and matching rule |
 | `sandbox/packages/DpkgStatus.kt` | `DpkgStatus.readInstalled` | Parses `/var/lib/dpkg/status` into installed packages | Installed list and change detection without calling dpkg |
-| `sandbox/packages/FullPkgEntry.kt` | `FullPkgEntry` | One parsed APKINDEX package entry | Typed package data for the host-side resolver |
+| `sandbox/packages/FullPkgEntry.kt` | `FullPkgEntry` | One parsed APKINDEX package entry with checksum and size | Typed package data for the host-side resolver |
 | `sandbox/packages/PackageCommandRunner.kt` | `PackageCommandRunner.run` | Runs one package-manager command in the guest and streams whole output lines | Live install output; cancellation never starts a process |
 | `sandbox/packages/ProotAlpinePackages.kt` | `ProotAlpinePackages` | Alpine install, remove and upgrade via the guest's `apk` with a host-side index fallback | Alpine package management |
 | `sandbox/packages/ProotAptPackages.kt` | `ProotAptPackages` | Debian/Ubuntu `apt-get` install, remove and upgrade with base-package protection | apt package management |
@@ -718,11 +723,10 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `sandbox/process/SandboxProcessIdentity.kt` | `SandboxProcessIdentity` | Identity of a running guest process, persisted with the job | An orphan can be verified before it is interrupted |
 | `sandbox/process/SandboxProcessRunner.kt` | `SandboxProcessRunner` | Starts a process under an optional start lock, drains bounded merged output, enforces the runtime cap | One owner of process lifecycle |
 | `sandbox/rootfs/AndroidSystemCertificates.kt` | `AndroidSystemCertificates` | Seeds the device's CA bundle into the rootfs | Guest `apt`/`apk` TLS verification works |
-| `sandbox/rootfs/CancellationInputStream.kt` | `CancellationInputStream` | Checks coroutine cancellation around every read | A cancelled install stops promptly |
-| `sandbox/rootfs/ProotRootfsInstaller.kt` | `ProotRootfsInstaller.install` | Downloads, verifies, extracts and configures a pinned rootfs into a staging directory | Reproducible, verified environment installs |
-| `sandbox/rootfs/RootfsArchiveDownloader.kt` | `RootfsArchiveDownloader` | Downloads the archive with progress, hashes it, and probes the package index | A bad mirror is visible before the first install |
+| `sandbox/rootfs/ProotRootfsInstaller.kt` | `ProotRootfsInstaller.install` | Downloads, verifies, extracts and configures a pinned rootfs into a staging directory, keeping a verified archive for reuse | Reproducible, verified environment installs |
+| `sandbox/rootfs/RootfsArchiveDownloader.kt` | `RootfsArchiveDownloader` | Downloads the archive through the shared downloader (size + SHA-256, fallback, resume) and probes the HTTPS package index | A bad mirror is visible and skipped before the first install |
 | `sandbox/rootfs/RootfsArchiveExtractor.kt` | `RootfsArchiveExtractor.extract` | Extracts a rootfs tarball through guest-aware path resolution | Safe extraction that keeps guest links |
-| `sandbox/rootfs/RootfsCatalog.kt` | `RootfsCatalog` (`archiveUrl`, `archiveUrls`, `archiveSha256`) | Pinned archive URLs and SHA-256 per distribution | One place for the verified downloads |
+| `sandbox/rootfs/RootfsCatalog.kt` | `RootfsCatalog` (`archiveUrl`, `archiveUrls`, `archiveSha256`, `archiveBytes`) | Pinned archive URLs, sizes and SHA-256 per distribution | One place for the verified downloads |
 | `sandbox/rootfs/RootfsConfigurator.kt` | `RootfsConfigurator` (`configure`, `configureSources`, `usePlainHttp`) | Brings a rootfs to the expected layout and package sources | New and legacy rootfs get the same configuration |
 | `sandbox/rootfs/RootfsFiles.kt` | `RootfsFiles` | Creates directories and configuration files inside a rootfs without following guest links out | Safe configuration writes |
 | `sandbox/rootfs/RootfsSources.kt` | `RootfsSources` | Repository URLs and `toPlainHttp` for the guest package sources | Mirror and plain-HTTP rules stay together |
@@ -1110,6 +1114,8 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `sandbox/files/SandboxPathResolverTest.kt` | `/mnt/shared` is refused while closed, resolves inside the granted directory when open, and is its own root that `..` cannot climb above |
 | `sandbox/jobs/SandboxJobOutputTest.kt` | The UTF-8 byte ring: tail retention, truncation counting and boundary-safe text |
 | `sandbox/jobs/SandboxJobStoreTest.kt` | Durable job state, output retention, stop, stop-all with reopening admission, and that a running job leaves the rootfs mutation lock free (uses `BlockingProcessMain.kt`) |
+| `sandbox/download/SandboxDownloaderTest.kt` | Retry, mirror fallback, HTTP Range resume, verification and prompt cancellation of the shared downloader |
+| `sandbox/packages/AlpineDownloadsTest.kt` | HTTPS host-source rule and Alpine `.apk` gzip-member checksum verification |
 | `sandbox/packages/AlpinePackageIndexTest.kt` | APKINDEX parsing, Alpine version ordering and dependency change resolution |
 | `sandbox/packages/PackageManagementTest.kt` | apt and apk flows against a fake executor: base-package protection, naming rules and world metadata |
 | `sandbox/process/SandboxProcessRunnerTest.kt` | Real child process: the start lock is released while the process runs and is awaited while a caller holds it |

@@ -6,6 +6,7 @@ import java.io.File
 internal class AlpineIndexFetcher(
     private val repositories: List<String>,
     private val cacheDir: File,
+    private val downloads: AlpineDownloads = AlpineDownloads(),
 ) {
     /**
      * Returns the newest entry of each package and the real package behind each virtual name.
@@ -23,7 +24,7 @@ internal class AlpineIndexFetcher(
         repositories.forEach { base ->
             val index = File(cacheDir, "APKINDEX-${base.substringAfterLast('/')}.tar.gz")
             try {
-                AlpineDownloads.fetch("$base/aarch64/APKINDEX.tar.gz", index, onProgress)
+                downloads.fetch("$base/aarch64/APKINDEX.tar.gz", index, onProgress = onProgress)
                 val (repositoryPackages, repositoryProviders) =
                     AlpineApkIndex.parse(index, preferredPackages = installed, repositoryBase = base)
                 repositoryPackages.forEach { (name, entry) ->

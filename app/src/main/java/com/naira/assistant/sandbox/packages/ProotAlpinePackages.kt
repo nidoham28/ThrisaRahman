@@ -15,13 +15,14 @@ internal class ProotAlpinePackages(
         timeoutMs: Int,
         onOutput: ((String) -> Unit)?,
     ) -> SandboxManager.SandboxResult,
+    private val downloads: AlpineDownloads = AlpineDownloads(),
 ) {
     var lastError: String? = null
     private val metadata = AlpinePackageMetadataStore(rootfsDir)
     private val repositories = mirror.alpineRepositories
     private val runner = PackageCommandRunner(execute)
-    private val index = AlpineIndexFetcher(repositories, cacheDir)
-    private val installer = AlpinePackageInstaller(rootfsDir, cacheDir, repositories, runner)
+    private val index = AlpineIndexFetcher(repositories, cacheDir, downloads)
+    private val installer = AlpinePackageInstaller(rootfsDir, cacheDir, repositories, runner, downloads)
 
     fun prepare(forceBaseWorld: Boolean = false) {
         if (forceBaseWorld) {
