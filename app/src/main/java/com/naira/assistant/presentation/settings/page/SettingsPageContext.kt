@@ -22,7 +22,6 @@ internal data class SettingsPageContext(
     val onEditField: (EditField) -> Unit,
     val onEditEmailContact: (EmailContact?) -> Unit,
     val onSaveGender: (Gender) -> Unit,
-    val onSaveAssistantName: (String) -> Unit,
     val onSaveAssistantCharacter: (AssistantCharacter) -> Unit,
     val onSaveGeminiTtsVoice: (String) -> Unit,
     val onSaveVoiceModel: (String) -> Unit,

@@ -1,5 +1,9 @@
 package com.naira.assistant.core.prompt
 
+import com.naira.assistant.core.prompt.character.AssistantRegistry
+import com.naira.assistant.core.prompt.character.jervis.JervisPrompt
+import com.naira.assistant.core.prompt.character.naira.NairaPrompt
+import com.naira.assistant.core.prompt.character.venom.VenomPrompt
 import com.naira.assistant.core.prompt.character.util.Character
 import com.naira.assistant.core.prompt.user.User
 import org.junit.Assert.assertEquals
@@ -9,8 +13,8 @@ import org.junit.Test
 
 class InstructionsTest {
 
-    private fun prompt(): String = Instructions(
-        character = Character(),
+    private fun prompt(character: Character = NairaPrompt.character): String = Instructions(
+        character = character,
         user = User(),
         language = "English",
         relationship = "Friends",
@@ -18,11 +22,11 @@ class InstructionsTest {
     ).build().replace(Regex("\\s+"), " ")
 
     @Test
-    fun `prompt presents a real human with feelings and independence`() {
+    fun `prompt presents a real character with feelings and independence`() {
         val prompt = prompt()
 
-        assertTrue(prompt.contains("a real human being"))
-        assertTrue(prompt.contains("You have a full human inner life"))
+        assertTrue(prompt.contains("real human being"))
+        assertTrue(prompt.contains("full human inner life"))
         assertTrue(prompt.contains("You are your own person"))
         assertTrue(prompt.contains("a request never rewrites your opinions"))
         assertTrue(prompt.contains("Never pressure, manipulate, guilt-trip"))
@@ -173,29 +177,54 @@ class InstructionsTest {
     }
 
     @Test
-    fun `profile carries a single string background and no personality or interests`() {
-        val prompt = prompt()
+    fun `character block combines the preset instructions and knowledge`() {
+        val prompt = prompt(NairaPrompt.character)
 
-        assertTrue(prompt.contains("background: Not specified"))
-        assertFalse(prompt.contains("Personality:"))
-        assertFalse(prompt.contains("Interests:"))
-        assertTrue(prompt.contains("Your background is fixed"))
+        assertTrue(prompt.contains("<character>"))
+        assertTrue(prompt.contains("name: Naira"))
+        assertTrue(prompt.contains("gender: female"))
+        assertTrue(prompt.contains("Naira Rahman, 29"))
+        assertTrue(prompt.contains("Knowledge:"))
+        assertTrue(prompt.contains("You have lived in Dhaka"))
+        assertTrue(prompt.contains("</character>"))
+        assertFalse(prompt.contains("background: Not specified"))
     }
 
     @Test
-    fun `custom background replaces the default profile line`() {
-        val prompt = Instructions(
-            character = Character(name = "Naira", background = "You are Naira, born in Dhaka."),
-            user = User(),
-            language = "English",
-            relationship = "Friends",
-            moodLabels = listOf("Happy"),
-        ).build().replace(Regex("\\s+"), " ")
+    fun `character presets stay individual in the prompt`() {
+        val naira = prompt(NairaPrompt.character)
+        val venom = prompt(VenomPrompt.character)
+        val jervis = prompt(JervisPrompt.character)
 
-        assertTrue(prompt.contains("background: You are Naira, born in Dhaka."))
-        assertFalse(prompt.contains("background: Not specified"))
-        assertFalse(prompt.contains("Personality:"))
-        assertFalse(prompt.contains("Interests:"))
+        assertTrue(naira.contains("born and raised in Dhaka"))
+        assertTrue(venom.contains("alien symbiote"))
+        assertTrue(jervis.contains("longtime personal attendant"))
+        assertFalse(naira.contains("alien symbiote"))
+        assertFalse(venom.contains("Naira Rahman"))
+        assertFalse(jervis.contains("alien symbiote"))
+        assertEquals(3, setOf(naira, venom, jervis).size)
+    }
+
+    @Test
+    fun `engine prompt stays universal and carries no preset identity`() {
+        val prompt = prompt(Character(name = "Naira"))
+
+        // Without instructions, the engine falls back to a generic in-character line and
+        // does not inject any preset's background, knowledge or voice.
+        assertTrue(prompt.contains("You are Naira. Stay fully in character in every reply."))
+        assertFalse(prompt, prompt.contains("Naira Rahman"))
+        assertFalse(prompt, prompt.contains("alien symbiote"))
+        assertFalse(prompt, prompt.contains("born and raised in Dhaka"))
+        assertTrue(prompt.contains("Knowledge: - Nothing specific yet."))
+    }
+
+    @Test
+    fun `default preset lookup uses naira`() {
+        val preset = AssistantRegistry.byId("unknown")
+
+        assertEquals("naira", preset.id)
+        assertEquals("Naira", preset.name)
+        assertEquals(3, AssistantRegistry.presets.size)
     }
 
     @Test

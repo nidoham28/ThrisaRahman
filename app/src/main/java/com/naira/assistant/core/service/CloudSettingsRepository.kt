@@ -9,6 +9,7 @@ import com.naira.assistant.domain.settings.AccountSettingsStorage
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.AsrProvider
 import com.naira.assistant.domain.settings.AsrProviderSettingsStorage
+import com.naira.assistant.domain.settings.AssistantCharacter
 import com.naira.assistant.domain.settings.AssistantLanguage
 import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.AssistantSettingsStorage
@@ -43,7 +44,7 @@ internal data class CloudSettings(
     val email: String = "",
     val phone: String = "",
     val gender: Gender = Gender.UNSPECIFIED,
-    val assistantName: String = "Assistant",
+    val assistantCharacter: AssistantCharacter = AssistantCharacter.NAIRA,
     val assistantLanguage: AssistantLanguage = AssistantLanguage.BANGLA,
     val relationship: RelationType = RelationType.DEFAULT,
     val assistantThinkingMode: AssistantThinkingMode = AssistantThinkingMode.AUTO,
@@ -62,7 +63,7 @@ internal data class CloudSettingsPatch(
     val email: String? = null,
     val phone: String? = null,
     val gender: Gender? = null,
-    val assistantName: String? = null,
+    val assistantCharacter: AssistantCharacter? = null,
     val assistantLanguage: AssistantLanguage? = null,
     val relationship: RelationType? = null,
     val assistantThinkingMode: AssistantThinkingMode? = null,
@@ -74,7 +75,7 @@ internal data class CloudSettingsPatch(
                 storedHistory == null && voiceOutputEnabled == null &&
                 activeProvider == null &&
                 username == null && email == null && phone == null && gender == null &&
-                assistantName == null && assistantLanguage == null && relationship == null &&
+                assistantCharacter == null && assistantLanguage == null && relationship == null &&
                 assistantThinkingMode == null && openRouterModelId == null && asrProvider == null
 
     fun merge(override: CloudSettingsPatch): CloudSettingsPatch = CloudSettingsPatch(
@@ -88,7 +89,7 @@ internal data class CloudSettingsPatch(
         email = override.email ?: email,
         phone = override.phone ?: phone,
         gender = override.gender ?: gender,
-        assistantName = override.assistantName ?: assistantName,
+        assistantCharacter = override.assistantCharacter ?: assistantCharacter,
         assistantLanguage = override.assistantLanguage ?: assistantLanguage,
         relationship = override.relationship ?: relationship,
         assistantThinkingMode = override.assistantThinkingMode ?: assistantThinkingMode,
@@ -247,7 +248,7 @@ private fun CloudSettingsPatch.matchesLeniently(settings: CloudSettings): Boolea
             (email == null || email.trim().equals(settings.email.trim(), ignoreCase = true)) &&
             (phone == null || phone.trim().equals(settings.phone.trim(), ignoreCase = true)) &&
             (gender == null || gender == settings.gender) &&
-            (assistantName == null || assistantName.trim().equals(settings.assistantName.trim(), ignoreCase = true)) &&
+            (assistantCharacter == null || assistantCharacter == settings.assistantCharacter) &&
             (assistantLanguage == null || assistantLanguage == settings.assistantLanguage) &&
             (relationship == null || relationship == settings.relationship) &&
             (assistantThinkingMode == null || assistantThinkingMode == settings.assistantThinkingMode) &&
@@ -359,7 +360,9 @@ private object CloudPendingPatchStore {
             if (patch.email == null) accountStorage.setEmail(settings.email)
             if (patch.phone == null) accountStorage.setPhoneNumber(settings.phone)
             if (patch.gender == null) accountStorage.setGender(settings.gender)
-            if (patch.assistantName == null) assistantStorage.setName(settings.assistantName)
+            if (patch.assistantCharacter == null) {
+                assistantStorage.setCharacter(settings.assistantCharacter)
+            }
             if (patch.assistantLanguage == null) assistantStorage.setLanguage(settings.assistantLanguage)
             if (patch.relationship == null) assistantStorage.setRelationship(settings.relationship)
             if (patch.assistantThinkingMode == null) {
@@ -393,7 +396,9 @@ private object CloudPendingPatchStore {
                 email = current.email.takeUnless { it == patch.email },
                 phone = current.phone.takeUnless { it == patch.phone },
                 gender = current.gender.takeUnless { it == patch.gender },
-                assistantName = current.assistantName.takeUnless { it == patch.assistantName },
+                assistantCharacter = current.assistantCharacter.takeUnless {
+                    it == patch.assistantCharacter
+                },
                 assistantLanguage = current.assistantLanguage.takeUnless { it == patch.assistantLanguage },
                 relationship = current.relationship.takeUnless { it == patch.relationship },
                 assistantThinkingMode = current.assistantThinkingMode.takeUnless {
@@ -440,7 +445,7 @@ private data class PendingPatchDto(
     val email: String? = null,
     val phone: String? = null,
     val gender: String? = null,
-    val assistantName: String? = null,
+    val assistantCharacter: String? = null,
     val assistantLanguage: String? = null,
     val relationship: String? = null,
     val assistantThinkingMode: String? = null,
@@ -462,7 +467,7 @@ private fun PendingPatchDto.toPatch() = CloudSettingsPatch(
     email = email,
     phone = phone,
     gender = gender.toEnumOrNull(),
-    assistantName = assistantName,
+    assistantCharacter = assistantCharacter?.let(AssistantCharacter::fromStorageValue),
     assistantLanguage = assistantLanguage.toEnumOrNull(),
     relationship = relationship
         ?.takeIf(RelationType::isValidId)
@@ -483,7 +488,7 @@ private fun CloudSettingsPatch.toDto() = PendingPatchDto(
     email = email,
     phone = phone,
     gender = gender?.name,
-    assistantName = assistantName,
+    assistantCharacter = assistantCharacter?.name,
     assistantLanguage = assistantLanguage?.name,
     relationship = relationship?.name,
     assistantThinkingMode = assistantThinkingMode?.name,
@@ -543,7 +548,9 @@ internal class SupabaseCloudSettingsRemoteStore : CloudSettingsRemoteStore {
             email = profile.string("email").orEmpty(),
             phone = profile.string("phone").orEmpty(),
             gender = Gender.fromId(profile.string("gender")),
-            assistantName = assistant.string("name") ?: "Assistant",
+            assistantCharacter = assistant.string("assistant_character")
+                ?.let(AssistantCharacter::fromStorageValue)
+                ?: AssistantCharacter.fromName(assistant.string("name").orEmpty()),
             assistantLanguage = AssistantLanguage.fromDatabaseId(assistant.string("language")),
             relationship = RelationType.fromId(assistant.string("relationship")),
             assistantThinkingMode = assistant.string("thinking_mode")
@@ -588,7 +595,7 @@ internal class SupabaseCloudSettingsRemoteStore : CloudSettingsRemoteStore {
         if (profile.isNotEmpty()) rest.upsert("profiles", profile + ("user_id" to userId))
 
         val assistant = buildMap<String, Any?> {
-            patch.assistantName?.let { put("name", it) }
+            patch.assistantCharacter?.let { put("assistant_character", it.name) }
             patch.assistantLanguage?.let { put("language", it.language.id) }
             patch.relationship?.let { put("relationship", it.id) }
             patch.assistantThinkingMode?.let { put("thinking_mode", it.name) }

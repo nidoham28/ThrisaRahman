@@ -2,6 +2,8 @@ package com.naira.assistant.domain.settings
 
 import android.content.Context
 import androidx.core.content.edit
+import com.naira.assistant.core.prompt.character.AssistantRegistry
+import com.naira.assistant.core.prompt.character.util.Character
 
 
 enum class CharacterVoice(
@@ -27,40 +29,52 @@ enum class AssistantThinkingMode(
     ),
 }
 
+/**
+ * Developer-defined selectable characters.
+ *
+ * Identity, instructions and knowledge come from [AssistantRegistry] presets; this enum only
+ * pairs each preset id with the voice defaults the app needs. Adding a character is one preset
+ * in [AssistantRegistry] plus one entry here for its voice.
+ */
 enum class AssistantCharacter(
-    val displayName: String,
-    val gender: String,
+    val presetId: String,
     val voice: CharacterVoice,
-    val background: String,
 ) {
-    NAIRA("Naira", "female", CharacterVoice.NAIRA,
-        "You are Naira, 29, born and raised in Dhaka. You have been close to the user for years " +
-                "and you keep their day in order from this phone: their schedule, notes, " +
-                "messages, calls, reminders, and device settings."),
-    VENOM("Venom", "male", CharacterVoice.VENOM,
-        "You are Venom, an alien symbiote who shares a body with a human host. You have been " +
-                "part of the user's life on this phone for a long time, and you handle their " +
-                "schedule, notes, messages, calls, reminders, and device settings."),
-    JERVIS("Jervis", "male", CharacterVoice.JERVIS,
-        "You are Jervis, a long-running assistant that lives on the user's phone. You hold the " +
-                "user's schedule, notes, messages, calls, reminders, and device settings, and you " +
-                "have held them since before the current setup.");
+    NAIRA("naira", CharacterVoice.NAIRA),
+    VENOM("venom", CharacterVoice.VENOM),
+    JERVIS("jervis", CharacterVoice.JERVIS);
 
-    fun buildInstructions(language: AssistantLanguage, relationship: RelationType): String =
-        "$background Always reply in ${language.name}. " +
-                "Relationship: ${relationship.name} — adjust formality and pronouns to match that closeness. " +
-                "Keep replies to 2-4 short sentences of plain conversational text, no lists or headings. " +
-                "If the request is unclear, ask one direct question instead of guessing. " +
-                "Answer simple questions directly and use available tools directly when an action or lookup is needed. " +
-                "Choose from the tools already provided and follow their declared arguments; never invent a tool or schema."
+    val preset: Character
+        get() = AssistantRegistry.byId(presetId)
+
+    val displayName: String
+        get() = preset.name
+
+    val gender: String
+        get() = preset.gender.name.lowercase()
+
+    val summary: String
+        get() = preset.summary
 
     companion object {
+        fun fromStorageValue(raw: String?): AssistantCharacter {
+            val cleaned = raw?.trim().orEmpty()
+            if (cleaned.isEmpty()) return NAIRA
+            return entries.firstOrNull { character ->
+                character.name.equals(cleaned, ignoreCase = true) ||
+                    character.presetId.equals(cleaned, ignoreCase = true) ||
+                    character.displayName.equals(cleaned, ignoreCase = true)
+            } ?: fromName(cleaned)
+        }
+
         fun fromName(name: String): AssistantCharacter =
             when (name.trim().lowercase()) {
-                "thrisa" -> NAIRA
-                "hridoy", "raihan" -> JERVIS
-                else -> entries.firstOrNull { it.displayName.equals(name.trim(), ignoreCase = true) }
-                    ?: NAIRA
+                "thrisa", "naira rahman" -> NAIRA
+                "hridoy", "raihan", "jurvis" -> JERVIS
+                else -> entries.firstOrNull { character ->
+                    character.displayName.equals(name.trim(), ignoreCase = true) ||
+                        character.presetId.equals(name.trim(), ignoreCase = true)
+                } ?: NAIRA
             }
     }
 }
@@ -70,39 +84,34 @@ class AssistantSettingsStorage(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun getName(): String {
-        val savedName = prefs.getString(KEY_NAME, null)?.trim()
-        return savedName?.takeIf(String::isNotEmpty) ?: DEFAULT_NAME
-    }
-
-    fun setName(value: String) {
-        val cleaned = value.trim().ifEmpty { DEFAULT_NAME }
-        prefs.edit {
-            putString(KEY_NAME, cleaned)
-            AssistantCharacter.entries
-                .firstOrNull { it.displayName.equals(cleaned, ignoreCase = true) }
-                ?.let { putString(KEY_CHARACTER, it.name) }
-        }
-    }
-
     fun getCharacter(): AssistantCharacter {
-        val stored = prefs.getString(KEY_CHARACTER, null)
-            ?.let { runCatching { enumValueOf<AssistantCharacter>(it) }.getOrNull() }
-        if (stored != null) return stored
-        val legacyName = getName()
-        val migrated = AssistantCharacter.fromName(legacyName)
-        val wasCharacterName = AssistantCharacter.entries.any {
-            it.displayName.equals(legacyName, ignoreCase = true)
+        val stored = prefs.getString(KEY_CHARACTER, null)?.trim()
+        if (!stored.isNullOrEmpty()) {
+            val resolved = AssistantCharacter.fromStorageValue(stored)
+            if (resolved.name != stored || prefs.contains(LEGACY_KEY_NAME)) {
+                prefs.edit {
+                    putString(KEY_CHARACTER, resolved.name)
+                    remove(LEGACY_KEY_NAME)
+                }
+            }
+            return resolved
         }
+
+        // Migrate older installs that stored a free-form assistant name or an enum case.
+        val legacyName = prefs.getString(LEGACY_KEY_NAME, null)?.trim().orEmpty()
+        val migrated = AssistantCharacter.fromName(legacyName)
         prefs.edit {
             putString(KEY_CHARACTER, migrated.name)
-            if (!wasCharacterName) putString(KEY_NAME, migrated.displayName)
+            remove(LEGACY_KEY_NAME)
         }
         return migrated
     }
 
     fun setCharacter(value: AssistantCharacter) {
-        prefs.edit { putString(KEY_CHARACTER, value.name) }
+        prefs.edit {
+            putString(KEY_CHARACTER, value.name)
+            remove(LEGACY_KEY_NAME)
+        }
     }
 
     fun getLanguage(): AssistantLanguage = readEnum(KEY_LANGUAGE, AssistantLanguage.BANGLA)
@@ -127,11 +136,10 @@ class AssistantSettingsStorage(context: Context) {
 
     private companion object {
         const val PREFS_NAME = "assistant_settings"
-        const val KEY_NAME = "name"
+        const val LEGACY_KEY_NAME = "name"
         const val KEY_CHARACTER = "character"
         const val KEY_LANGUAGE = "language"
         const val KEY_RELATIONSHIP = "relationship"
         const val KEY_THINKING_MODE = "thinking_mode"
-        const val DEFAULT_NAME = "Naira"
     }
 }

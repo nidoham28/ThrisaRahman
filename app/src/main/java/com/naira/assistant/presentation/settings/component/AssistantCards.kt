@@ -25,10 +25,8 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.SettingsVoice
-import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,16 +58,9 @@ private data class AssistantOption(
     val subtitle: String? = null,
 )
 
-private fun personalitySummary(character: AssistantCharacter): String = when (character) {
-    AssistantCharacter.NAIRA -> "Warm, grounded, and close to you."
-    AssistantCharacter.VENOM -> "Bold, playful, and fiercely loyal."
-    AssistantCharacter.JERVIS -> "Calm, precise, and dependable."
-}
-
 @Composable
 internal fun AssistantCardsPage(context: SettingsPageContext) {
     val state = context.state
-    var showNameDialog by remember { mutableStateOf(false) }
     var showPersonalityDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showResponseStyleDialog by remember { mutableStateOf(false) }
@@ -78,15 +69,8 @@ internal fun AssistantCardsPage(context: SettingsPageContext) {
 
     val items = listOf(
         SettingsNode.Item(
-            id = "assistant-name",
-            title = "Assistant Name",
-            subtitle = state.assistantName,
-            icon = Icons.Outlined.SmartToy,
-            onClick = { showNameDialog = true },
-        ),
-        SettingsNode.Item(
             id = "assistant-personality",
-            title = "Personality",
+            title = "Character",
             subtitle = state.assistantCharacter.displayName,
             icon = Icons.Outlined.AutoAwesome,
             onClick = { showPersonalityDialog = true },
@@ -123,26 +107,15 @@ internal fun AssistantCardsPage(context: SettingsPageContext) {
 
     NodeCard(items, onOpenCategory = {})
 
-    if (showNameDialog) {
-        AssistantNameDialog(
-            initialName = state.assistantName,
-            onSave = { name ->
-                context.onSaveAssistantName(name)
-                showNameDialog = false
-            },
-            onDismiss = { showNameDialog = false },
-        )
-    }
-
     if (showPersonalityDialog) {
         AssistantOptionDialog(
-            title = "Personality",
+            title = "Character",
             selectedKey = state.assistantCharacter.name,
             options = AssistantCharacter.entries.map { character ->
                 AssistantOption(
                     key = character.name,
                     title = character.displayName,
-                    subtitle = personalitySummary(character),
+                    subtitle = character.summary,
                 )
             },
             onSelect = { key ->
@@ -313,57 +286,6 @@ private fun AssistantOptionDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text("Close", color = TextSoft)
-            }
-        },
-    )
-}
-
-@Composable
-private fun AssistantNameDialog(
-    initialName: String,
-    onSave: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var name by remember(initialName) { mutableStateOf(initialName) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = RowSurface,
-        title = {
-            Text(
-                text = "Assistant Name",
-                color = TextHigh,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        },
-        text = {
-            Column {
-                Text(
-                    text = "The name your assistant goes by.",
-                    color = TextSoft,
-                    fontSize = 13.sp,
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
-                    placeholder = { Text("e.g. Naira", color = TextSoft.copy(alpha = 0.5f)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onSave(name.trim()) },
-                enabled = name.isNotBlank(),
-            ) {
-                Text("Save", color = Aqua, fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextSoft)
             }
         },
     )

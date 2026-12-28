@@ -68,6 +68,7 @@ import com.naira.assistant.core.theme.ErrorSoft
 import com.naira.assistant.core.theme.Night
 import com.naira.assistant.core.theme.TextHigh
 import com.naira.assistant.core.theme.TextSoft
+import com.naira.assistant.domain.settings.AssistantCharacter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -90,7 +91,7 @@ private val FieldSurfaceUnfocused = Color(0xFF0C1420)
 @Composable
 fun MemoriesScreen(
     modifier: Modifier = Modifier,
-    assistantName: String = "NAIRA",
+    assistantName: String = AssistantCharacter.NAIRA.displayName.uppercase(),
     onBack: () -> Unit = {},
 ) {
     val context = LocalContext.current

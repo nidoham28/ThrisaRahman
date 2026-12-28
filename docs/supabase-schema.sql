@@ -12,12 +12,16 @@ create table if not exists public.profiles (
 
 create table if not exists public.assistants (
   user_id uuid primary key references auth.users(id) on delete cascade,
+  assistant_character text not null default 'NAIRA',
   name text not null default 'Assistant',
   language text not null default 'bn',
   relationship text not null default 'default',
   thinking_mode text not null default 'AUTO',
   updated_at bigint not null default (extract(epoch from now()) * 1000)::bigint
 );
+
+-- Existing projects created before character presets: add the column safely.
+alter table public.assistants add column if not exists assistant_character text not null default 'NAIRA';
 
 create table if not exists public.user_settings (
   user_id uuid primary key references auth.users(id) on delete cascade,

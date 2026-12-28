@@ -525,17 +525,10 @@ fun SettingsScreen(
             cloudSettingsRepository.recordChange(CloudSettingsPatch(gender = value))
             synchronizeCloudSettings()
         },
-        onSaveAssistantName = { value ->
-            state.saveAssistantName(value)
-            cloudSettingsRepository.recordChange(
-                CloudSettingsPatch(assistantName = state.assistantName)
-            )
-            synchronizeCloudSettings()
-        },
         onSaveAssistantCharacter = { value ->
             state.saveAssistantCharacter(value)
             cloudSettingsRepository.recordChange(
-                CloudSettingsPatch(assistantName = state.assistantName)
+                CloudSettingsPatch(assistantCharacter = value)
             )
             synchronizeCloudSettings()
         },

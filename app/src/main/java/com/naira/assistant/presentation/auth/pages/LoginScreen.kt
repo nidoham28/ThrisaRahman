@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.naira.assistant.core.service.SupabaseAuthService
+import com.naira.assistant.domain.settings.AssistantCharacter
 import com.naira.assistant.presentation.auth.components.AuthFieldShape
 import com.naira.assistant.presentation.auth.components.AuthFooter
 import com.naira.assistant.presentation.auth.components.AuthHeader
@@ -69,7 +70,7 @@ fun LoginScreen(
     onForgotPasswordClick: (() -> Unit)? = null,
     notice: String? = null,
     onNoticeShown: () -> Unit = {},
-    assistantName: String = "NAIRA",
+    assistantName: String = AssistantCharacter.NAIRA.displayName.uppercase(),
 ) {
     var email by rememberSaveable { mutableStateOf("") }
     // Passwords are deliberately NOT saveable: they would be written into the

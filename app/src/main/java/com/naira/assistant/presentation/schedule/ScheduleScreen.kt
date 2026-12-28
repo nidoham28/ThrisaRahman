@@ -58,6 +58,7 @@ import com.naira.assistant.core.theme.SuccessAccent
 import com.naira.assistant.core.theme.TextHigh
 import com.naira.assistant.core.theme.TextSoft
 import com.naira.assistant.core.theme.WarningAccent
+import com.naira.assistant.domain.settings.AssistantCharacter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -77,7 +78,7 @@ private const val TriggerDateFormat = "EEE, MMM d · h:mm a"
 @Composable
 fun ScheduleScreen(
     modifier: Modifier = Modifier,
-    assistantName: String = "NAIRA",
+    assistantName: String = AssistantCharacter.NAIRA.displayName.uppercase(),
     onBack: () -> Unit = {},
 ) {
     val repo = remember { SupabaseReminderRepository.getInstance() }

@@ -14,8 +14,6 @@ import com.naira.assistant.core.database.chat.ChatMessage
 import com.naira.assistant.core.database.chat.ChatSession
 import com.naira.assistant.core.database.chat.SqliteChatDatabase
 import com.naira.assistant.core.sync.SupabaseChatHistoryStore
-import com.naira.assistant.core.prompt.character.util.Character
-import com.naira.assistant.core.prompt.character.util.CharacterGender
 import com.naira.assistant.core.prompt.user.User
 import com.naira.assistant.core.service.image.InlineImage
 import com.naira.assistant.core.service.SupabaseAuthService
@@ -345,15 +343,7 @@ class AssistantViewModel(
 
     private suspend fun buildInstructions(): String {
         val configuredCharacter = assistantSettingsStorage.getCharacter()
-        val character = Character(
-            name = assistantSettingsStorage.getName(),
-            gender = when (configuredCharacter.gender.lowercase()) {
-                "female" -> CharacterGender.FEMALE
-                "male" -> CharacterGender.MALE
-                else -> CharacterGender.CUSTOM
-            },
-            background = configuredCharacter.background,
-        )
+        val character = configuredCharacter.preset
         val selectedGender = accountStorage.getGender()
         val configuredRelationship = assistantSettingsStorage.getRelationship()
         val user = User(

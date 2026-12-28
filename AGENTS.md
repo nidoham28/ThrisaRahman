@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-refactor: move the terminal files into two package trees (com.naira.assistant.sandbox for the sandbox core; com.naira.assistant.presentation.terminal for tool, settings and ui) and split the large classes into one type per short file (files, jobs, rootfs, packages, process, manager, tool, tool/result); extract the terminal policy from ToolCallDispatcher and the terminal skill from Skills, and the Settings -> Terminal flow out of SettingsScreen; replace the labeled Purpose/Mandatory trigger/No guessing/Do not use/Prerequisites tool description sections with plain prose descriptions; consolidate tool management so each *Management class owns its name, description, schema and execution, ToolRegistry registers classes only, and ToolManager replaces ToolDispatcher/ToolExecutor/BuiltInToolProviders
+refactor: separate the universal engine prompt from character presets, remove the free-form assistant name field and editor, and make each character (Naira, Venom, Jervis) a complete developer-defined preset with its own roleplay instructions, knowledge and mood range
 
 # AGENTS.md — Naira Assistant
 
@@ -563,12 +563,12 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/notify/AppVisibilityTracker.kt` | `AppVisibilityTracker` | Lifecycle callbacks tracking whether an app activity is visible | Enables correct toast-vs-notification choice |
 | `core/notify/AssistantNotifier.kt` | `AssistantNotifier`, `Delivery` | Single message-delivery surface: toast while foreground, notification otherwise, channel creation and fallback | Consistent user feedback from tools, background work and UI |
 | `core/notify/MediaNotificationController.kt` | `MediaNotificationController` | Attaches/synchronizes a Media3 media notification for the active player | Lock-screen and system media controls stay in sync with playback |
-| `core/prompt/Instructions.kt` | `Instructions` | Builds the shared XML-tagged system prompt (identity, character, skills, mood, date, rules) for chat and live turns | One source of truth for assistant behavior and prompt ordering |
-| `core/prompt/character/AssistantRegistry.kt` | `Assistant`, `AssistantRegistry` | Catalog of selectable assistant characters | Central character selection and prompt wiring |
-| `core/prompt/character/jervis/JervisPrompt.kt` | `JervisPrompt` | Character definition/prompt for Jervis | Built-in persona support |
-| `core/prompt/character/naira/NairaPrompt.kt` | `NairaPrompt` | Character definition/prompt for Naira | Default built-in persona |
-| `core/prompt/character/venom/VenomPrompt.kt` | `VenomPrompt` | Character definition/prompt for Venom | Built-in persona support |
-| `core/prompt/character/util/Character.kt` | `Character` | Character data (name, gender, background, knowledge) consumed by `Instructions` | Shared typed prompt input |
+| `core/prompt/Instructions.kt` | `Instructions` | Builds the universal engine system prompt (character block, boundaries, user, knowledge, voice, requests, persistence, tools, output contract) for chat and live turns | One source of truth for how the engine works and prompt ordering |
+| `core/prompt/character/AssistantRegistry.kt` | `AssistantRegistry` | Developer-defined character presets (`byId` with Naira fallback); adding a future character is one preset plus one voice entry | Central preset catalog and prompt wiring |
+| `core/prompt/character/jervis/JervisPrompt.kt` | `JervisPrompt` | Complete character preset for Jervis: identity, personality, behaviour, voice, moods and knowledge | Built-in character preset |
+| `core/prompt/character/naira/NairaPrompt.kt` | `NairaPrompt` | Complete character preset for Naira: identity, personality, behaviour, voice, moods and knowledge | Default built-in character preset |
+| `core/prompt/character/venom/VenomPrompt.kt` | `VenomPrompt` | Complete character preset for Venom: alien/monster identity, personality, behaviour, voice, moods and knowledge | Built-in character preset |
+| `core/prompt/character/util/Character.kt` | `Character` | Character preset data (id, name, gender, summary, instructions, knowledge) consumed by `Instructions` | Shared typed prompt input |
 | `core/prompt/character/util/CharacterGender.kt` | `CharacterGender` | Character gender enum | Typed identity for prompt and voice mapping |
 | `core/prompt/user/User.kt` | `User` | User profile/settings data passed into prompts | Personalizes replies using stored user info |
 | `core/theme/Color.kt` | `NairaColors` and color tokens | Brand and semantic colors (Aqua, Night, surfaces, text, danger) | Consistent visual identity across screens |
@@ -802,7 +802,7 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `domain/settings/ApiKeyStorage.kt` | `AssistantProvider`, `resolveSelectedProvider`, `resolveGeminiModelId`, `ApiKeyStorage` | Provider metadata (defaults/base URLs/API type), selected provider/model resolution, provider and custom-TTS key storage | Central provider configuration and credential persistence |
 | `domain/settings/AsrProviderSettingsStorage.kt` | `AsrProvider`, `AsrProviderSettings`, `AsrProviderSettingsStorage` | ASR provider settings with Keystore-encrypted local credentials | Secure, device-local ASR configuration |
 | `domain/settings/AssistantProviderInfo.kt` | `AssistantProviderApiType`, `AssistantProviderBaseUrlPolicy`, `AssistantProviderInfo` | Typed provider metadata (display name, key placeholder, default model, wire API, base-URL policy) | Keeps provider UI and request code driven by one description |
-| `domain/settings/AssistantSettingsStorage.kt` | `CharacterVoice`, `AssistantThinkingMode`, `AssistantCharacter`, `AssistantSettingsStorage` | Assistant identity, character, voice, relationship and thinking-mode preferences | Personality and behavior settings persistence |
+| `domain/settings/AssistantSettingsStorage.kt` | `CharacterVoice`, `AssistantThinkingMode`, `AssistantCharacter`, `AssistantSettingsStorage` | Developer-defined character preset selection (no free-form name), voice, relationship and thinking-mode preferences; migrates legacy saved names | Personality and behavior settings persistence |
 | `domain/settings/EmailContactStorage.kt` | `EmailContact`, `EmailContactStorage` | Saved email contacts with validation, search and per-user storage | Personal address book for the email compose tool |
 | `domain/settings/LegacySettingsCleanup.kt` | `LegacySettingsCleanup`, `isSupportedApiPreferenceKey` | Removes obsolete preference keys at startup | Clean migration from removed settings |
 | `domain/settings/RelationType.kt` | `RelationType` | Relationship style enum from platonic to intimacy, with prompt metadata | Controls assistant tone and boundaries |
@@ -893,7 +893,7 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `presentation/plugins/DescriptionScreen.kt` | `DescriptionScreen` | Detailed description page for a plugin | Explains plugin capabilities before setup |
 | `presentation/plugins/PluginsScreen.kt` | `PluginsScreen`, `MarketPlugin`, `ConfigurablePlugins` | Plugin marketplace/configuration UI; stores and syncs plugin API keys | Enables optional Weather/Cricket plugins safely |
 | `presentation/schedule/ScheduleScreen.kt` | `ScheduleScreen`, `ReminderCard` | Reminder schedule list with status pills and localized trigger formatting | Manage upcoming and completed reminders |
-| `presentation/settings/component/AssistantCards.kt` | `AssistantCardsPage`, option cards | Assistant selection cards (character/voice/persona options) and dialogs | Reusable assistant configuration UI |
+| `presentation/settings/component/AssistantCards.kt` | `AssistantCardsPage`, option cards | Assistant character preset chooser and voice/language/relationship options (no name editor) | Reusable assistant configuration UI |
 | `presentation/settings/component/ProviderKeyCards.kt` | `ProviderKeyCards` (`ProviderCardsPage`, `KeyStatus`) | Provider API key cards with READY/ERROR/MISSING status and save action | Clear provider credential management |
 | `presentation/settings/component/ProviderKeyValidator.kt` | `ProviderKeyCheck`, `ProviderKeyValidator` | Validates provider keys against provider endpoints | Prevents saving unusable keys and gives actionable errors |
 | `presentation/settings/component/SettingsComponents.kt` | `TopBar`, `RootList`, `NodeCard`, `CategoryRow`, `ItemRow`, `TrailingSwitch`, `ThemeDropdownTrailing`, etc. | Shared settings list/row/switch/top-bar building blocks | Consistent settings rendering from node trees |
@@ -904,7 +904,7 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `presentation/settings/page/SettingsPageContext.kt` | `SettingsPageContext` | State, callbacks, dialogs and sync actions passed to category builders | Decouples page definitions from screen internals |
 | `presentation/settings/page/category/AboutSettingsPage.kt` | `AboutSettingsPage` | About/version/legal category | App metadata in settings |
 | `presentation/settings/page/category/AiProvidersSettingsPage.kt` | `AiProvidersSettingsPage` | Provider cards and per-provider model ID editing | Central AI provider configuration |
-| `presentation/settings/page/category/AssistantSettingsPage.kt` | `AssistantSettingsPage` | Assistant name, character, voice, language and live model settings | Assistant behavior/persona configuration |
+| `presentation/settings/page/category/AssistantSettingsPage.kt` | `AssistantSettingsPage` | Character, voice, language and live model settings | Assistant behavior/persona configuration |
 | `presentation/settings/page/category/EmailSettingsPage.kt` | `EmailSettingsPage` | Saved email contacts management | Contact book used by compose tools |
 | `presentation/settings/page/category/PermissionsSettingsPage.kt` | `PermissionsSettingsPage` | Runtime permission overview, request actions and device-local toggles (wake word, sensitive command, remember conversations) | Transparent permission management |
 | `presentation/settings/page/category/ProfileSettingsPage.kt` | `ProfileSettingsPage` | Username, email, phone and gender profile fields | Settings profile data editing |
