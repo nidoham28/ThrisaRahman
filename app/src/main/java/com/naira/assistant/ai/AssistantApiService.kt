@@ -13,9 +13,8 @@ import com.naira.assistant.ai.koog.toKoogModel
 import com.naira.assistant.ai.model.Model
 import com.naira.assistant.ai.model.ModelAbility
 import com.naira.assistant.ai.model.ModelRegistry
-import com.naira.assistant.ai.memory.KoogMemoryRequest
-import com.naira.assistant.ai.memory.SqliteMemoryStorage
 import com.naira.assistant.ai.util.ImageEncodeCache
+import com.naira.assistant.core.tools.memory.withMemoryContext
 import com.naira.assistant.core.tools.skill.withSkillCatalog
 import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.AssistantThinkingMode
@@ -40,8 +39,6 @@ import me.rerere.tts.provider.TTSProviderSetting
 class AssistantApiService(context: Context) : AutoCloseable {
     private val appContext = context.applicationContext
 
-    private val memoryStorage: SqliteMemoryStorage by lazy { SqliteMemoryStorage.getInstance(appContext) }
-
     init {
         ImageEncodeCache.init(appContext.cacheDir)
     }
@@ -65,7 +62,8 @@ class AssistantApiService(context: Context) : AutoCloseable {
         maxSteps: Int = MAX_AGENT_STEPS,
         maxParallelToolCalls: Int = MAX_PARALLEL_TOOL_CALLS,
         toolTimeoutMillis: Long = TOOL_TIMEOUT_MILLIS,
-        memoryNamespace: String? = null,
+        /** Saved Markdown memory category files, or empty when memory is off/empty. */
+        memoryContext: String = "",
         /** Compact `<available_skills>` catalog, already filtered to offered tools, or empty. */
         skillCatalog: String = "",
         /** Tool name → what to tell a user who asks for it while it is switched off. */
@@ -107,6 +105,7 @@ class AssistantApiService(context: Context) : AutoCloseable {
                 systemPrompt
                     .withToolCapabilityNotice(supportsTools)
                     .withSkillCatalog(skillCatalog)
+                    .withMemoryContext(memoryContext)
                     .let { prompt ->
                         resolvedRequest?.interpretation
                             ?.let { prompt.withRequestInterpretation(it) }
@@ -142,9 +141,6 @@ class AssistantApiService(context: Context) : AutoCloseable {
                     toolTimeoutMillis = toolTimeoutMillis,
                     retryPolicy = RetryPolicy.NETWORK,
                     googleThoughtSignatures = googleThoughtSignatures,
-                    memory = memoryNamespace?.let { namespace ->
-                        KoogMemoryRequest(storage = memoryStorage, namespace = namespace)
-                    },
                 )
                 var finished: AgentEvent.Finished? = null
                 flow<AgentEvent> {

@@ -350,7 +350,7 @@ class AssistantApiServiceTest {
             "get_current_time", "get_device_info", "control_flashlight",
             "compose_email", "compose_text_message", "share_text",
             "shell_exec", "file_write",
-            "create_memory", "delete_memory",
+            "memory_remember", "memory_write", "memory_delete",
         )
 
         assertTrue(protectedTools.all { it in ToolRegistry.settingsPermissionRequiredNames })

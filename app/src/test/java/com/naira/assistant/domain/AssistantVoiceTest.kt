@@ -19,7 +19,7 @@ class AssistantVoiceTest {
         )
         assertEquals(3, characters.map { it.voice.geminiVoiceName }.distinct().size)
         assertEquals(2, characters.map { it.gender }.distinct().size)
-        assertTrue(characters.all { it.preset.instructions.isNotBlank() })
+        assertTrue(characters.all { it.preset.build().isNotBlank() })
         assertTrue(characters.all { it.preset.summary.isNotBlank() })
         assertTrue(characters.all { it.preset.knowledge.isNotEmpty() })
     }
@@ -37,27 +37,28 @@ class AssistantVoiceTest {
 
     @Test
     fun `character presets are individual and include roleplay identity`() {
-        val naira = AssistantCharacter.NAIRA.preset
-        val venom = AssistantCharacter.VENOM.preset
-        val jervis = AssistantCharacter.JERVIS.preset
+        val naira = AssistantCharacter.NAIRA.preset.build()
+        val venom = AssistantCharacter.VENOM.preset.build()
+        val jervis = AssistantCharacter.JERVIS.preset.build()
 
-        assertTrue(naira.instructions.contains("real human"))
-        assertTrue(jervis.instructions.contains("real human"))
-        assertTrue(venom.instructions.contains("real monster"))
-        assertEquals(3, setOf(naira.instructions, venom.instructions, jervis.instructions).size)
-        assertTrue(naira.instructions.contains("Naira Rahman"))
-        assertTrue(jervis.instructions.contains("Jervis"))
-        assertTrue(venom.instructions.contains("Venom"))
+        assertTrue(naira.contains("real human"))
+        assertTrue(jervis.contains("real human"))
+        assertTrue(venom.contains("real monster"))
+        assertEquals(3, setOf(naira, venom, jervis).size)
+        assertTrue(naira.contains("Naira Rahman"))
+        assertTrue(jervis.contains("Jervis"))
+        assertTrue(venom.contains("Venom"))
     }
 
     @Test
     fun `character instructions carry no engine or output contract rules`() {
         AssistantRegistry.presets.forEach { preset ->
-            assertFalse(preset.instructions.contains("<instructions>"))
-            assertFalse(preset.instructions.contains("Return exactly one JSON object"))
-            assertFalse(preset.instructions.contains("Never invent a tool"))
-            assertFalse(preset.instructions.contains("<output>"))
-            assertFalse(preset.instructions.contains("show_notification"))
+            val instructions = preset.build()
+            assertFalse(instructions.contains("<instructions>"))
+            assertFalse(instructions.contains("Return exactly one JSON object"))
+            assertFalse(instructions.contains("Never invent a tool"))
+            assertFalse(instructions.contains("<output>"))
+            assertFalse(instructions.contains("show_notification"))
         }
     }
 

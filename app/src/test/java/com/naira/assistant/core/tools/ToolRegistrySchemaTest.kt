@@ -80,8 +80,7 @@ class ToolRegistrySchemaTest {
             "create_reminder", "read_reminder", "update_reminder", "delete_reminder",
             "list_reminders", "search_reminders", "snooze_reminder", "mark_reminder_done",
             // Memory
-            "create_memory", "read_memory", "update_memory", "delete_memory",
-            "list_memories", "search_memories",
+            "memory_remember", "memory_list", "memory_read", "memory_write", "memory_edit", "memory_delete",
             // Device
             "get_current_time", "get_device_info", "control_flashlight", "control_bluetooth",
             "control_wifi", "check_app_installed",

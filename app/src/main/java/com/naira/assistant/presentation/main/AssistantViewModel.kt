@@ -17,7 +17,6 @@ import com.naira.assistant.core.sync.SupabaseChatHistoryStore
 import com.naira.assistant.core.prompt.user.User
 import com.naira.assistant.core.service.image.InlineImage
 import com.naira.assistant.core.service.SupabaseAuthService
-import com.naira.assistant.ai.memory.SqliteMemoryStorage
 import com.naira.assistant.core.sync.SupabaseApiKeyStore
 import com.naira.assistant.tool.ToolManager
 import com.naira.assistant.domain.tool.ToolExecutionResult
@@ -25,12 +24,14 @@ import com.naira.assistant.domain.tool.parseToolArguments
 import com.naira.assistant.core.tools.skill.SkillManager
 import com.naira.assistant.core.tools.skill.SkillOffer
 import com.naira.assistant.core.tools.skill.withSkillCatalog
+import com.naira.assistant.core.tools.memory.MemoryManager
+import com.naira.assistant.core.tools.memory.MemoryOffer
+import com.naira.assistant.core.tools.memory.withMemoryContext
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.AssistantProvider
 import com.naira.assistant.domain.settings.AssistantProviderBaseUrlPolicy
 import com.naira.assistant.domain.settings.AssistantThinkingMode
 import com.naira.assistant.domain.settings.SensitiveContentSettingsStorage
-import com.naira.assistant.domain.settings.LongTermMemorySettingsStorage
 import com.naira.assistant.domain.settings.AccountSettingsStorage
 import com.naira.assistant.domain.settings.AssistantLanguage
 import com.naira.assistant.domain.settings.AssistantSettingsStorage
@@ -111,7 +112,6 @@ private data class AgentRunContext(
     val requestGeneration: Long,
     val attachedImage: InlineImage.Loaded?,
     val resolvedRequest: ResolvedRequest? = null,
-    val memoryNamespace: String? = null,
     var generatedImageUri: String? = null,
     var generatedImageSavedTo: String? = null,
 )
@@ -275,7 +275,6 @@ class AssistantViewModel(
     private val chatHistorySync = SupabaseChatHistoryStore()
     private val apiKeyStorage = ApiKeyStorage(appContext)
     private val sensitiveContentSettingsStorage = SensitiveContentSettingsStorage(appContext)
-    private val longTermMemorySettings = LongTermMemorySettingsStorage(appContext)
     private val authService = SupabaseAuthService()
     private val apiKeySync = SupabaseApiKeyStore()
     private val modelHistory = mutableListOf<AgentMessage>()
@@ -343,19 +342,29 @@ class AssistantViewModel(
 
     private suspend fun buildInstructions(): String {
         val configuredCharacter = assistantSettingsStorage.getCharacter()
-        val character = configuredCharacter.preset
+        val baseCharacter = configuredCharacter.preset
         val selectedGender = accountStorage.getGender()
         val configuredRelationship = assistantSettingsStorage.getRelationship()
         val user = User(
             username = accountStorage.getUserName().takeIf(String::isNotBlank),
             gender = selectedGender.label.takeUnless { selectedGender == Gender.UNSPECIFIED },
+            email = accountStorage.getEmail().takeIf(String::isNotBlank),
+            phoneNumber = accountStorage.getPhoneNumber().takeIf(String::isNotBlank),
+        )
+        val character = baseCharacter.copy(
+            language = activeLanguage.label,
+            supportedLanguages = AssistantLanguage.entries.map { it.label },
+            relationship = "${configuredRelationship.title}: ${configuredRelationship.description}",
+            currentMood = _currentSessionMood.value ?: baseCharacter.currentMood,
+            supportedMoods = assistantMoods,
+            contentMode = com.naira.assistant.core.prompt.character.util.ContentMode.forRelationship(
+                isRomantic = configuredRelationship.isRomantic,
+                isMature = configuredRelationship.isMature,
+            ),
         )
         return Instructions(
             character = character,
             user = user,
-            language = activeLanguage.label,
-            relationship = "${configuredRelationship.title}: ${configuredRelationship.description}",
-            moodLabels = assistantMoods,
         ).build()
     }
 
@@ -375,6 +384,23 @@ class AssistantViewModel(
             throw e
         } catch (t: Exception) {
             Log.w(TAG, "Couldn't load skills catalog", t)
+            ""
+        }
+    }
+
+    /**
+     * Loads the saved Markdown memory category files for the next turn, or an empty string when
+     * memory is switched off. A failed read costs the turn its extra context, never the reply.
+     */
+    private suspend fun memoryForTurn(): String {
+        if (!MemoryOffer.isEnabled(appContext)) return ""
+        return try {
+            val userId = authService.currentUser()?.uid
+            withContext(Dispatchers.IO) { MemoryManager(appContext, userId).promptMemory() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Exception) {
+            Log.w(TAG, "Couldn't load memory files", t)
             ""
         }
     }
@@ -422,7 +448,9 @@ class AssistantViewModel(
     /** System instruction for the live session, identical to the text pipeline's. */
     suspend fun liveInstructions(): String {
         activeLanguage = assistantSettingsStorage.getLanguage()
-        return buildInstructions().withSkillCatalog(skillCatalogForTurn())
+        return buildInstructions()
+            .withSkillCatalog(skillCatalogForTurn())
+            .withMemoryContext(memoryForTurn())
     }
 
     /**
@@ -673,11 +701,6 @@ class AssistantViewModel(
                             current = message,
                             previousUserTurn = lastUserText(modelHistory),
                         ),
-                        memoryNamespace = if (longTermMemorySettings.isEnabled()) {
-                            SqliteMemoryStorage.namespaceFor(accountUserId)
-                        } else {
-                            null
-                        },
                     )
                 )
             } catch (e: CancellationException) {
@@ -1006,7 +1029,7 @@ class AssistantViewModel(
             reasoningLevel = context.reasoningLevel,
             providerBaseUrl = context.providerBaseUrl,
             resolvedRequest = context.resolvedRequest,
-            memoryNamespace = context.memoryNamespace,
+            memoryContext = memoryForTurn(),
             skillCatalog = skillCatalogForTurn(),
             unavailableToolGuidance = ToolManager.unavailableToolGuidance(appContext),
         ).collect { event ->

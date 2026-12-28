@@ -1,13 +1,13 @@
 package com.naira.assistant.tool
 
 import com.naira.assistant.domain.tool.ToolDefinition
+import com.naira.assistant.presentation.memories.MemoryManagement
 import com.naira.assistant.presentation.skills.SkillManagement
 import com.naira.assistant.presentation.terminal.tool.TerminalManagement
 import com.naira.assistant.tool.builtin.AlarmManagement
 import com.naira.assistant.tool.builtin.CalendarManagement
 import com.naira.assistant.tool.builtin.CommunicateManagement
 import com.naira.assistant.tool.builtin.DeviceManagement
-import com.naira.assistant.tool.builtin.MemoryManagement
 import com.naira.assistant.tool.builtin.MultimediaManagement
 import com.naira.assistant.tool.builtin.NairaInformation
 import com.naira.assistant.tool.builtin.NotesManagement

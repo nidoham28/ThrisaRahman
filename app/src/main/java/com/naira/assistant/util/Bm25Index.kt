@@ -5,10 +5,10 @@ import kotlin.math.ln
 /**
  * Keyword scoring shared by everything the model searches by goal.
  *
- * Both [com.naira.assistant.tool.util.ToolSearchEngine] (app tools) and the memory search ranker
- * rank documents with the same BM25 maths, so a query that finds a tool also finds related
- * memories. Keeping one implementation means the two search paths can never drift into ranking
- * the same wording differently.
+ * Both [com.naira.assistant.tool.util.ToolSearchEngine] (app tools) and the skill catalog use the
+ * same BM25 maths, so a query that finds a tool also finds a related skill. Keeping one
+ * implementation means the search paths can never drift into ranking the same wording
+ * differently.
  *
  * Documents are token lists, so callers decide what text represents an entry.
  */

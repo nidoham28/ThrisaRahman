@@ -144,4 +144,29 @@ class AssistantMoodTest {
             ),
         )
     }
+
+    @Test
+    fun `mood catalog covers crying anger and every human feeling family`() {
+        assertTrue(
+            assistantMoods.containsAll(
+                listOf(
+                    "Crying", "Tearful", "Sobbing", "Sad", "Grieving", "Angry",
+                    "Furious", "Resentful", "Seething", "Grumpy", "Sullen",
+                ),
+            ),
+        )
+        assertEquals(
+            assistantMoods.size,
+            assistantMoods.map(String::lowercase).distinct().size,
+        )
+    }
+
+    @Test
+    fun `every mood label has a short home caption`() {
+        assistantMoods.forEach { mood ->
+            val caption = assistantMoodCaption(mood)
+            assertTrue("Missing caption for $mood", caption != "Feeling something")
+            assertTrue("Caption too long for $mood", caption.split(' ').size <= 4)
+        }
+    }
 }

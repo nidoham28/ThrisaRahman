@@ -1,7 +1,6 @@
 package com.naira.assistant.tool
 
 import android.content.Context
-import com.naira.assistant.ai.memory.SqliteMemoryStorage
 import com.naira.assistant.core.database.alarm.SqliteAlarmDatabase
 import com.naira.assistant.core.database.note.SqliteNoteDatabase
 import com.naira.assistant.core.database.todo.SqliteTodoDatabase
@@ -59,17 +58,9 @@ class ToolEnvironment(context: Context) {
         CricketToolExecutor(appContext)
     }
 
-    val memoryStorage: SqliteMemoryStorage by lazy {
-        SqliteMemoryStorage.getInstance(appContext)
-    }
-
     val emailContacts: EmailContactStorage get() = emailContactStorage
 
     val currentUserId: String? get() = authService.currentUser()?.uid
-
-    /** The long-term memory namespace for the signed-in user, or the shared device scope. */
-    val memoryNamespace: String
-        get() = SqliteMemoryStorage.namespaceFor(currentUserId)
 
     /** The signed-in user's WeatherAPI key, or an empty string before one is configured. */
     val weatherApiKey: String

@@ -1,4 +1,4 @@
-package com.naira.assistant.core.tools.skill
+package com.naira.assistant.core.tools
 
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -6,13 +6,14 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Atomically persists the skill description map (`skill_meta.json`) beside the Markdown files.
+ * Atomically persists a description map (`skill_meta.json` or `memory_meta.json`) beside the
+ * Markdown files.
  *
  * Every write goes to a temporary file, fsyncs, moves the current file to `.bak`, renames the
  * temporary over the target and removes the backup. An interrupted commit is recovered on the next
  * read: the backup is restored when the target is missing, and stale temporary files are dropped.
  */
-internal class DescriptionMetadataStore(
+class DescriptionMetadataStore(
     private val metadataFile: File,
     private val json: Json,
 ) {

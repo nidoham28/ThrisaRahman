@@ -51,8 +51,8 @@ internal object PermissionsSettingsPage : CategoryNameUi() {
                     id = "remember-conversations",
                     title = "Remember conversations",
                     subtitle = if (context.state.longTermMemoryEnabled)
-                        "New messages are saved locally and recalled when relevant"
-                    else "Nothing new is saved or recalled; existing memories stay",
+                        "Markdown memory categories are shared with the model and it can update them"
+                    else "Hidden from the model; saved memory files stay on this device",
                     icon = Icons.Outlined.Psychology,
                     onClick = {
                         context.onToggleLongTermMemory(!context.state.longTermMemoryEnabled)
