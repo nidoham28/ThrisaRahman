@@ -3,6 +3,7 @@ package com.naira.assistant.sandbox.manager
 import com.naira.assistant.sandbox.RootfsInstallPhase
 import com.naira.assistant.sandbox.SandboxDistribution
 import com.naira.assistant.sandbox.SandboxMirror
+import com.naira.assistant.sandbox.download.DownloadProgress
 import com.naira.assistant.sandbox.files.SandboxPathResolver
 import com.naira.assistant.sandbox.files.SandboxTreeDeletion
 import com.naira.assistant.sandbox.rootfs.ProotRootfsInstaller
@@ -34,7 +35,7 @@ internal class RootfsInstallation(
         mirror: SandboxMirror,
         alreadyComplete: () -> Boolean,
         phase: (RootfsInstallPhase) -> Unit,
-        progress: (Float?) -> Unit,
+        progress: (DownloadProgress?) -> Unit,
         output: (String) -> Unit,
     ): Boolean {
         val destination = layout.rootfs(distribution)

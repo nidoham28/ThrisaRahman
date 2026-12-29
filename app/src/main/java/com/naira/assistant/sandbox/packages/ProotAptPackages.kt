@@ -1,6 +1,7 @@
 package com.naira.assistant.sandbox.packages
 
 import com.naira.assistant.sandbox.SandboxManager
+import com.naira.assistant.sandbox.download.DownloadProgress
 import com.naira.assistant.sandbox.files.SandboxPathResolver
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -34,7 +35,11 @@ internal class ProotAptPackages(
         emptyList()
     }
 
-    suspend fun install(name: String, onProgress: (String) -> Unit = {}): Boolean {
+    suspend fun install(
+        name: String,
+        onProgress: (String) -> Unit = {},
+        onDownloadProgress: (DownloadProgress?) -> Unit = {},
+    ): Boolean {
         lastError = null
         val requested = validate(name, onProgress) ?: return false
         return try {
@@ -50,7 +55,12 @@ internal class ProotAptPackages(
             if (available.exitCode != 0 || !exact) {
                 return fail(available, "Package not found: $requested", onProgress)
             }
-            val result = run("--assume-yes --no-remove install -- ${ShellQuote.wrap(operand)}", 300_000, onProgress)
+            val result = run(
+                "--assume-yes --no-remove install -- ${ShellQuote.wrap(operand)}",
+                300_000,
+                onProgress,
+                onDownloadProgress,
+            )
             if (result.exitCode != 0) return fail(result, "Install failed", onProgress)
             if (DpkgStatus.readInstalled(rootfsDir).none { AptPackageNames.matches(requested, it.info.name) }) {
                 lastError = "Package was not installed: $requested"
@@ -110,7 +120,10 @@ internal class ProotAptPackages(
     }
 
     /** A partial transaction reports its observed version changes and retains its failure in lastError. */
-    suspend fun upgrade(onProgress: (String) -> Unit = {}): Int {
+    suspend fun upgrade(
+        onProgress: (String) -> Unit = {},
+        onDownloadProgress: (DownloadProgress?) -> Unit = {},
+    ): Int {
         lastError = null
         val before = try {
             prepare()
@@ -121,7 +134,12 @@ internal class ProotAptPackages(
         }
         try {
             if (!update(onProgress)) return 0
-            val result = run("--assume-yes --no-remove upgrade", 600_000, onProgress)
+            val result = run(
+                "--assume-yes --no-remove upgrade",
+                600_000,
+                onProgress,
+                onDownloadProgress,
+            )
             if (result.exitCode != 0) fail(result, "Upgrade failed", onProgress)
         } catch (error: Exception) {
             failure(error, onProgress)
@@ -148,7 +166,19 @@ internal class ProotAptPackages(
         arguments: String,
         timeoutMs: Int,
         onProgress: (String) -> Unit,
-    ): SandboxManager.SandboxResult = runner.run("$apt $arguments", timeoutMs, onProgress, "apt-get")
+        onDownloadProgress: (DownloadProgress?) -> Unit = {},
+    ): SandboxManager.SandboxResult {
+        val result = runner.run("$apt $arguments", timeoutMs, { line ->
+            val percent = AptProgress.percent(line)
+            if (percent != null) {
+                onDownloadProgress(DownloadProgress(percent / 100f, totalBytes = 100L, downloadedBytes = percent.toLong()))
+            } else {
+                onProgress(line)
+            }
+        }, "apt-get")
+        onDownloadProgress(null)
+        return result
+    }
 
     private fun fail(result: SandboxManager.SandboxResult, fallback: String, onProgress: (String) -> Unit): Boolean {
         lastError = result.stderr.ifBlank { result.stdout }.ifBlank { "$fallback (exit ${result.exitCode})" }

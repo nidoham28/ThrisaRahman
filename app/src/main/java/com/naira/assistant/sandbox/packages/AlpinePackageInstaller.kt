@@ -1,6 +1,7 @@
 package com.naira.assistant.sandbox.packages
 
 import com.naira.assistant.sandbox.SandboxManager
+import com.naira.assistant.sandbox.download.DownloadProgress
 import java.io.File
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -18,6 +19,7 @@ internal class AlpinePackageInstaller(
         packages: Map<String, FullPkgEntry>,
         timeoutMs: Int,
         onProgress: (String) -> Unit,
+        onDownloadProgress: (DownloadProgress?) -> Unit = {},
     ): SandboxManager.SandboxResult {
         val tmpDir = File(rootfsDir, "tmp/naira-apk-${java.util.UUID.randomUUID()}")
         check(tmpDir.mkdirs()) { "Cannot create package staging directory" }
@@ -39,6 +41,7 @@ internal class AlpinePackageInstaller(
                             expectedBytes = entry.sizeBytes.takeIf { it > 0L },
                             expectedChecksum = entry.checksum.takeIf { it.isNotBlank() },
                             onProgress = onProgress,
+                            onDownloadProgress = onDownloadProgress,
                         )
                     } catch (error: Exception) {
                         cached.delete()

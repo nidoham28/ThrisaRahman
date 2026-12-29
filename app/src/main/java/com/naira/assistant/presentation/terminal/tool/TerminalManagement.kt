@@ -55,7 +55,11 @@ object TerminalManagement : ToolManagement() {
             action = TerminalAction.shell_job_get,
             description = "Reads the current state and output of one durable terminal job by job_id. Use a job_id returned by shell_exec with background=true or shell_job_list.",
             parameters = ToolParameters(
-                properties = mapOf("job_id" to ToolProperty("string", "Durable job id.")),
+                properties = mapOf(
+                    "job_id" to ToolProperty("string", "Durable job id."),
+                    "head_lines" to ToolProperty("integer", "Optional: return only the first N output lines."),
+                    "tail_lines" to ToolProperty("integer", "Optional: return only the last N output lines."),
+                ),
                 required = listOf("job_id"),
             ),
         ),

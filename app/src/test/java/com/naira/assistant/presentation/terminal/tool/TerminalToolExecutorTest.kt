@@ -4,6 +4,7 @@ import com.naira.assistant.sandbox.RootfsInstallPhase
 import com.naira.assistant.sandbox.SandboxDistribution
 import com.naira.assistant.sandbox.SandboxManager
 import com.naira.assistant.sandbox.SandboxSharedStorageAccess
+import com.naira.assistant.sandbox.download.DownloadProgress
 import com.naira.assistant.presentation.terminal.tool.result.ShellFileEdit
 import com.naira.assistant.presentation.terminal.tool.result.ShellFileEditResult
 import com.naira.assistant.presentation.terminal.tool.result.ShellFileReadResult
@@ -219,6 +220,69 @@ class TerminalToolExecutorTest {
         assertTrue(job.isCancelled)
     }
 
+    @Test
+    fun `a background shell command without a timeout gets the full background runtime cap`() = runTest {
+        val manager = FakeSandboxManager().apply { installed = true }
+
+        TerminalToolExecutor.executeWith(
+            call("shell_exec", "command" to "long-task", "background" to true),
+        ) { manager }
+
+        assertEquals(
+            "A background job must not silently inherit the 30s foreground wait as its runtime cap.",
+            TerminalCallBudget.BACKGROUND_JOB_MAX_MS,
+            manager.startedTimeouts.single(),
+        )
+
+        TerminalToolExecutor.executeWith(
+            call("shell_exec", "command" to "quick-task", "background" to true, "timeout_ms" to 60_000),
+        ) { manager }
+        assertEquals(60_000, manager.startedTimeouts.last())
+    }
+
+    @Test
+    fun `a foreground command's wait budget is separate from the job runtime cap`() = runTest {
+        val manager = FakeSandboxManager().apply { installed = true }
+
+        TerminalToolExecutor.executeWith(call("shell_exec", "command" to "echo hi")) { manager }
+
+        // A foreground run is a bounded wait on a durable job, so the job keeps the 2h runtime cap.
+        assertEquals(TerminalCallBudget.BACKGROUND_JOB_MAX_MS, manager.startedTimeouts.single())
+    }
+
+    @Test
+    fun `an expired wait keeps the partial output snapshot from the running job`() = runBlocking {
+        val manager = FakeSandboxManager().apply {
+            installed = true
+            jobState = "running"
+        }
+
+        val outcome = TerminalToolExecutor.executeWith(
+            call("shell_exec", "command" to "sleep 60", "timeout_ms" to 1),
+        ) { manager }
+
+        val envelope = json(outcome.envelope)
+        assertEquals("running", envelope.string("state"))
+        assertEquals("hi\n", envelope.string("output"))
+    }
+
+    @Test
+    fun `oversized model-facing output is bounded and says where the full result lives`() = runTest {
+        val manager = FakeSandboxManager().apply {
+            installed = true
+            jobOutput = "x".repeat(150_000)
+        }
+
+        val outcome = TerminalToolExecutor.executeWith(call("shell_exec", "command" to "big")) { manager }
+
+        val envelope = json(outcome.envelope)
+        val result = envelope.getValue("result").jsonObject
+        assertEquals(150_000, result.string("output").length)
+        assertTrue(outcome.modelText.length <= 49_000)
+        assertTrue(outcome.modelText.contains("truncated"))
+        assertTrue(outcome.modelText.contains("file_read"))
+    }
+
     // ── helpers ───────────────────────────────────────────────
 
     private fun call(action: String, vararg args: Pair<String, Any?>): JsonObject =
@@ -228,6 +292,7 @@ class TerminalToolExecutorTest {
                 when (value) {
                     is String -> put(key, value)
                     is Int -> put(key, value)
+                    is Boolean -> put(key, value)
                     else -> error("Unsupported test argument $key=$value")
                 }
             }
@@ -237,22 +302,25 @@ class TerminalToolExecutorTest {
     private class FakeSandboxManager : SandboxManager {
         var installed = false
         var jobState = "succeeded"
+        var jobOutput = "hi\n"
         var sharedStorage: String? = null
 
         val started = mutableListOf<Pair<String, String>>()
+        val startedTimeouts = mutableListOf<Int>()
         private val jobs = mutableMapOf<String, String>()
 
         override var lastError: String? = null
         override var pendingPkgName: String = ""
 
-        override val distribution = MutableStateFlow(SandboxDistribution.ALPINE)
+        override val distribution = MutableStateFlow(SandboxDistribution.DEBIAN)
         override val terminalOutput = MutableStateFlow("")
         override val packageList = MutableStateFlow<List<SandboxManager.PackageInfo>>(emptyList())
         override val snackbarMessage: Flow<String> = emptyFlow()
         override val isBusy = MutableStateFlow(false)
         override val isInstallingRootfs = MutableStateFlow(false)
-        override val downloadProgress = MutableStateFlow<Float?>(null)
+        override val downloadProgress = MutableStateFlow<DownloadProgress?>(null)
         override val rootfsPhase = MutableStateFlow<RootfsInstallPhase?>(null)
+        override val packageOperation = MutableStateFlow<String?>(null)
 
         override suspend fun isAvailable(): Boolean {
             if (!installed) lastError = "Sandbox rootfs not installed"
@@ -270,13 +338,14 @@ class TerminalToolExecutorTest {
             description: String,
         ): String {
             started += command to workdir
+            startedTimeouts += timeoutMs
             val id = UUID.randomUUID().toString()
             val payload = buildJsonObject {
                 put("job_id", id)
                 put("server", "Local Sandbox")
                 put("command", command)
                 put("description", description)
-                put("output", "hi\n")
+                put("output", jobOutput)
                 put("state", jobState)
                 put("exit_code", if (jobState == "succeeded") 0 else null)
                 put("timeout_ms", timeoutMs)
@@ -326,10 +395,10 @@ class TerminalToolExecutorTest {
         override fun removePackage(name: String) = Unit
         override fun upgradePackages() = Unit
         override suspend fun install(): Boolean = true
-        override suspend fun apkInstall(packageName: String, onProgress: (String) -> Unit): Boolean = false
-        override suspend fun apkUpgrade(onProgress: (String) -> Unit): Int = 0
-        override suspend fun apkList(): List<SandboxManager.PackageInfo> = emptyList()
-        override suspend fun apkDelete(packageName: String): Boolean = false
+        override suspend fun packageInstall(packageName: String, onProgress: (String) -> Unit): Boolean = false
+        override suspend fun packageUpgrade(onProgress: (String) -> Unit): Int = 0
+        override suspend fun installedPackages(): List<SandboxManager.PackageInfo> = emptyList()
+        override suspend fun packageDelete(packageName: String): Boolean = false
         override suspend fun getDiskUsageMB(): Long = 0L
         override suspend fun reset(): Boolean = true
         override fun getSandboxHomeDir(): File? = null

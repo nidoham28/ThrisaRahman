@@ -19,7 +19,7 @@
     <string name="auth_email_confirmed_sign_in">Email link opened. Sign in to continue.</string>
     <string name="auth_callback_incomplete">Authentication link is incomplete</string>
     <!-- Local Terminal (PRoot sandbox) -->
-    <string name="sandbox_distribution_busy">Stop running sandbox jobs and wait for current operations to finish before switching distributions.</string>
+    <string name="sandbox_distribution_busy">Only one Linux environment is supported. Reset the installed environment before choosing another distribution.</string>
     <string name="sandbox_snackbar_installed">Installed %s</string>
     <string name="sandbox_snackbar_install_failed">Failed to install %s</string>
     <string name="sandbox_snackbar_removed">Removed %s</string>

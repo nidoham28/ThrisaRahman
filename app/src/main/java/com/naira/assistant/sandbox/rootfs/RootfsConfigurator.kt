@@ -68,8 +68,8 @@ internal object RootfsConfigurator {
 
     /**
      * Repairs a rootfs installed while the guest repositories still used HTTPS: TLS verification
-     * inside the guest kept failing, so apt never fetched an index and no package could install.
-     * Rewriting the known hosts keeps apt/apk GPG signature checks intact.
+     * inside the guest kept failing, so apt/apk never fetched an index and no package could be
+     * installed. Rewriting the known hosts keeps apt/apk GPG signature checks intact.
      */
     fun usePlainHttp(rootfs: File) {
         listOf("etc/apt/sources.list", "etc/apk/repositories").forEach { relative ->

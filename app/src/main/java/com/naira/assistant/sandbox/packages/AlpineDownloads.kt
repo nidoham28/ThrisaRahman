@@ -1,5 +1,6 @@
 package com.naira.assistant.sandbox.packages
 
+import com.naira.assistant.sandbox.download.DownloadProgress
 import com.naira.assistant.sandbox.download.DownloadRequest
 import com.naira.assistant.sandbox.download.SandboxDownloader
 import java.io.File
@@ -22,22 +23,29 @@ internal class AlpineDownloads(
         expectedBytes: Long? = null,
         expectedChecksum: String? = null,
         onProgress: (String) -> Unit,
+        onDownloadProgress: (DownloadProgress?) -> Unit = {},
     ) {
-        downloader.download(
-            DownloadRequest(
-                sources = sourcesFor(url),
-                destination = destination,
-                expectedBytes = expectedBytes,
-                validate = { file ->
-                    if (expectedBytes != null && file.length() != expectedBytes) {
-                        "Package size mismatch: expected $expectedBytes bytes, got ${file.length()}"
-                    } else {
-                        ApkArchiveVerifier.mismatch(file, expectedChecksum)
-                    }
-                },
-                onLog = { onProgress(it.trimEnd('\n')) },
-            ),
-        )
+        try {
+            downloader.download(
+                DownloadRequest(
+                    sources = sourcesFor(url),
+                    destination = destination,
+                    expectedBytes = expectedBytes,
+                    validate = { file ->
+                        if (expectedBytes != null && file.length() != expectedBytes) {
+                            "Package size mismatch: expected $expectedBytes bytes, got ${file.length()}"
+                        } else {
+                            ApkArchiveVerifier.mismatch(file, expectedChecksum)
+                        }
+                    },
+                    onProgress = onDownloadProgress,
+                    onLog = { onProgress(it.trimEnd('\n')) },
+                ),
+            )
+        } finally {
+            // A completed or failed transfer must never leave its percentage on screen.
+            onDownloadProgress(null)
+        }
     }
 
     /** Host downloads use HTTPS even when the guest repository URL is plain HTTP. */

@@ -46,19 +46,27 @@ internal object ShellModelText {
         if (toolName !in PLAIN_TEXT_SHELL_TOOLS) return json
         val args = ShellArgs.parse(arguments)
         val searchRoot = ShellArgs.string(args, "path").takeIf { toolName == "file_glob" || toolName == "file_grep" }
+        val head = headLines(arguments)?.coerceAtMost(ShellLimits.OUTPUT_LINE_SELECTION_MAX)
+        val tail = tailLines(arguments)?.coerceAtMost(ShellLimits.OUTPUT_LINE_SELECTION_MAX)
         val text = of(
             toolName = toolName,
             json = json,
-            tailLines = tailLines(arguments),
+            tailLines = tail,
             searchRoot = searchRoot,
-            headLines = headLines(arguments),
+            headLines = head,
         ) ?: return json
-        val requested = ShellArgs.string(args, "context").toIntOrNull()
-        return if (toolName == "file_grep" && requested != null && requested !in 0..ShellLimits.GREP_MAX_CONTEXT_LINES) {
-            "context: ${requested.coerceIn(0, ShellLimits.GREP_MAX_CONTEXT_LINES)} (requested $requested)\n$text"
-        } else {
-            text
+        val notices = buildList {
+            val requestedContext = ShellArgs.string(args, "context").toIntOrNull()
+            if (toolName == "file_grep" && requestedContext != null &&
+                requestedContext !in 0..ShellLimits.GREP_MAX_CONTEXT_LINES
+            ) {
+                add("context: ${requestedContext.coerceIn(0, ShellLimits.GREP_MAX_CONTEXT_LINES)} (requested $requestedContext)")
+            }
+            if (selectorClamped(arguments)) {
+                add("line selection capped at ${ShellLimits.OUTPUT_LINE_SELECTION_MAX} lines")
+            }
         }
+        return if (notices.isEmpty()) text else notices.joinToString("\n", postfix = "\n") + text
     }
 
     fun tailLines(arguments: String): Int? =
@@ -66,6 +74,15 @@ internal object ShellModelText {
 
     fun headLines(arguments: String): Int? =
         ShellArgs.string(ShellArgs.parse(arguments), "head_lines").toIntOrNull()?.takeIf { it > 0 }
+
+    /** Whether a result selector asks for so many lines that it is clamped before rendering. */
+    fun selectorClamped(arguments: String): Boolean {
+        val parsed = ShellArgs.parse(arguments)
+        return listOf("head_lines", "tail_lines").any { key ->
+            val requested = ShellArgs.string(parsed, key).toIntOrNull() ?: return@any false
+            requested > ShellLimits.OUTPUT_LINE_SELECTION_MAX
+        }
+    }
 
     /**
      * Model-facing plain text for the sandbox shell and file tools. The JSON envelope stays the

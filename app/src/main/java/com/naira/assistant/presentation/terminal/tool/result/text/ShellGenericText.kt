@@ -62,16 +62,21 @@ internal object ShellGenericText {
             val lines = body.removeSuffix("\n").split('\n')
             val head = (headLines ?: 0).coerceIn(0, lines.size)
             val tail = (tailLines ?: 0).coerceIn(0, lines.size)
-            val omitted = (lines.size.toLong() - head - tail).coerceAtLeast(0).toInt()
-            if (omitted > 0) {
+            val remaining = (lines.size - head - tail).coerceAtLeast(0)
+            if (remaining > 0) {
                 if (headLines != null) line("output_head_lines", "first $head of ${lines.size}")
                 if (tailLines != null) line("output_tail_lines", "last $tail of ${lines.size}")
-                line("output_omitted_lines", omitted.toString())
-                body = buildList {
+                line("output_omitted_lines", remaining.toString())
+            }
+            // An overlapping head/tail keeps the full output once; never duplicate lines.
+            body = if (head + tail <= lines.size) {
+                buildList {
                     addAll(lines.take(head))
-                    add("... ($omitted lines omitted) ...")
+                    if (remaining > 0) add("... ($remaining lines omitted) ...")
                     addAll(lines.takeLast(tail))
                 }.joinToString("\n")
+            } else {
+                lines.joinToString("\n")
             }
         }
         return when {

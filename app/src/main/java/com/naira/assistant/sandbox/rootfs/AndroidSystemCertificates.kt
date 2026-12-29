@@ -18,7 +18,7 @@ internal object AndroidSystemCertificates {
         "/apex/com.android.conscrypt/cacerts",
     )
 
-    /** Paths Debian, Ubuntu and Alpine builds read as their default trust anchors. */
+    /** Paths Debian builds read as their default trust anchors. */
     private val guestBundles = listOf(
         "etc/ssl/certs/ca-certificates.crt",
         "etc/ssl/cert.pem",

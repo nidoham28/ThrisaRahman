@@ -118,9 +118,42 @@ class ShellToolTextTest {
     fun `a context request outside the supported range is reported before the text`() {
         val json = """{"type":"file_grep","pattern":"x","matches":[],"truncated":false}"""
 
-        val text = ShellModelText.render("file_grep", """{"context":40}""", json)!!
+        val text = ShellModelText.render("file_grep", """{"context":40}""", json)
 
         assertEquals("context: 10 (requested 40)\n(no matches)", text)
+    }
+
+    @Test
+    fun `an overlapping head and tail selection never duplicates output lines`() {
+        val json = """{"result":{"state":"succeeded","exit_code":0,"output":"a\nb\nc\n"}}"""
+
+        val text = ShellModelText.of("shell_exec", json, headLines = 2, tailLines = 2)!!
+
+        assertEquals("state: succeeded\nexit_code: 0\n\na\nb\nc", text)
+        assertFalse(text, text.contains("lines omitted"))
+    }
+
+    @Test
+    fun `a selector above the cap is clamped and reported`() {
+        val json = """{"result":{"state":"succeeded","exit_code":0,"output":"line\n"}}"""
+
+        val text = ShellModelText.render("shell_exec", """{"tail_lines":99999}""", json)
+
+        assertTrue(text, text.startsWith("line selection capped at ${ShellLimits.OUTPUT_LINE_SELECTION_MAX} lines\n"))
+    }
+
+    @Test
+    fun `an oversized model-facing result is cut with a notice instead of filling the context`() {
+        val huge = "y".repeat(120_000)
+        val envelope = """{"type":"shell_exec","result":{"state":"succeeded","exit_code":0,"output":"$huge"}}"""
+
+        val text = com.naira.assistant.presentation.terminal.tool.TerminalModelText.render(
+            "shell_exec", "{}", envelope,
+        )
+
+        assertTrue(text.length <= ShellLimits.MODEL_TEXT_LENGTH_LIMIT)
+        assertTrue(text.contains("terminal output truncated"))
+        assertTrue(text.contains("file_read"))
     }
 
     @Test

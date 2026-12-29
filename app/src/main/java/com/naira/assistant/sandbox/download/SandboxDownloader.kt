@@ -38,7 +38,7 @@ internal class SandboxDownloader(
             val (verified, failure) = verifyCompleted(destination, request)
             if (verified != null) {
                 File(destination.parentFile, destination.name + ".part").delete()
-                request.onProgress(1f)
+                request.onProgress(DownloadProgress(1f, verified.bytes, verified.bytes))
                 return@withContext verified
             }
             request.onLog("Discarding cached download: ${failure ?: "verification failed"}\n")
@@ -52,7 +52,7 @@ internal class SandboxDownloader(
             val (verified, failure) = verifyCompleted(partial, request)
             if (verified != null) {
                 publish(partial, destination)
-                request.onProgress(1f)
+                request.onProgress(DownloadProgress(1f, verified.bytes, verified.bytes))
                 return@withContext verified
             }
             request.onLog("Discarding incomplete download: ${failure ?: "verification failed"}\n")
@@ -75,7 +75,7 @@ internal class SandboxDownloader(
                         break
                     }
                     publish(partial, destination)
-                    request.onProgress(1f)
+                    request.onProgress(DownloadProgress(1f, verified.bytes, verified.bytes))
                     return@withContext verified
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -184,7 +184,8 @@ internal class SandboxDownloader(
         request.onLog("Source: ${connection.url.host}${connection.url.path}\n")
         request.onLog("Expected size: ${if (total != null && total > 0) "$total bytes" else "unknown"}\n")
         if (offset > 0) request.onLog("Resuming at $offset bytes\n")
-        request.onProgress(if (total != null && total > 0) (offset.toFloat() / total).coerceIn(0f, 1f) else null)
+        val progressReporter = ProgressReporter(request.onProgress, total)
+        progressReporter.report(offset)
         var downloaded = offset
         val resumed = offset > 0
         CancellationInputStream(connection.inputStream, context).use { input ->
@@ -196,9 +197,7 @@ internal class SandboxDownloader(
                     if (count == -1) break
                     output.write(buffer, 0, count)
                     downloaded += count
-                    request.onProgress(
-                        if (total != null && total > 0) (downloaded.toFloat() / total).coerceIn(0f, 1f) else null,
-                    )
+                    progressReporter.report(downloaded)
                 }
             }
         }
@@ -275,6 +274,32 @@ internal class SandboxDownloader(
     }
 
     private class NonRetryableDownloadException(message: String) : IOException(message)
+
+    /** Coalesces byte callbacks into whole-percent updates so the UI recomposes at most 101 times. */
+    private class ProgressReporter(
+        private val onProgress: (DownloadProgress?) -> Unit,
+        private val total: Long?,
+    ) {
+        private val knownTotal = total?.takeIf { it > 0L }
+        private var lastPercent = Int.MIN_VALUE
+        private var emittedUnknown = false
+
+        fun report(downloaded: Long) {
+            if (knownTotal == null) {
+                if (!emittedUnknown) {
+                    emittedUnknown = true
+                    onProgress(DownloadProgress(null, downloaded, null))
+                }
+                return
+            }
+            val fraction = (downloaded.toFloat() / knownTotal).coerceIn(0f, 1f)
+            val percent = (fraction * 100f).toInt()
+            if (percent != lastPercent) {
+                lastPercent = percent
+                onProgress(DownloadProgress(fraction, downloaded, knownTotal))
+            }
+        }
+    }
 
     private companion object {
         const val RANGE_NOT_SATISFIABLE = 416

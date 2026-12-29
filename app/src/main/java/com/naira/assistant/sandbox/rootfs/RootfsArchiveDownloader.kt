@@ -2,6 +2,7 @@ package com.naira.assistant.sandbox.rootfs
 
 import com.naira.assistant.sandbox.SandboxDistribution
 import com.naira.assistant.sandbox.SandboxMirror
+import com.naira.assistant.sandbox.download.DownloadProgress
 import com.naira.assistant.sandbox.download.DownloadRequest
 import com.naira.assistant.sandbox.download.SandboxDownloader
 import java.io.File
@@ -23,7 +24,7 @@ internal class RootfsArchiveDownloader(
         distribution: SandboxDistribution,
         mirror: SandboxMirror,
         archive: File,
-        progress: (Float?) -> Unit,
+        progress: (DownloadProgress?) -> Unit,
         output: (String) -> Unit,
     ): DownloadResult {
         val result = downloader.download(

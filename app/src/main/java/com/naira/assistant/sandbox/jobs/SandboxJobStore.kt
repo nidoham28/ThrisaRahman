@@ -57,9 +57,12 @@ internal class SandboxJobStore(
             if (initialized) return@withLock
             check(directory.isDirectory || directory.mkdirs()) { "Cannot create sandbox job directory" }
             for (file in directory.listFiles { file -> file.extension == "json" }.orEmpty()) {
-                check(file.length() <= SandboxJobLimits.MAX_METADATA_BYTES) { "Oversized sandbox job metadata" }
-                val record = SandboxJobJson.decodeFromString<SandboxJobRecord>(file.readText(Charsets.UTF_8))
-                check(file.nameWithoutExtension == record.jobId && UUID.fromString(record.jobId).toString() == record.jobId)
+                // One damaged metadata file must never take the whole terminal offline.
+                val record = runCatching { readRecord(file) }.getOrNull()
+                if (record == null) {
+                    quarantine(file)
+                    continue
+                }
                 val entry = SandboxJobEntry(record)
                 if (record.state in SandboxJobLimits.LIVE_STATES) {
                     record.process?.let { recoverProcess(it) }
@@ -70,6 +73,24 @@ internal class SandboxJobStore(
                 synchronized(lock) { entries[record.jobId] = entry }
             }
             initialized = true
+        }
+    }
+
+    private fun readRecord(file: File): SandboxJobRecord {
+        check(file.length() <= SandboxJobLimits.MAX_METADATA_BYTES) { "Oversized sandbox job metadata" }
+        val record = SandboxJobJson.decodeFromString<SandboxJobRecord>(file.readText(Charsets.UTF_8))
+        check(file.nameWithoutExtension == record.jobId && UUID.fromString(record.jobId).toString() == record.jobId)
+        return record
+    }
+
+    /** Moves a damaged metadata file out of the active job namespace so later starts do not retry it. */
+    private fun quarantine(file: File) {
+        try {
+            val target = File(directory, "${file.name}.corrupt")
+            if (target.exists()) target.delete()
+            if (!file.renameTo(target)) file.delete()
+        } catch (_: Exception) {
+            // Leaving the damaged file is harmless as long as it never blocks startup.
         }
     }
 
@@ -130,8 +151,8 @@ internal class SandboxJobStore(
             val result = runProcess(
                 // The rootfs mutation lock covers starting the process only. A job may run for
                 // hours, and file edits, package commands and other jobs must not queue behind it
-                // for that long. Rootfs deletion and distribution switches stop live jobs first,
-                // so a running process never outlives the rootfs it was started from.
+                // for that long. Rootfs deletion stops live jobs first, so a running process
+                // never outlives the rootfs it was started from.
                 mutationMutex,
                 {
                     // A cancelled mutation must not start a guest process at all.
@@ -150,8 +171,14 @@ internal class SandboxJobStore(
                 } },
             )
             synchronized(lock) {
+                val state = when {
+                    entry.record.state == "stopping" -> "stopped"
+                    result.exitCode == 0 -> "succeeded"
+                    result.stderr == "Timed out" -> "timed_out"
+                    else -> "failed"
+                }
                 entry.record = entry.record.copy(
-                    state = if (entry.record.state == "stopping") "stopped" else if (result.exitCode == 0) "succeeded" else "failed",
+                    state = state,
                     exitCode = result.exitCode, error = result.stderr.takeIf { it.isNotEmpty() },
                     finishedAt = SandboxJobLimits.now(), process = null)
                 files.persist(entry)
@@ -232,7 +259,7 @@ internal class SandboxJobStore(
         }
     }
 
-    /** Refuse live executions and close admission while the caller changes the active rootfs. */
+    /** Refuse live executions and close admission while the caller deletes or replaces the rootfs. */
     suspend fun <T> whileIdle(action: suspend () -> T): T = withContext(Dispatchers.IO) {
         initialize()
         check(lifecycleMutex.tryLock()) { "Sandbox maintenance is in progress" }
@@ -241,7 +268,7 @@ internal class SandboxJobStore(
                 check(!resetting) { "Sandbox maintenance is in progress" }
                 check(entries.values.none {
                     it.record.state in SandboxJobLimits.LIVE_STATES || it.job?.isCompleted == false || it.persistenceFailure != null
-                }) { "Stop active sandbox jobs before changing distribution" }
+                }) { "Stop active sandbox jobs before deleting the environment" }
                 resetting = true
             }
             try {

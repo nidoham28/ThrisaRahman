@@ -30,11 +30,16 @@ internal class ProotProcessRunner(
         arguments += listOf("-w", workdir.ifBlank { home }, "-0", "--link2symlink", "--kill-on-exit", "-L",
             "/bin/sh", "-c", command)
         return ProcessBuilder(arguments).redirectErrorStream(true).apply {
+            // Start from a clean guest environment so Android-only variables (TMPDIR, cache paths)
+            // never leak into package scripts or confuse child processes.
+            environment().clear()
             environment()["LD_LIBRARY_PATH"] = "${tallocDir.absolutePath}:$libraryDir"
             environment()["PROOT_LOADER"] = "$libraryDir/libproot_loader.so"
             environment()["PROOT_TMP_DIR"] = tmpDir.absolutePath
             environment()["HOME"] = home
             environment()["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            environment()["TERM"] = "xterm-256color"
+            environment()["LANG"] = "C.UTF-8"
             // Android sets TMPDIR to the app cache directory, which is outside the guest
             // rootfs; mktemp in maintainer scripts then fails before any package installs.
             environment()["TMPDIR"] = "/tmp"

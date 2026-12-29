@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,7 +47,10 @@ import com.naira.assistant.sandbox.SandboxDistribution
 import com.naira.assistant.sandbox.SandboxManager
 import com.naira.assistant.sandbox.SandboxMirror
 import com.naira.assistant.sandbox.SandboxRuntime
+import com.naira.assistant.sandbox.download.DownloadProgress
+import com.naira.assistant.sandbox.files.documents.SandboxRootOpener.openSandboxRoot
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -54,7 +58,7 @@ import kotlinx.coroutines.launch
  * Management screen for the on-device PRoot terminal (ported from Agora's Local Sandbox page).
  *
  * Lets the user pick Alpine/Debian/Ubuntu, install the rootfs, choose a package mirror, install,
- * upgrade, or remove packages, view install output, and reset the environment.
+ * upgrade, or remove packages, view install output and background jobs, and reset the environment.
  */
 @Composable
 fun TerminalScreen(
@@ -73,16 +77,18 @@ fun TerminalScreen(
     val installing by manager.isInstallingRootfs.collectAsStateWithLifecycle()
     val progress by manager.downloadProgress.collectAsStateWithLifecycle()
     val phase by manager.rootfsPhase.collectAsStateWithLifecycle()
+    val packageOperation by manager.packageOperation.collectAsStateWithLifecycle()
     val packages by manager.packageList.collectAsStateWithLifecycle()
 
     var available by remember { mutableStateOf(manager.isAvailableSync()) }
     var selecting by remember { mutableStateOf(false) }
     var installRequests by remember { mutableIntStateOf(0) }
-    var installPkg by remember { mutableStateOf("") }
+    var installPkg by remember { mutableStateOf(manager.pendingPkgName) }
     var deleteConfirm by remember { mutableStateOf<String?>(null) }
     var resetConfirm by remember { mutableStateOf(false) }
     var mirror by remember { mutableStateOf(SandboxMirror.fromId(settings.getMirrorId())) }
     var diskUsageMb by remember { mutableLongStateOf(0L) }
+    var jobs by remember { mutableStateOf<List<TerminalJobSummary>>(emptyList()) }
 
     val canManage = !isBusy && !installing && !selecting
     val canReset = !selecting
@@ -108,6 +114,16 @@ fun TerminalScreen(
     LaunchedEffect(distribution, packages.size, available, isBusy) {
         if (!isBusy) {
             diskUsageMb = runCatching { manager.getDiskUsageMB() }.getOrDefault(0L)
+            jobs = loadJobs(manager)
+        }
+    }
+
+    // Background jobs keep running after their chat turn, so the screen polls while any is live.
+    LaunchedEffect(jobs.any { TerminalJobList.isLive(it.state) }, canManage) {
+        if (!canManage || jobs.none { TerminalJobList.isLive(it.state) }) return@LaunchedEffect
+        while (true) {
+            delay(2_000)
+            jobs = loadJobs(manager)
         }
     }
 
@@ -115,6 +131,35 @@ fun TerminalScreen(
     LaunchedEffect(manager) {
         manager.snackbarMessage.collect { message ->
             Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+            if (!isBusy) jobs = loadJobs(manager)
+        }
+    }
+
+    fun switchDistribution(item: SandboxDistribution) {
+        selecting = true
+        scope.launch {
+            try {
+                if (!manager.selectDistribution(item)) {
+                    Toast.makeText(
+                        appContext,
+                        manager.lastError?.takeIf(String::isNotBlank) ?: "Could not switch distribution.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                } else {
+                    resetConfirm = false
+                    jobs = emptyList()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Toast.makeText(
+                    appContext,
+                    error.message ?: "Could not switch distribution.",
+                    Toast.LENGTH_LONG,
+                ).show()
+            } finally {
+                selecting = false
+            }
         }
     }
 
@@ -129,6 +174,7 @@ fun TerminalScreen(
         isBusy = isBusy,
         installing = installing,
         phase = phase,
+        packageOperation = packageOperation,
         progress = progress,
         mirror = mirror,
         selecting = selecting,
@@ -138,39 +184,28 @@ fun TerminalScreen(
         installPkg = installPkg,
         deleteConfirm = deleteConfirm,
         resetConfirm = resetConfirm,
-        onInstallPkgChange = { installPkg = it },
-        onSelectDistribution = { item ->
-            selecting = true
-            scope.launch {
-                try {
-                    if (!manager.selectDistribution(item)) {
-                        Toast.makeText(
-                            appContext,
-                            manager.lastError?.takeIf(String::isNotBlank) ?: "Could not switch distribution.",
-                            Toast.LENGTH_LONG,
-                        ).show()
-                    } else {
-                        resetConfirm = false
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    Toast.makeText(
-                        appContext,
-                        error.message ?: "Could not switch distribution.",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                } finally {
-                    selecting = false
-                }
-            }
+        jobs = jobs,
+        onInstallPkgChange = {
+            installPkg = it
+            manager.pendingPkgName = it
         },
+        onSelectDistribution = ::switchDistribution,
         onInstall = {
             manager.installRootfs()
             installRequests++
         },
         onRefresh = { installRequests++ },
         onUpgrade = { manager.upgradePackages() },
+        onOpenSandboxFiles = { runCatching { context.openSandboxRoot() } },
+        onCancel = { manager.cancelOperation() },
+        onClearOutput = { manager.clearOutput() },
+        onRefreshJobs = { scope.launch { jobs = loadJobs(manager) } },
+        onStopJob = { jobId ->
+            scope.launch {
+                manager.stopJob(jobId)
+                jobs = loadJobs(manager)
+            }
+        },
         onChooseMirror = { selected ->
             if (canManage && selected != mirror) {
                 mirror = selected
@@ -182,6 +217,7 @@ fun TerminalScreen(
             val requested = installPkg.trim()
             if (canManage && requested.isNotEmpty()) {
                 installPkg = ""
+                manager.pendingPkgName = ""
                 manager.installPackage(requested)
             }
         },
@@ -199,11 +235,18 @@ fun TerminalScreen(
         onConfirmReset = {
             resetConfirm = false
             scope.launch {
-                if (manager.reset()) available = false
+                if (manager.reset()) {
+                    available = false
+                    jobs = emptyList()
+                }
             }
         },
     )
 }
+
+private suspend fun loadJobs(manager: SandboxManager): List<TerminalJobSummary> =
+    TerminalJobList.parse(manager.listJobs(0, 20))
+
 
 @Composable
 private fun TerminalScreenContent(
@@ -217,7 +260,8 @@ private fun TerminalScreenContent(
     isBusy: Boolean,
     installing: Boolean,
     phase: RootfsInstallPhase?,
-    progress: Float?,
+    packageOperation: String?,
+    progress: DownloadProgress?,
     mirror: SandboxMirror,
     selecting: Boolean,
     canManage: Boolean,
@@ -226,11 +270,17 @@ private fun TerminalScreenContent(
     installPkg: String,
     deleteConfirm: String?,
     resetConfirm: Boolean,
+    jobs: List<TerminalJobSummary>,
     onInstallPkgChange: (String) -> Unit,
     onSelectDistribution: (SandboxDistribution) -> Unit,
     onInstall: () -> Unit,
     onRefresh: () -> Unit,
     onUpgrade: () -> Unit,
+    onOpenSandboxFiles: () -> Unit,
+    onCancel: () -> Unit,
+    onClearOutput: () -> Unit,
+    onRefreshJobs: () -> Unit,
+    onStopJob: (String) -> Unit,
     onChooseMirror: (SandboxMirror) -> Unit,
     onInstallPkg: () -> Unit,
     onQuickInstall: (String) -> Unit,
@@ -246,7 +296,8 @@ private fun TerminalScreenContent(
             .fillMaxSize()
             .background(Night)
             .statusBarsPadding()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .imePadding(),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
@@ -278,13 +329,16 @@ private fun TerminalScreenContent(
                 canManage = canManage,
                 installing = installing,
                 phase = phase,
+                packageOperation = packageOperation,
                 progress = progress,
                 mirror = mirror,
                 selecting = selecting,
                 onUpgrade = onUpgrade,
                 onRefresh = onRefresh,
+                onOpenSandboxFiles = onOpenSandboxFiles,
                 onSelectDistribution = onSelectDistribution,
                 onInstall = onInstall,
+                onCancel = onCancel,
                 onChooseMirror = onChooseMirror,
             )
             if (available) {
@@ -294,16 +348,31 @@ private fun TerminalScreenContent(
                     isBusy = isBusy,
                     canManage = canManage,
                     quickPackages = distribution.quickPackages,
+                    installedPackages = packages.mapTo(HashSet()) { it.name },
                     onInstall = onInstallPkg,
                     onQuickInstall = onQuickInstall,
                 )
             }
-            if (showTerminalOutput) TerminalOutputCard(terminalOutput)
+            if (showTerminalOutput) {
+                TerminalOutputCard(
+                    output = terminalOutput,
+                    progress = if (isBusy) progress else null,
+                    onClear = onClearOutput,
+                )
+            }
             if (available) {
                 TerminalInstalledPackagesCard(
                     packages = packages,
                     canManage = canManage,
                     onRequestRemove = onRequestRemove,
+                )
+            }
+            if (jobs.isNotEmpty()) {
+                TerminalJobsCard(
+                    jobs = jobs,
+                    canManage = canManage,
+                    onRefresh = onRefreshJobs,
+                    onStop = onStopJob,
                 )
             }
             TerminalResetCard(canReset = canReset, onRequestReset = onRequestReset)
@@ -323,3 +392,4 @@ private fun TerminalScreenContent(
         TerminalResetDialog(canReset = canReset, onDismiss = onDismissReset, onConfirm = onConfirmReset)
     }
 }
+

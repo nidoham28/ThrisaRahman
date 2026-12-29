@@ -2,6 +2,7 @@ package com.naira.assistant.sandbox.packages
 
 import com.naira.assistant.sandbox.SandboxManager
 import com.naira.assistant.sandbox.SandboxMirror
+import com.naira.assistant.sandbox.download.DownloadProgress
 import java.io.File
 import kotlinx.coroutines.CancellationException
 
@@ -40,19 +41,25 @@ internal class ProotAlpinePackages(
         emptyList()
     }
 
-    suspend fun install(name: String, onProgress: (String) -> Unit = {}): Boolean {
+    suspend fun install(
+        name: String,
+        onProgress: (String) -> Unit = {},
+        onDownloadProgress: (DownloadProgress?) -> Unit = {},
+    ): Boolean {
         lastError = null
         val requested = validate(name, onProgress) ?: return false
         try {
             prepare()
-            if (installWithApk(requested, onProgress)) {
-                lastError = null
-                metadata.addExplicitPackage(requested)
-                return true
-            }
             val installed = metadata.readInstalledVersions()
-            val (packages, providers) = index.fetch(installed.keys, onProgress)
+            val (packages, providers) = index.fetch(installed.keys, onProgress, onDownloadProgress)
             if (requested !in packages) {
+                // The host index is definitive when it is reachable; the guest apk can still
+                // resolve a package for a repository layout the host index does not carry.
+                if (installWithApk(requested, onProgress)) {
+                    lastError = null
+                    metadata.addExplicitPackage(requested)
+                    return true
+                }
                 lastError = "Not found: $requested"
                 onProgress("FAIL: package '$requested' not found in index")
                 return false
@@ -64,7 +71,7 @@ internal class ProotAlpinePackages(
                 onProgress("$requested is already installed and up to date.")
                 return true
             }
-            recordExit(installer.apply(changes, packages, 120_000, onProgress), "Install failed")
+            recordExit(installer.apply(changes, packages, 120_000, onProgress, onDownloadProgress), "Install failed")
             // Preserve Alpine's behavior for nonzero post-install scripts: installed DB is authoritative.
             if (requested !in metadata.readInstalledVersions()) {
                 if (lastError == null) lastError = "Package was not installed: $requested"
@@ -80,9 +87,10 @@ internal class ProotAlpinePackages(
     }
 
     /**
-     * Lets the guest's own apk resolve, download and signature-check the package, which also keeps
-     * dependency, virtual-package and key handling correct. The host-side index resolver stays
-     * as a fallback for a guest without a working network path.
+     * Fallback for a package the host index does not list: lets the guest's own apk resolve,
+     * download and signature-check it, which keeps dependency, virtual-package and key handling
+     * correct. The host-side index resolver is the fast path because it verifies checksums and
+     * shows real download percentages.
      */
     private suspend fun installWithApk(
         requested: String,
@@ -140,12 +148,15 @@ internal class ProotAlpinePackages(
         }
     }
 
-    suspend fun upgrade(onProgress: (String) -> Unit = {}): Int {
+    suspend fun upgrade(
+        onProgress: (String) -> Unit = {},
+        onDownloadProgress: (DownloadProgress?) -> Unit = {},
+    ): Int {
         lastError = null
         try {
             prepare()
             val installed = metadata.readInstalledVersions()
-            val (packages, providers) = index.fetch(installed.keys, onProgress)
+            val (packages, providers) = index.fetch(installed.keys, onProgress, onDownloadProgress)
             val targets = installed.filter { (name, version) ->
                 packages[name]?.let { AlpineVersions.compare(it.version, version) > 0 } == true
             }.keys
@@ -155,7 +166,7 @@ internal class ProotAlpinePackages(
             }
             val changes = AlpinePackageChanges.collect(targets, packages, providers, installed)
             onProgress("${changes.size} packages to upgrade")
-            val result = installer.apply(changes, packages, 300_000, onProgress)
+            val result = installer.apply(changes, packages, 300_000, onProgress, onDownloadProgress)
             recordExit(result, "Upgrade failed")
             metadata.normalizeWorld()
             val after = metadata.readInstalledVersions()

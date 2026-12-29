@@ -5,6 +5,7 @@ import com.naira.assistant.presentation.terminal.tool.result.json.ShellToolJson
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -50,6 +51,7 @@ internal object TerminalJobWaiter {
                 put("durable", true)
             },
             onExpiry = { _, polled ->
+                val (elapsed, snapshotRaw) = polled
                 buildJsonObject {
                     put("type", "shell_exec")
                     put("server", TerminalCallBudget.SERVER_NAME)
@@ -57,7 +59,8 @@ internal object TerminalJobWaiter {
                     put("job_id", jobId)
                     put("background", true)
                     put("state", "running")
-                    put("waited_ms", polled.first)
+                    put("waited_ms", elapsed)
+                    copySnapshotProgress(snapshotRaw, this)
                     put(
                         "note",
                         "Foreground wait expired; the same durable job is still running. " +
@@ -114,16 +117,13 @@ internal object TerminalJobWaiter {
         },
         onExpiry = { _, polled ->
             val (elapsed, snapshotRaw) = polled
-            val snapshot = snapshotRaw?.let { parseEnvelope(it) }
             buildJsonObject {
                 put("type", "shell_job_wait")
                 put("job_id", jobId)
                 put("state", "running")
                 put("waited_ms", elapsed)
                 put("timed_out", true)
-                snapshot?.get("output")?.let { put("output", it) }
-                snapshot?.get("output_bytes")?.let { put("output_bytes", it) }
-                snapshot?.get("truncated")?.let { put("truncated", it) }
+                copySnapshotProgress(snapshotRaw, this)
                 put(
                     "note",
                     "Job still running. Call shell_job_wait again to keep waiting, or " +
@@ -132,4 +132,15 @@ internal object TerminalJobWaiter {
             }.toString()
         },
     )
+
+    /**
+     * Carries the output and progress counters of the last running snapshot into a timeout
+     * envelope, so the client never loses everything written before the wait expired.
+     */
+    private fun copySnapshotProgress(snapshotRaw: String?, target: JsonObjectBuilder) {
+        val snapshot: JsonObject = snapshotRaw?.let { parseEnvelope(it) } ?: return
+        snapshot["output"]?.let { target.put("output", it) }
+        snapshot["output_bytes"]?.let { target.put("output_bytes", it) }
+        snapshot["truncated"]?.let { target.put("truncated", it) }
+    }
 }

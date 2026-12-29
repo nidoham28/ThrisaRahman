@@ -26,6 +26,12 @@ internal object ShellLimits {
     /** Maximum characters returned by one tool result (matches Naira's result budget). */
     const val RESULT_LENGTH_LIMIT = 100_000
 
+    /** Maximum characters of plain text one terminal call sends to the model. */
+    const val MODEL_TEXT_LENGTH_LIMIT = 48_000
+
+    /** Maximum lines a head_lines/tail_lines selector may ask for. */
+    const val OUTPUT_LINE_SELECTION_MAX = 5_000
+
     const val EDIT_MAX_OPERATIONS = 100
 
     const val GREP_MAX_CONTEXT_LINES = 10

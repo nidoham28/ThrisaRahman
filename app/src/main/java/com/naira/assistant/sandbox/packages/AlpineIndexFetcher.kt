@@ -1,5 +1,6 @@
 package com.naira.assistant.sandbox.packages
 
+import com.naira.assistant.sandbox.download.DownloadProgress
 import java.io.File
 
 /** Downloads and merges the APKINDEX of every repository the mirror publishes. */
@@ -16,6 +17,7 @@ internal class AlpineIndexFetcher(
     suspend fun fetch(
         installed: Set<String>,
         onProgress: (String) -> Unit,
+        onDownloadProgress: (DownloadProgress?) -> Unit = {},
     ): Pair<Map<String, FullPkgEntry>, Map<String, String>> {
         onProgress("Fetching package index...")
         cacheDir.mkdirs()
@@ -24,7 +26,10 @@ internal class AlpineIndexFetcher(
         repositories.forEach { base ->
             val index = File(cacheDir, "APKINDEX-${base.substringAfterLast('/')}.tar.gz")
             try {
-                downloads.fetch("$base/aarch64/APKINDEX.tar.gz", index, onProgress = onProgress)
+                downloads.fetch(
+                    "$base/aarch64/APKINDEX.tar.gz", index,
+                    onProgress = onProgress, onDownloadProgress = onDownloadProgress,
+                )
                 val (repositoryPackages, repositoryProviders) =
                     AlpineApkIndex.parse(index, preferredPackages = installed, repositoryBase = base)
                 repositoryPackages.forEach { (name, entry) ->

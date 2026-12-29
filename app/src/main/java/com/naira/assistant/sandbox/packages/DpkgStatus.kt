@@ -4,7 +4,7 @@ import com.naira.assistant.sandbox.SandboxManager
 import com.naira.assistant.sandbox.files.SandboxPathResolver
 import java.io.File
 
-/** Reads the dpkg status database of a Debian or Ubuntu rootfs. */
+/** Reads the dpkg status database of a Debian rootfs. */
 internal object DpkgStatus {
 
     /** One present package; [essential] also covers packages dpkg marks as protected. */

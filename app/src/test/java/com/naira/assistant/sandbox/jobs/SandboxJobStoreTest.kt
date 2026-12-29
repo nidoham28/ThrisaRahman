@@ -128,6 +128,43 @@ class SandboxJobStoreTest {
         assertEquals(0, store.stopAll())
     }
 
+    @Test
+    fun `a timed out job is recorded as timed_out instead of a generic failure`() = runBlocking {
+        val store = store(Mutex()) {
+            SandboxManager.SandboxResult(stdout = "", stderr = "Timed out", exitCode = -1)
+        }
+
+        val jobId = json(store.start("sleep 60", "/home/naira", 60_000, "")).string("job_id")
+        val done = awaitState(store, jobId, "timed_out")
+
+        assertEquals("-1", done.string("exit_code"))
+        assertEquals("Timed out", done.string("error_message"))
+    }
+
+    @Test
+    fun `a damaged job metadata file is quarantined and other jobs still load`() = runBlocking {
+        val good = store(Mutex()) {
+            SandboxManager.SandboxResult(stdout = "", stderr = "", exitCode = 0)
+        }
+        val goodId = json(good.start("echo ok", "/home/naira", 60_000, "")).string("job_id")
+        awaitState(good, goodId, "succeeded")
+        File(directory, "not-a-job.json").writeText("{broken")
+
+        // A fresh store over the same directory sees the good job and ignores the damaged file.
+        val reloaded = SandboxJobStore(
+            directory = directory,
+            mutationMutex = Mutex(),
+            processBuilder = { _, _ -> ProcessBuilder("unused") },
+            runProcess = { _, _, _, _, _ -> SandboxManager.SandboxResult("", "", 0) },
+        )
+        val jobs = json(reloaded.list(offset = 0, limit = 10)).getValue("jobs").jsonArray
+
+        assertEquals(1, jobs.size)
+        assertEquals(goodId, jobs.single().jsonObject.string("job_id"))
+        assertTrue(File(directory, "not-a-job.json.corrupt").isFile)
+        assertFalse(File(directory, "not-a-job.json").exists())
+    }
+
     // ── helpers ───────────────────────────────────────────────
 
     /** A store whose process runs under the test's control instead of starting a real one. */

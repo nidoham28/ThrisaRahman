@@ -83,15 +83,15 @@ Runs Linux commands, manages durable jobs, and reads or edits files in the on-de
 
 ## Steps
 1. Call `shell_list` to confirm the sandbox is available and see its current environment. If `installed` is false, give the user the steps in its `setup` field and stop; no other terminal tool can work before the environment is installed.
-2. Use `shell_exec` with `{"command":"<shell command>"}` to run the requested command. It waits up to 30s by default, or set `"timeout_ms"` (max 295000). Paths inside the sandbox are absolute, e.g. /home/naira. To keep something running, add `"background":true` with a `"timeout_ms"` runtime cap and give the command itself: never end it with `&`, because PRoot kills a command as soon as its shell exits. The user approves it on screen before it runs. If it is long-running, remember the returned job_id.
-3. If the job is still running after the wait budget, inspect or keep waiting on the same job_id instead of running the command again: `shell_job_wait` with `{"job_id":"<job_id>"}` (waits up to 30s by default), `shell_job_get` with `{"job_id":"<job_id>"}`, or stop it with `shell_job_stop` and `{"job_id":"<job_id>"}`.
+2. Use `shell_exec` with `{"command":"<shell command>"}` to run the requested command. It waits up to 30s by default, or set `"timeout_ms"` (max 295000). Paths inside the sandbox are absolute, e.g. /home/naira. To keep something running, add `"background":true`; its runtime cap defaults to 2 hours unless you pass a smaller `"timeout_ms"`. Give the command itself and never end it with `&`, because PRoot kills a command as soon as its shell exits. The user approves it on screen before it runs. If it is long-running, remember the returned job_id.
+3. If the job is still running after the wait budget, inspect or keep waiting on the same job_id instead of running the command again: `shell_job_wait` with `{"job_id":"<job_id>"}` (waits up to 30s by default), `shell_job_get` with `{"job_id":"<job_id>"}` (use `head_lines` or `tail_lines` to read one end of a long output), or stop it with `shell_job_stop` and `{"job_id":"<job_id>"}`.
 4. For file work, prefer the dedicated file tools so paths stay inside the sandbox and output stays bounded: `file_read`, `file_write`, `file_edit`, `file_multi_edit`, `file_glob`, or `file_grep` with an absolute sandbox `path`. Reading and searching need no approval; writing and editing do. They keep working while a background job runs.
 5. Report the real outcome: exit code and output for commands, created/edited paths for file work. Never claim success when the result shows an error or non-zero exit.
 
 ## Guidance
 - The sandbox is a PRoot Linux userland (Alpine, Debian, or Ubuntu), not Android root; commands run with the app's granted permissions.
 - /home/naira is a real folder shared by every distribution: its files survive package changes and an environment reset, while installed packages belong to one distribution.
-- shell_exec output is bounded to about 1MB; use head_lines/tail_lines or file_read line mode for large outputs.
+- shell_exec output is bounded to about 1MB in the structured result; what you read is capped at 48k characters with a truncation notice. Use head_lines/tail_lines or file_read line mode for large outputs.
 - A foreground wait expiry does not kill the command — it keeps running as a durable job under the same job_id.
 - Package installs use the selected distribution's manager (apk on Alpine, apt on Debian/Ubuntu).
 - The terminal stays inside its sandbox unless the user turns Sandbox off in Settings → Terminal and grants storage access; only then is the device's shared storage mounted at /mnt/shared, which shell_list reports in its `access` field. /sdcard is never a valid path here.

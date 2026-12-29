@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-feat: store all settings locally in SQLite and replace automatic Supabase settings/key sync with explicit Backup & Restore actions
+feat: restore the three-distribution (Alpine, Debian, Ubuntu) on-device PRoot terminal from Agora's Local Sandbox design — pinned archive URLs with SHA-256 pins, mirror repositories, apk and apt package managers, per-distribution rootfs and selection — and keep the hardened terminal: shared retrying/resumable downloader, percentage progress for rootfs, extraction and package downloads, durable jobs with Stop, bounded model-facing output, head/tail lines, installed-aware quick-install chips, expandable package details, follow-latch output with Jump to end, and IME padding
 
 # AGENTS.md — Naira Assistant
 
@@ -657,8 +657,8 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | File | Key declarations | Why used | Benefits |
 |---|---|---|---|
 | `sandbox/RootfsInstallPhase.kt` | `RootfsInstallPhase` | Phases of a rootfs install shown on the terminal screen | One typed phase model for progress reporting |
-| `sandbox/SandboxDistribution.kt` | `SandboxDistribution` | Alpine/Debian/Ubuntu descriptors (id, version, package manager, quick packages) | Typed selectable environments sharing one home |
-| `sandbox/SandboxManager.kt` | `SandboxManager` (`SandboxResult`, `GrepMatch`, `PackageInfo`) | Interface for the sandbox: distribution, install, jobs, file tools, packages, `sharedStoragePath()` and `stopAllJobs()` | One contract for the PRoot implementation and test fakes |
+| `sandbox/SandboxDistribution.kt` | `SandboxDistribution` | Alpine/Debian/Ubuntu descriptors (id, version, description, package manager, quick packages, download size) | Typed selectable environments sharing one home |
+| `sandbox/SandboxManager.kt` | `SandboxManager` (`SandboxResult`, `GrepMatch`, `PackageInfo`) | Interface for the sandbox: distribution, install, cancel, jobs, file tools, packages, `isInstalled()`, `sharedStoragePath()` and `stopAllJobs()` | One contract for the PRoot implementation and test fakes |
 | `sandbox/SandboxManagerFactory.kt` | `SandboxManagerFactory` | Factory contract returning the process-shared manager | Flavor-neutral access to the sandbox |
 | `sandbox/SandboxMirror.kt` | `SandboxMirror` | Package-source mirrors (official, Aliyun, Huawei, NJU, TUNA) | Faster downloads; archives stay SHA-256 verified |
 | `sandbox/SandboxNativeBinaries.kt` | `SandboxNativeBinaries` | Cached check that the bundled arm64 PRoot binaries are installed | Unsupported devices report the terminal as unavailable |
@@ -681,7 +681,7 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `sandbox/jobs/SandboxJobOutput.kt` | `SandboxJobOutput` | UTF-8 byte ring that retains the tail of a job transcript | Bounded memory for long-running output |
 | `sandbox/jobs/SandboxJobPayload.kt` | `SandboxJobPayload` | Renders a job as the JSON envelope the tool returns | One envelope shape for get, list, stop and acknowledge |
 | `sandbox/jobs/SandboxJobRecord.kt` | `SandboxJobLimits`, `SandboxJobJson`, `SandboxJobRecord` | Limits, shared state names and the persisted job metadata | One serializable record schema |
-| `sandbox/jobs/SandboxJobStore.kt` | `SandboxJobStore` | Durable shell jobs: restart recovery, start/get/list/stop, stop-all, reset and admission limits | Long commands outlive a wait and stay inspectable |
+| `sandbox/jobs/SandboxJobStore.kt` | `SandboxJobStore` | Durable shell jobs: restart recovery, damaged-metadata quarantine, start/get/list/stop, stop-all, reset, timed_out state and admission limits | Long commands outlive a wait, stay inspectable and one corrupt job file never disables the terminal |
 | `sandbox/manager/ProotSandboxManager.kt` | `ProotSandboxManager` | The PRoot `SandboxManager`: wires the layout, selection store, operation state, install step, jobs, files and package operations under one mutation lock | Single authority over the rootfs and its lock |
 | `sandbox/manager/ProotSandboxManagerFactory.kt` | `ProotSandboxManagerFactory` | Keeps one manager for the whole process | Shared scope and lock for all callers |
 | `sandbox/manager/RootfsInstallation.kt` | `RootfsInstallation.install` | Installs into staging, verifies the shell and linker, then publishes in one move | A failed install leaves no half rootfs behind |
@@ -690,13 +690,15 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `sandbox/manager/SandboxDistributionStore.kt` | `SandboxDistributionStore` | Reads and atomically replaces the saved distribution | A crash cannot leave the selection half written |
 | `sandbox/manager/SandboxLayout.kt` | `SandboxLayout` | Host paths: rootfs per distribution, staging, shared home, jobs dir, selection file | One place for every sandbox path |
 | `sandbox/manager/SandboxMessages.kt` | `SandboxMessages` | User-facing snackbar texts of the terminal manager | Strings stay in one place |
-| `sandbox/manager/SandboxOperationState.kt` | `SandboxOperationState` | Observable busy/progress/output state and the one-operation-at-a-time runner with reset cancellation | The screen observes one state; operations never overlap |
+| `sandbox/manager/SandboxOperationState.kt` | `SandboxOperationState` | Observable busy/progress/output state, the one-operation-at-a-time runner, completion-based cleanup for user cancellation and reset cancellation | The screen observes one state; operations never overlap and can be cancelled even before a coroutine starts |
 | `sandbox/manager/SandboxPackageOperations.kt` | `SandboxPackageOperations` | Runs a package call under the mutation lock on a prepared rootfs and records the backend error | Package flows share the locking and error contract |
 | `sandbox/manager/SandboxPackages.kt` | `SandboxPackages` | Picks apk or apt by distribution and exposes list/install/remove/upgrade | One package facade for both backends |
 | `sandbox/manager/SharedStorageMount.kt` | `SharedStorageMount` (`hostDir`, `pathOrNull`) | The one gate for shared storage: Sandbox off and the permission granted | Both the PRoot mount and the file tools consult the same rule |
 | `sandbox/download/CancellationInputStream.kt` | `CancellationInputStream` | Checks coroutine cancellation around every read | A cancelled download or extraction stops promptly |
+| `sandbox/download/DownloadProgress.kt` | `DownloadProgress` (`fraction`, `downloadedBytes`, `totalBytes`, `percent`) | One typed transfer/extraction progress value with a whole-number percentage | The screen shows the same percentage for rootfs, extraction and package downloads |
 | `sandbox/download/DownloadRequest.kt` | `DownloadRequest` | One file fetch: equivalent sources, destination, expected size/checksum, retry and validation rules | Shared description of a verified mirror download |
 | `sandbox/download/DownloadResult.kt` | `DownloadResult` | Verified byte count and optional SHA-256 of a download | Typed completion result |
+| `sandbox/download/ProgressInputStream.kt` | `ProgressInputStream` | Counts bytes read through a stream and reports whole-percent progress | Extraction shows a real percentage |
 | `sandbox/download/SandboxDownloader.kt` | `SandboxDownloader.download` | Fetches from mirror sources in order with retry, HTTP Range resume, size/SHA-256/validator checks and prompt cancellation | One reliable download path for rootfs, Alpine indexes and packages |
 | `sandbox/packages/AlpineApkIndex.kt` | `AlpineApkIndex.parse` | Parses the APKINDEX listing of available Alpine packages (including `C:` checksum and `S:` size) | Host-side reads without the guest |
 | `sandbox/packages/AlpineDownloads.kt` | `AlpineDownloads.fetch`, `httpsUrl` | Downloads one Alpine index or package archive over HTTPS with the official CDN fallback and APK verification | Shared host download for package operations |
@@ -709,6 +711,7 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `sandbox/packages/ApkArchiveVerifier.kt` | `ApkArchiveVerifier.mismatch` | Verifies an Alpine `.apk` archive against its APKINDEX `Q1` checksum by hashing gzip members | Corrupt or truncated package archives are rejected before staging |
 | `sandbox/packages/AptPackageBase.kt` | `AptPackageBase.prepare` | Records the apt base package set and writes the daemon-blocking `policy-rc.d` | Base packages stay protected and installs stay noninteractive |
 | `sandbox/packages/AptPackageNames.kt` | `AptPackageNames` (`valid`, `operand`, `matches`) | Package-name rules shared by the apt flows | One validation and matching rule |
+| `sandbox/packages/AptProgress.kt` | `AptProgress` (`percent`, `isProgressLine`) | Parses apt-get's `Progress: [ xx%]` status lines | apt downloads show the same percentage bar as host downloads |
 | `sandbox/packages/DpkgStatus.kt` | `DpkgStatus.readInstalled` | Parses `/var/lib/dpkg/status` into installed packages | Installed list and change detection without calling dpkg |
 | `sandbox/packages/FullPkgEntry.kt` | `FullPkgEntry` | One parsed APKINDEX package entry with checksum and size | Typed package data for the host-side resolver |
 | `sandbox/packages/PackageCommandRunner.kt` | `PackageCommandRunner.run` | Runs one package-manager command in the guest and streams whole output lines | Live install output; cancellation never starts a process |
@@ -735,24 +738,24 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `presentation/terminal/tool/TerminalApproval.kt` | `terminalApprovalRequired` | The tool name in a call that needs on-screen approval, or null | One approval check for the dispatcher and the live session |
 | `presentation/terminal/tool/TerminalCallBudget.kt` | `TerminalCallBudget`, `withCallBudget` | Call budget, wait limits and helpers; a timeout becomes a model-readable error result | A slow tool never cancels the whole agent turn |
 | `presentation/terminal/tool/TerminalFileActions.kt` | `TerminalFileActions` | The file_read/write/edit/multi_edit/glob/grep actions | File actions stay bounded and inside the sandbox |
-| `presentation/terminal/tool/TerminalJobWaiter.kt` | `TerminalJobWaiter` | Polling waits over durable jobs for foreground shell runs and `shell_job_wait` | A wait expiry hands back the same job instead of killing it |
+| `presentation/terminal/tool/TerminalJobWaiter.kt` | `TerminalJobWaiter` | Polling waits over durable jobs for foreground shell runs and `shell_job_wait`; timeout envelopes carry the latest output snapshot | A wait expiry hands back the same job plus what it already printed, instead of killing it |
 | `presentation/terminal/tool/TerminalManagementArgs.kt` | `TerminalManagementArgs`, `TerminalFileEditArgs` | Arguments shared by the independent terminal tools | Typed arguments decoded straight from the call |
 | `presentation/terminal/tool/TerminalOffer.kt` | `TerminalAvailability`, `TerminalOffer` (`availability`, `unavailableGuidance`, `guidanceByTool`) | Whether the tool is offered this turn and what to say when it is not | The switch and device check are enforced in one place |
-| `presentation/terminal/tool/TerminalOutcome.kt` | `TerminalOutcome`, `TerminalModelText` | Both result forms: the JSON envelope for the UI and the plain text the model reads | One result contract for every action |
+| `presentation/terminal/tool/TerminalOutcome.kt` | `TerminalOutcome`, `TerminalModelText` | Both result forms: the JSON envelope for the UI and the plain text the model reads; successful model text is bounded at `ShellLimits.MODEL_TEXT_LENGTH_LIMIT` with an explicit truncation notice | One result contract for every action; a huge command can never overflow the model context |
 | `presentation/terminal/tool/TerminalSession.kt` | `TerminalSession.withManager` | Runs an action against the installed sandbox and converts failures into error envelopes | One error contract for every action |
 | `presentation/terminal/tool/TerminalSetupGuidance.kt` | `TerminalSetupGuidance` | Says why the sandbox cannot run a command and what the user does about it | The model gets actionable setup steps |
 | `presentation/terminal/tool/TerminalShellList.kt` | `TerminalShellList.envelope` | The `shell_list` result: installed state, description, `access`, `shared_storage` and setup | The model sees what is installed and reachable |
 | `presentation/terminal/tool/TerminalStorageNote.kt` | `TerminalStorageNote` | Adds a warning when a shell command names device storage | The model never reports an unmounted /mnt/shared as empty |
-| `presentation/terminal/tool/TerminalManagement.kt` | `TerminalManagement` | Provider of the independent terminal tools: each `shell_*`/`file_*` tool has its own schema, availability, approval gate and handler | One class owns the terminal tools end to end |
+| `presentation/terminal/tool/TerminalManagement.kt` | `TerminalManagement` | Provider of the independent terminal tools: each `shell_*`/`file_*` tool has its own schema, availability, approval gate and handler (`shell_job_get` also accepts `head_lines`/`tail_lines`) | One class owns the terminal tools end to end |
 | `presentation/terminal/tool/TerminalToolContracts.kt` | `TERMINAL_MANAGEMENT_TOOL_TIMEOUT_MILLIS`, `TERMINAL_DEFAULT_WAIT_MILLIS`, `TERMINAL_SETUP_PATH` | Budgets and the setup path shown to the model | One source for the terminal limits |
-| `presentation/terminal/tool/TerminalToolExecutor.kt` | `TerminalToolExecutor` | Routes one independent terminal tool into the sandbox: argument decoding, call budget, dispatch | One robust boundary between the tool call and the PRoot sandbox |
+| `presentation/terminal/tool/TerminalToolExecutor.kt` | `TerminalToolExecutor` | Routes one independent terminal tool into the sandbox: argument decoding, call budget, dispatch; background `shell_exec` defaults to the full runtime cap | One robust boundary between the tool call and the PRoot sandbox |
 | `presentation/terminal/tool/result/ShellFileEdit.kt` | `ShellFileEdit` | One replacement inside a file_edit batch | Typed edit model |
 | `presentation/terminal/tool/result/ShellFileEditResult.kt` | `ShellFileEditResult` | Result of a file edit with replacements, hash and snippets | Typed edit result |
 | `presentation/terminal/tool/result/ShellFileReadResult.kt` | `ShellFileReadResult` | Result of a bounded read with offsets, hash and truncation | Typed read result |
 | `presentation/terminal/tool/result/ShellGrepMatch.kt` | `ShellGrepMatch` | One regex match with optional context lines | Typed grep result |
 | `presentation/terminal/tool/result/ShellGrepOptions.kt` | `ShellGrepOptions` | Grep options: case and context | Typed grep request |
 | `presentation/terminal/tool/result/ShellGrepResult.kt` | `ShellGrepResult` | Grep matches with truncation and skipped-file counts | Typed grep response |
-| `presentation/terminal/tool/result/ShellLimits.kt` | `ShellLimits` | Size and count limits shared by the terminal shell and file tools | Every limit in one place |
+| `presentation/terminal/tool/result/ShellLimits.kt` | `ShellLimits` | Size and count limits shared by the terminal shell and file tools, including the model-visible text cap and output-line selection cap | Every limit in one place |
 | `presentation/terminal/tool/result/args/ShellArgs.kt` | `ShellArgs` (`parse`, `string`, `stringOrNull`, `bool`) | Reads decoded tool arguments; absent, null and non-primitive values are never mistaken for empty string | Safe argument access for every action |
 | `presentation/terminal/tool/result/args/ShellEditArgs.kt` | `ShellEditArgs` (`single`, `batch`) | Decodes file_edit and file_multi_edit arguments | Consistent edit argument validation |
 | `presentation/terminal/tool/result/edit/FileEditRangeTracker.kt` | `FileEditRangeTracker` | Tracks inserted ranges across edits and renders snippets | The model confirms an edit without rereading |
@@ -776,17 +779,21 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `presentation/terminal/tool/result/text/SearchPathShortener.kt` | `SearchPathShortener` | Shortens result paths under a search root | Relative paths with one echoed root |
 | `presentation/terminal/tool/result/text/ShellEditResultText.kt` | `ShellEditResultText.render` | Renders a file_edit result with numbered snippets | The model confirms an edit without rereading |
 | `presentation/terminal/tool/result/text/ShellGenericText.kt` | `ShellGenericText.render` | Renders an envelope as key: value header lines and a raw body | Compact model-facing output |
-| `presentation/terminal/tool/result/text/ShellModelText.kt` | `ShellModelText` (`of`, `render`, `tailLines`, `headLines`) | Chooses the plain-text form of a tool result | The model reads text while the UI keeps JSON |
+| `presentation/terminal/tool/result/text/ShellModelText.kt` | `ShellModelText` (`of`, `render`, `tailLines`, `headLines`, `selectorClamped`) | Chooses the plain-text form of a tool result, clamps oversized head/tail selectors, and avoids duplicating overlapping selections | The model reads text while the UI keeps JSON |
 | `presentation/terminal/tool/result/text/ShellSearchText.kt` | `ShellSearchText` (`glob`, `grep`) | Renders file_glob and file_grep with paths relative to the search root | Shorter, readable search results |
 | `presentation/terminal/ui/TerminalCard.kt` | `TerminalCard` | Rounded, bordered container shared by the terminal screen sections | Consistent section styling |
 | `presentation/terminal/ui/TerminalDialogs.kt` | `TerminalRemovePackageDialog`, `TerminalResetDialog` | Confirmation dialogs for removing a package and resetting the environment | Destructive actions are confirmed |
-| `presentation/terminal/ui/TerminalEnvironmentCard.kt` | `TerminalEnvironmentCard` | Installed environment or the distribution chooser, plus the mirror chooser | The top card of the terminal screen |
-| `presentation/terminal/ui/TerminalInstallPackageCard.kt` | `TerminalInstallPackageCard` | Package search field and quick-install chips | Installing packages from the screen |
-| `presentation/terminal/ui/TerminalInstalledPackagesCard.kt` | `TerminalInstalledPackagesCard` | Installed package list with a remove button per package | Managing installed packages |
-| `presentation/terminal/ui/TerminalOutputCard.kt` | `TerminalOutputCard` | The live output log of installs and package commands | Visible install and package output |
+| `presentation/terminal/ui/TerminalEnvironmentCard.kt` | `TerminalEnvironmentCard` | Installed environment or the distribution chooser, environment switcher (shows which distributions are installed), mirror chooser, percentage progress bar and Cancel action | The top card of the terminal screen; switching installed environments is visible beside installing new ones |
+| `presentation/terminal/ui/TerminalFormat.kt` | `formatByteCount`, `formatTransferProgress` | Human-readable byte counts and transferred/total labels | Download sizes and progress read naturally |
+| `presentation/terminal/ui/TerminalInstallPackageCard.kt` | `TerminalInstallPackageCard` | Package search field, installed-aware quick-install chips and IME Done install | Installing packages from the screen without duplicating installed chips |
+| `presentation/terminal/ui/TerminalInstalledPackagesCard.kt` | `TerminalInstalledPackagesCard` | Installed package list with a filter field, expandable size/description details and a remove button per package | Managing installed packages with context |
+| `presentation/terminal/ui/TerminalJobs.kt` | `TerminalJobSummary`, `TerminalJobList` | Parses the `shell_job_list` envelope into summaries and detects live states | Background jobs are shown and stopped from the terminal screen |
+| `presentation/terminal/ui/TerminalJobsCard.kt` | `TerminalJobsCard` | Lists durable background shell jobs with state, exit code, output size and a Stop action for live jobs | Long-running assistant commands are visible and controllable by the user |
+| `presentation/terminal/ui/TerminalOutputCard.kt` | `TerminalOutputCard` | The live output log of installs and package commands with percentage, copy (toast), clear, follow latch (stops following when scrolled up) and Jump to end; lays out only the newest 40k characters with a summary of hidden text | Readable long logs without viewport jumps or memory spikes |
 | `presentation/terminal/ui/TerminalPhaseLabel.kt` | `phaseLabel` | Human label for an install phase | Readable progress text |
+| `presentation/terminal/ui/TerminalProgress.kt` | `TerminalProgress` | Labelled progress bar with a whole-number percentage and byte detail | One progress presentation for every terminal operation |
 | `presentation/terminal/ui/TerminalResetCard.kt` | `TerminalResetCard` | The reset-environment card | Resetting the Linux environment |
-| `presentation/terminal/ui/TerminalScreen.kt` | `TerminalScreen` | Terminal management screen: wires the cards and dialogs to the manager state | One screen to set up and maintain the Linux environment |
+| `presentation/terminal/ui/TerminalScreen.kt` | `TerminalScreen` | Terminal management screen: wires the cards, environment switcher, jobs polling/stop, install package persistence and dialogs to the manager state; IME padding for package input | One screen to set up, switch and maintain the Linux environment |
 
 ### 14.4 `:app` — Domain and presentation-independent models
 
@@ -1110,6 +1117,7 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `sandbox/files/SandboxPathResolverTest.kt` | `/mnt/shared` is refused while closed, resolves inside the granted directory when open, and is its own root that `..` cannot climb above |
 | `sandbox/jobs/SandboxJobOutputTest.kt` | The UTF-8 byte ring: tail retention, truncation counting and boundary-safe text |
 | `sandbox/jobs/SandboxJobStoreTest.kt` | Durable job state, output retention, stop, stop-all with reopening admission, and that a running job leaves the rootfs mutation lock free (uses `BlockingProcessMain.kt`) |
+| `sandbox/manager/SandboxOperationStateTest.kt` | The operation runner's cancel, package label, single-operation guard and bounded output log |
 | `sandbox/download/SandboxDownloaderTest.kt` | Retry, mirror fallback, HTTP Range resume, verification and prompt cancellation of the shared downloader |
 | `sandbox/packages/AlpineDownloadsTest.kt` | HTTPS host-source rule and Alpine `.apk` gzip-member checksum verification |
 | `sandbox/packages/AlpinePackageIndexTest.kt` | APKINDEX parsing, Alpine version ordering and dependency change resolution |

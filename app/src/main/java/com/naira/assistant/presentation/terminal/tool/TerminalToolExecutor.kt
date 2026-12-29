@@ -126,7 +126,10 @@ object TerminalToolExecutor {
         }
         val background = args.background == true
         val timeoutMax = if (background) TerminalCallBudget.BACKGROUND_JOB_MAX_MS else TerminalCallBudget.FOREGROUND_WAIT_MAX_MS
-        val timeoutMs = (args.timeout_ms ?: TERMINAL_DEFAULT_WAIT_MILLIS)
+        // A background job gets the full runtime budget unless the caller narrows it; the model's
+        // omitted timeout must not silently cap a long job at the 30s foreground wait.
+        val defaultTimeout = if (background) TerminalCallBudget.BACKGROUND_JOB_MAX_MS else TERMINAL_DEFAULT_WAIT_MILLIS
+        val timeoutMs = (args.timeout_ms ?: defaultTimeout)
             .coerceIn(TerminalCallBudget.MIN_WAIT_JOB_MS, timeoutMax)
         val description = args.description.orEmpty()
 

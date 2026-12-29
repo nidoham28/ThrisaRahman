@@ -11,8 +11,21 @@ import java.io.File
 /** Brings a rootfs installed by an older Naira up to date before it admits a command. */
 internal object RootfsRepairs {
 
-    /** Small repair writes; the caller holds the rootfs mutation lock. */
+    // Bump when a repair below changes, so already-repaired rootfs run the new repair once.
+    private const val MARKER_VERSION = 1
+    private const val MARKER_PATH = "etc/naira/rootfs-repaired"
+
+    /**
+     * Repairs a legacy rootfs once and stores a marker, so ordinary commands do not re-scan
+     * /etc/passwd and package metadata on every invocation. The caller holds the mutation lock.
+     */
     fun apply(distribution: SandboxDistribution, rootfs: File, resolver: SandboxPathResolver) {
+        val marker = File(rootfs, MARKER_PATH)
+        val recorded = marker.takeIf { it.isFile }?.readText()?.trim()?.toIntOrNull()
+        if (recorded == MARKER_VERSION) {
+            resolver.ensureSandboxMountTargets()
+            return
+        }
         resolver.ensureSandboxMountTargets()
         // A rootfs installed before the guest repositories moved to plain HTTP keeps failing TLS
         // verification, so apt never fetches an index and every install says "unable to locate".
@@ -29,6 +42,12 @@ internal object RootfsRepairs {
             val updated = content.replace(Regex("^(root:[^:]*:0:0:[^:]*:)/root(:)", RegexOption.MULTILINE),
                 "$1/home/naira$2")
             if (updated != content) passwd.writeText(updated)
+        }
+        try {
+            marker.parentFile?.mkdirs()
+            marker.writeText(MARKER_VERSION.toString())
+        } catch (_: Exception) {
+            // The next command will simply run the repairs again.
         }
     }
 }

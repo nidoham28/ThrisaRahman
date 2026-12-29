@@ -5,6 +5,7 @@ import com.naira.assistant.presentation.terminal.tool.result.ShellFileEditResult
 import com.naira.assistant.presentation.terminal.tool.result.ShellFileReadResult
 import com.naira.assistant.presentation.terminal.tool.result.ShellGrepOptions
 import com.naira.assistant.presentation.terminal.tool.result.ShellGrepResult
+import com.naira.assistant.sandbox.download.DownloadProgress
 import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,16 +37,25 @@ interface SandboxManager {
      *  Held on the manager so the UI can leave and re-enter the page without losing state. */
     val isInstallingRootfs: StateFlow<Boolean>
 
-    /** Download progress of the base rootfs in 0f..1f, or null when not downloading
-     *  (or when the total size is unknown — show an indeterminate bar then). */
-    val downloadProgress: StateFlow<Float?>
+    /** Progress of the base rootfs install (download, verify, extract) in 0f..1f, or null when
+     *  not running or when the total size is unknown. */
+    val downloadProgress: StateFlow<DownloadProgress?>
 
     /** Current rootfs install stage, or null when no install is running. */
     val rootfsPhase: StateFlow<RootfsInstallPhase?>
 
+    /** Short label of the package operation in progress (for example "Installing python3"), or null. */
+    val packageOperation: StateFlow<String?>
+
     /** Fire-and-forget base-rootfs install (download + extract). Runs on the manager's
      *  own scope so it survives navigation; observe [isInstallingRootfs] / [downloadProgress]. */
     fun installRootfs()
+
+    /** Cancels the rootfs install or package operation that is currently running. */
+    fun cancelOperation() = Unit
+
+    /** Clears the retained output log shown on the terminal screen. */
+    fun clearOutput() = Unit
 
     /** Rewrite the installed guest's package sources for [mirror] after a source change. */
     suspend fun applyMirror(mirror: SandboxMirror): Boolean = false
@@ -65,7 +75,7 @@ interface SandboxManager {
     /** Human-readable error from the last check, if any. */
     val lastError: String?
 
-    /** Fast synchronous check — does the rootfs minimally exist? Returns immediately. */
+    /** Fast synchronous check — does the selected rootfs minimally exist? Returns immediately. */
     fun isAvailableSync(): Boolean
 
     /** Whether the sandbox rootfs is installed and ready. */
@@ -145,17 +155,17 @@ interface SandboxManager {
         expectedSha256: String = "",
     ): ShellFileEditResult
 
-    /** Install using the selected distribution's package manager. */
-    suspend fun apkInstall(packageName: String, onProgress: (String) -> Unit = {}): Boolean
+    /** Install using the terminal environment's package manager (apt). */
+    suspend fun packageInstall(packageName: String, onProgress: (String) -> Unit = {}): Boolean
 
     /** Upgrade all installed packages to latest repo versions. Returns upgrade count. */
-    suspend fun apkUpgrade(onProgress: (String) -> Unit = {}): Int
+    suspend fun packageUpgrade(onProgress: (String) -> Unit = {}): Int
 
-    /** List packages installed in the selected distribution. */
-    suspend fun apkList(): List<PackageInfo>
+    /** List packages installed in the terminal environment. */
+    suspend fun installedPackages(): List<PackageInfo>
 
-    /** Remove a package from the sandbox. */
-    suspend fun apkDelete(packageName: String): Boolean
+    /** Remove a package from the terminal environment. */
+    suspend fun packageDelete(packageName: String): Boolean
 
     /** Approximate private rootfs + home regular-file usage in MiB, excluding shared storage. */
     suspend fun getDiskUsageMB(): Long

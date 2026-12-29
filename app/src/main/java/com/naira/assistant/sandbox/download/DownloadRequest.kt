@@ -17,6 +17,6 @@ internal data class DownloadRequest(
     val attemptsPerSource: Int = 2,
     val retryDelayMillis: (Int) -> Long = { attempt -> 300L * attempt },
     val validate: ((File) -> String?)? = null,
-    val onProgress: (Float?) -> Unit = {},
+    val onProgress: (DownloadProgress?) -> Unit = {},
     val onLog: (String) -> Unit = {},
 )

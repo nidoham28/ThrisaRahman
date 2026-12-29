@@ -4,18 +4,19 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,16 +25,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.naira.assistant.core.theme.Aqua
+import com.naira.assistant.core.theme.Danger
 import com.naira.assistant.core.theme.Night
 import com.naira.assistant.core.theme.TextHigh
 import com.naira.assistant.core.theme.TextSoft
 import com.naira.assistant.sandbox.RootfsInstallPhase
 import com.naira.assistant.sandbox.SandboxDistribution
 import com.naira.assistant.sandbox.SandboxMirror
+import com.naira.assistant.sandbox.download.DownloadProgress
 
 /**
- * The top card: the installed environment with upgrade and refresh, or the distribution chooser
- * and install button when nothing is installed yet; always the package mirror chooser.
+ * The top card: the installed environment with upgrade, refresh and file-browser access, or the
+ * distribution chooser and install button when no environment is installed. The device keeps one
+ * environment at a time: changing it means resetting the installed one first. While an operation
+ * runs it shows a percentage progress bar with a Cancel action.
  */
 @Composable
 internal fun TerminalEnvironmentCard(
@@ -44,23 +49,43 @@ internal fun TerminalEnvironmentCard(
     canManage: Boolean,
     installing: Boolean,
     phase: RootfsInstallPhase?,
-    progress: Float?,
+    packageOperation: String?,
+    progress: DownloadProgress?,
     mirror: SandboxMirror,
     selecting: Boolean,
     onUpgrade: () -> Unit,
     onRefresh: () -> Unit,
+    onOpenSandboxFiles: () -> Unit,
     onSelectDistribution: (SandboxDistribution) -> Unit,
     onInstall: () -> Unit,
+    onCancel: () -> Unit,
     onChooseMirror: (SandboxMirror) -> Unit,
 ) {
     TerminalCard {
         if (available) {
-            InstalledEnvironment(distribution, diskUsageMb, packageCount, canManage, onUpgrade, onRefresh)
+            InstalledEnvironment(
+                distribution, diskUsageMb, packageCount, canManage,
+                onUpgrade, onRefresh, onOpenSandboxFiles,
+            )
         } else {
             EnvironmentChooser(
-                distribution, canManage, installing, phase, progress, selecting,
-                onSelectDistribution, onInstall,
+                distribution, canManage, installing, selecting, onSelectDistribution, onInstall,
             )
+        }
+        val runningLabel = when {
+            installing -> phase?.let { phaseLabel(it) } ?: "Installing environment…"
+            packageOperation != null -> packageOperation
+            else -> null
+        }
+        if (runningLabel != null) {
+            Spacer(Modifier.height(10.dp))
+            TerminalProgress(label = runningLabel, progress = progress)
+            Spacer(Modifier.height(6.dp))
+            TextButton(onClick = onCancel) {
+                Icon(Icons.Outlined.Close, contentDescription = null, tint = Danger)
+                Spacer(Modifier.width(4.dp))
+                Text("Cancel", color = Danger)
+            }
         }
         Spacer(Modifier.height(12.dp))
         MirrorChooser(mirror, canManage, onChooseMirror)
@@ -75,6 +100,7 @@ private fun InstalledEnvironment(
     canManage: Boolean,
     onUpgrade: () -> Unit,
     onRefresh: () -> Unit,
+    onOpenSandboxFiles: () -> Unit,
 ) {
     Text(
         "${distribution.displayName} ${distribution.versionLabel}",
@@ -102,6 +128,14 @@ private fun InstalledEnvironment(
             Spacer(Modifier.width(4.dp))
             Text("Refresh", color = Aqua)
         }
+        OutlinedButton(
+            onClick = onOpenSandboxFiles,
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = Aqua)
+            Spacer(Modifier.width(6.dp))
+            Text("Files", color = Aqua)
+        }
     }
 }
 
@@ -110,8 +144,6 @@ private fun EnvironmentChooser(
     distribution: SandboxDistribution,
     canManage: Boolean,
     installing: Boolean,
-    phase: RootfsInstallPhase?,
-    progress: Float?,
     selecting: Boolean,
     onSelectDistribution: (SandboxDistribution) -> Unit,
     onInstall: () -> Unit,
@@ -132,22 +164,17 @@ private fun EnvironmentChooser(
         }
     }
     Spacer(Modifier.height(8.dp))
+    Text(distribution.description, color = TextHigh, fontSize = 12.sp)
+    Spacer(Modifier.height(2.dp))
     Text(
-        "Download about ${distribution.displayName} ${distribution.versionLabel}. " +
+        "Download about ${formatByteCount(distribution.archiveBytes)} for " +
+            "${distribution.displayName} ${distribution.versionLabel}. " +
             "Installing needs a network connection.",
         color = TextSoft,
         fontSize = 12.sp,
     )
     Spacer(Modifier.height(10.dp))
-    if (installing) {
-        phase?.let { Text(phaseLabel(it), color = Aqua, fontSize = 12.sp) }
-        Spacer(Modifier.height(6.dp))
-        if (progress != null) {
-            LinearProgressIndicator(progress = { progress }, color = Aqua, modifier = Modifier.fillMaxWidth())
-        } else {
-            LinearProgressIndicator(color = Aqua, modifier = Modifier.fillMaxWidth())
-        }
-    } else {
+    if (!installing) {
         Button(
             onClick = onInstall,
             enabled = canManage,

@@ -6,6 +6,7 @@ import com.naira.assistant.sandbox.SandboxDistribution
 import com.naira.assistant.sandbox.SandboxManager
 import com.naira.assistant.sandbox.SandboxMirror
 import com.naira.assistant.sandbox.SandboxNativeBinaries
+import com.naira.assistant.sandbox.download.DownloadProgress
 import com.naira.assistant.sandbox.files.SandboxFileEditor.fileEdit
 import com.naira.assistant.sandbox.files.SandboxFileReader.fileRead
 import com.naira.assistant.sandbox.files.SandboxFileSearch.fileGlob
@@ -15,6 +16,8 @@ import com.naira.assistant.sandbox.files.SandboxPathResolver
 import com.naira.assistant.sandbox.files.SandboxStorageUsage
 import com.naira.assistant.sandbox.files.SandboxTreeDeletion
 import com.naira.assistant.sandbox.jobs.SandboxJobStore
+import com.naira.assistant.sandbox.packages.ProotAlpinePackages
+import com.naira.assistant.sandbox.packages.ProotAptPackages
 import com.naira.assistant.sandbox.process.ProotProcessRunner
 import com.naira.assistant.sandbox.process.SandboxProcessRunner
 import com.naira.assistant.sandbox.rootfs.ProotRootfsInstaller
@@ -66,6 +69,7 @@ class ProotSandboxManager internal constructor(
     override val isInstallingRootfs = operations.isInstallingRootfs
     override val downloadProgress = operations.downloadProgress
     override val rootfsPhase = operations.rootfsPhase
+    override val packageOperation = operations.packageOperation
     override val snackbarMessage = operations.snackbarMessage
     override var pendingPkgName = ""
     override var lastError: String? = null
@@ -95,21 +99,36 @@ class ProotSandboxManager internal constructor(
 
     private val packageOperations: SandboxPackageOperations by lazy {
         SandboxPackageOperations(
-            context = context,
-            settings = settings,
-            layout = layout,
+            rootfs = { layout.rootfs(_distribution.value) },
             mutationMutex = mutationMutex,
-            currentDistribution = { _distribution.value },
             executeRaw = { command, timeoutMs, onOutput -> executeRaw(command, timeoutMs = timeoutMs, onOutput = onOutput) },
             recover = { shellJobs.recover() },
             prepareAvailability = { prepareAvailability() },
             setLastError = { lastError = it },
             appendOutput = { operations.appendOutput("$it\n") },
+            setDownloadProgress = { operations.setDownloadProgress(it) },
+            prepareAvailabilityQuiet = { prepareAvailability(recordError = false) },
+            packagesFor = { rootfs, execute ->
+                SandboxPackages(
+                    usesApt = _distribution.value.usesApt,
+                    alpine = {
+                        ProotAlpinePackages(rootfs, context.filesDir, SandboxMirror.fromId(settings.getMirrorId()), execute)
+                    },
+                    apt = { ProotAptPackages(rootfs, execute) },
+                )
+            },
         )
     }
 
     override suspend fun selectDistribution(distribution: SandboxDistribution): Boolean = withContext(Dispatchers.IO) {
         if (distribution == _distribution.value) return@withContext true
+        // One Linux environment per device: its packages, home and tool paths are built around the
+        // selected distribution, so switching would require reinstalling everything. Reset the
+        // installed environment first if the user wants a different distribution.
+        if (isAvailableSync()) {
+            lastError = messages.distributionBusy()
+            return@withContext false
+        }
         try {
             shellJobs.whileIdle {
                 check(mutationMutex.tryLock()) { "Sandbox files are in use" }
@@ -138,7 +157,8 @@ class ProotSandboxManager internal constructor(
 
     override fun isAvailableSync(): Boolean {
         val selected = _distribution.value
-        return layout.rootfs(selected).isDirectory && binaries.shellExists(selected, resolver(selected)) &&
+        return layout.rootfs(selected).isDirectory &&
+            binaries.shellExists(selected, resolver(selected)) &&
             binaries.linkerExists(selected, resolver(selected))
     }
 
@@ -207,9 +227,18 @@ class ProotSandboxManager internal constructor(
         }
     }
 
+    override fun cancelOperation() {
+        operations.cancel()
+    }
+
+    override fun clearOutput() {
+        operations.clearOutput()
+    }
+
     override fun installPackage(name: String) = operations.launch {
         operations.clearOutput()
-        val ok = apkInstall(name) { operations.appendOutput("$it\n") }
+        operations.setPackageOperation("Installing $name")
+        val ok = packageInstall(name) { operations.appendOutput("$it\n") }
         refreshPackageList()
         operations.appendOutput(if (ok) "✓ Done\n" else "✗ Failed\n")
         emitSnackbar(if (ok) messages.installed(name) else messages.installFailed(name))
@@ -217,14 +246,16 @@ class ProotSandboxManager internal constructor(
 
     override fun removePackage(name: String) = operations.launch {
         operations.clearOutput()
-        val ok = apkDelete(name)
+        operations.setPackageOperation("Removing $name")
+        val ok = packageDelete(name)
         refreshPackageList()
         emitSnackbar(if (ok) messages.removed(name) else messages.removeFailed(name))
     }
 
     override fun upgradePackages() = operations.launch {
         operations.clearOutput()
-        val upgraded = apkUpgrade { operations.appendOutput("$it\n") }
+        operations.setPackageOperation("Upgrading packages")
+        val upgraded = packageUpgrade { operations.appendOutput("$it\n") }
         refreshPackageList()
         emitSnackbar(when {
             lastError != null -> messages.upgradeFailed()
@@ -254,9 +285,10 @@ class ProotSandboxManager internal constructor(
 
     override suspend fun refreshPackageList() = withContext(Dispatchers.IO) {
         shellJobs.recover()
-        mutationMutex.withLock {
-            _packageList.value = if (prepareAvailability(recordError = false)) packageOperations.list() else emptyList()
-        }
+        // SandboxPackageOperations.list() already runs under the rootfs mutation lock on a
+        // prepared rootfs. Wrapping it in the same (non-reentrant) lock here deadlocked the
+        // operation coroutine after every successful install or package change.
+        _packageList.value = packageOperations.list()
     }
 
     override suspend fun reset(): Boolean = shellJobs.reset {
@@ -357,14 +389,14 @@ class ProotSandboxManager internal constructor(
 
     // ------------------------------------------------------------------ packages
 
-    override suspend fun apkList(): List<SandboxManager.PackageInfo> = packageOperations.list()
+    override suspend fun installedPackages(): List<SandboxManager.PackageInfo> = packageOperations.list()
 
-    override suspend fun apkInstall(packageName: String, onProgress: (String) -> Unit): Boolean =
+    override suspend fun packageInstall(packageName: String, onProgress: (String) -> Unit): Boolean =
         packageOperations.install(packageName, onProgress)
 
-    override suspend fun apkDelete(packageName: String): Boolean = packageOperations.remove(packageName)
+    override suspend fun packageDelete(packageName: String): Boolean = packageOperations.remove(packageName)
 
-    override suspend fun apkUpgrade(onProgress: (String) -> Unit): Int = packageOperations.upgrade(onProgress)
+    override suspend fun packageUpgrade(onProgress: (String) -> Unit): Int = packageOperations.upgrade(onProgress)
 
     override suspend fun getDiskUsageMB(): Long = withContext(Dispatchers.IO) {
         SandboxStorageUsage.privateBytes(layout.rootfs(_distribution.value), layout.homeMountDir) / (1024 * 1024)

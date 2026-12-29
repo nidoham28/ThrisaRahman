@@ -3,7 +3,9 @@ package com.naira.assistant.sandbox.rootfs
 import com.naira.assistant.sandbox.RootfsInstallPhase
 import com.naira.assistant.sandbox.SandboxDistribution
 import com.naira.assistant.sandbox.SandboxMirror
+import com.naira.assistant.sandbox.download.DownloadProgress
 import com.naira.assistant.sandbox.download.CancellationInputStream
+import com.naira.assistant.sandbox.download.ProgressInputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -29,7 +31,7 @@ internal class ProotRootfsInstaller(
         mirror: SandboxMirror,
         destination: File,
         phase: (RootfsInstallPhase) -> Unit = {},
-        progress: (Float?) -> Unit,
+        progress: (DownloadProgress?) -> Unit,
         output: (String) -> Unit,
     ) = withContext(Dispatchers.IO) {
         currentCoroutineContext().ensureActive()
@@ -52,14 +54,20 @@ internal class ProotRootfsInstaller(
             phase(RootfsInstallPhase.EXTRACTING)
             output("Extracting rootfs…\n")
             val context = currentCoroutineContext()
+            val archiveBytes = archive.length().coerceAtLeast(0L)
             CancellationInputStream(archive.inputStream().buffered(), context).use { input ->
-                GZIPInputStream(input).use { gzip ->
+                val counted = ProgressInputStream(input, archiveBytes) { bytes ->
+                    val fraction = if (archiveBytes > 0L) (bytes.toFloat() / archiveBytes).coerceIn(0f, 1f) else null
+                    progress(fraction?.let { DownloadProgress(it, bytes, archiveBytes) })
+                }
+                GZIPInputStream(counted).use { gzip ->
                     // Check cancellation for uncompressed reads too, including highly compressed files.
                     TarArchiveInputStream(CancellationInputStream(gzip, context)).use { tar ->
                         RootfsArchiveExtractor.extract(tar, destination, checkActive = { context.ensureActive() })
                     }
                 }
             }
+            progress(null)
             context.ensureActive()
             phase(RootfsInstallPhase.VALIDATING)
             RootfsConfigurator.configure(distribution, destination, mirror)
