@@ -47,8 +47,8 @@ android {
         // API 29+, and the PRoot terminal executes its Linux rootfs from filesDir/<distro>-rootfs.
         // Raising this silently breaks every shell command, apk and apt call in the sandbox.
         targetSdk = 28
-        versionCode = 10011
-        versionName = "0.0.11-shagor"
+        versionCode = 1012
+        versionName = "0.1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -83,7 +83,12 @@ android {
 
     splits {
         abi {
-            isEnable = true
+            // AGP rejects building an Android App Bundle while ABI split APKs are enabled.
+            // Keep splits for APK builds and turn them off for a bundleRelease invocation.
+            val buildingBundle = gradle.startParameter.taskRequests.any { request ->
+                request.args.any { it.contains("bundle", ignoreCase = true) }
+            }
+            isEnable = !buildingBundle
             reset()
             include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
             isUniversalApk = false
@@ -92,11 +97,37 @@ android {
 
     buildTypes {
         release {
+            // Full-app R8 optimization: code shrinking, resource shrinking (integrated,
+            // optimized resource shrinking is the AGP 9 default), obfuscation and repackaging.
+            // Do not set optimization.packageScope here: a package list restricts optimization
+            // to those packages and leaves the rest of the app unoptimized (AGP docs).
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
+            // Shrink + crunch bitmaps in release.
+            isCrunchPngs = true
         }
+        debug {
+            // Keep debug builds debuggable, but still shrink code and resources so the
+            // debug APK stays close to the release size instead of 2x bigger.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            // Debug builds are iterative; skip PNG crunching for faster builds.
+            isCrunchPngs = false
+        }
+    }
+
+    // Keep only the app's supported locales in library resources. The app has no localized
+    // resources of its own (all user-facing strings live in values/strings.xml); without this
+    // filter every dependency ships its full locale string tables.
+    androidResources {
+        localeFilters += listOf("en", "bn")
+    }
+
+    lint {
+        // targetSdk stays at 28 because the PRoot terminal needs execve() from filesDir
+        // (see AGENTS.md). Play's targetSdk 33+ check must not turn release builds fatal.
+        disable += "ExpiredTargetSdkVersion"
     }
 
     compileOptions {
@@ -135,7 +166,7 @@ android {
             // instead of leaving it UP-TO-DATE.
             it.inputs.dir(wakeWordAssets)
                 .withPropertyName("wakeWordAssets")
-                .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+                .withPathSensitivity(PathSensitivity.RELATIVE)
         }
     }
 }

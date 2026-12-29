@@ -28,3 +28,11 @@ target_link_libraries(mithi_jni
     espeak-ng
     log
 )
+
+# 16 KB page-size support for Android 15+ devices with 16 KB kernels.
+# NDK r27 and older default to 4 KB max-page-size; the bundled prebuilt
+# libraries in jniLibs are aligned the same way (see AGENTS.md).
+target_link_options(mithi_jni PRIVATE
+    "-Wl,-z,max-page-size=16384"
+    "-Wl,-z,common-page-size=16384"
+)

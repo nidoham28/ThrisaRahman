@@ -13,3 +13,6 @@
 
 # JNI entry points for the offline Mithi Tiny TTS bridge.
 -keep class com.k2fsa.sherpa.onnx.mithi.MithiNative { *; }
+
+# sherpa-onnx JNI looks up its config/result classes and fields by name from native code.
+-keep class com.k2fsa.sherpa.onnx.** { *; }

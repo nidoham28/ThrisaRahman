@@ -468,7 +468,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 |---|---|---|---|
 | `settings.gradle.kts` | `rootProject.name`, module includes, repositories | Defines the three-module build and repository sources (Google, Maven Central, JetBrains Grazie for Koog Google client, JitPack) | One authoritative module graph and dependency resolution policy |
 | `build.gradle.kts` | Top-level plugin aliases with `apply false` | Declares shared Android/Kotlin/Compose/Serialization plugin versions | Consistent plugin versions across modules |
-| `gradle.properties` | Kotlin code style, configuration cache, caching, JVM memory limits | Tunes Gradle and Kotlin daemon memory/performance | Faster repeat builds on memory-constrained machines |
+| `gradle.properties` | Kotlin code style, configuration cache, caching, JVM memory limits, AGP sync warning suppression | Tunes Gradle and Kotlin daemon memory/performance; suppresses `DEBUGGABLE_AND_MINIFIED_ENABLED` and `UNSUPPORTED_PROJECT_OPTION_USE` for the intentionally shrunk debug build | Faster repeat builds and clean AGP output |
 | `gradle/libs.versions.toml` | Version catalog (`libs.*`) | Centralizes every dependency/plugin version and coordinate | No duplicate versions; easy upgrades and audits |
 | `gradle/wrapper/*`, `gradlew`, `gradlew.bat` | Gradle wrapper | Pins and launches the Gradle distribution on Unix/Windows | Reproducible builds without local Gradle installs |
 | `.github/workflows/build-apk.yml` | `Build APK` workflow | Checks out the repo, sets up Java 17, runs `:app:assembleDebug`, uploads the debug APK artifact | Continuous compile verification and downloadable APK per push/PR |
@@ -478,10 +478,10 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `docs/planning/VERSION.md` | 100 sequential version names | Canonical version-name sequence for releases | Prevents name collisions and keeps release naming consistent |
 | `supabase/migrations/` | `20261229000000_backup_schema.sql`, `20261229000100_drop_legacy_tables.sql`, `20261229000200_users.sql` | Timestamped Supabase CLI migrations: `public.users` (account/premium/offer/ban/balance) with signup trigger, `settings_backups` (settings + memory snapshots), legacy tables dropped | Standard Supabase CLI layout for versioned database changes |
 | `supabase/functions/` | Supabase CLI Edge Functions directory (`.gitkeep` placeholder) | Holds Supabase Edge Function sources | Standard Supabase CLI layout for server-side functions |
-| `app/build.gradle.kts` | Android app config, BuildConfig fields, ABI splits, release optimization, dependencies, test asset wiring | Configures `:app`: compileSdk 37, minSdk 26, `targetSdk = 28` (required so the PRoot terminal can `execve` its rootfs from `filesDir`; do not raise it), `useLegacyPackaging` for the extracted PRoot native libraries, `versionCode = 10011`, `versionName = "0.0.11-shagor"`, Supabase BuildConfig fields, dependencies | Builds the shippable app with correct SDKs, ABI splits, and injectable secrets |
+| `app/build.gradle.kts` | Android app config, BuildConfig fields, ABI splits, release optimization, dependencies, test asset wiring | Configures `:app`: compileSdk 37, minSdk 26, `targetSdk = 28` (required so the PRoot terminal can `execve` its rootfs from `filesDir`; do not raise it), `useLegacyPackaging` for the extracted PRoot native libraries, `versionCode = 10011`, `versionName = "0.0.11-shagor"`, Supabase BuildConfig fields, dependencies; full-app R8 optimization in release (`optimization.enable = true`, no `packageScope`), minified/shrunk debug build (`isMinifyEnabled`/`isShrinkResources`) with the `DEBUGGABLE_AND_MINIFIED_ENABLED` warning suppressed, `localeFilters = en, bn`, `ExpiredTargetSdkVersion` lint disabled for the intentional targetSdk 28, ABI splits disabled while a bundle task is requested | Builds a much smaller shippable app with correct SDKs, ABI splits/bundle and injectable secrets |
 | `app/src/main/AndroidManifest.xml` | Permissions, `App`, `NairaApplication`, `WakeWordForegroundService`, `NairaAccessibilityService`, `SandboxDocumentsProvider`, `naira://auth-callback` | Declares runtime permissions, components, accessibility binding, the sandbox documents provider, deep-link handling; `WRITE_EXTERNAL_STORAGE` has no `maxSdkVersion` cap because the terminal's full access needs it on every Android version while `targetSdk` is 28 | Enables device tools, voice, media, notifications, auth callbacks, terminal file access and accessibility safely |
 | `app/src/main/jniLibs/arm64-v8a/libproot_exec.so`, `libproot_loader.so`, `libtalloc.so` | PRoot binaries named as native libraries | Installed into the app's native library directory, which stays executable, so the sandbox can start PRoot | Runs a Linux userland on-device without root; only `arm64-v8a` is shipped |
-| `app/src/main/keepRules/rules.keep` | R8/ProGuard keep rules | Preserves reflection/serialization-critical classes in release builds | Prevents release-only crashes after shrinking |
+| `app/src/main/keepRules/rules.keep` | R8/ProGuard keep rules | Preserves reflection/serialization-critical classes in release builds; keeps Rhino JS bindings and suppresses missing optional `java.beans`/`java.lang.management` references | Prevents release-only crashes after shrinking |
 
 ### 14.2 `:app` — Entry and AI layer
 
@@ -1038,13 +1038,13 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `com/k2fsa/sherpa/onnx/mithi/MithiPhonemizer.kt` | `MithiPhonemizer`, `EspeakMapping` (`english`, `generic`, `protectPunctuation`, `withClausePunctuation`, `restoreParens`) | Splits text into Latin runs and native-script runs, phonemizes via eSpeak NG and maps IPA into the Kokoro/Misaki inventory | Correct mixed-language pronunciation matching the Mithi reference frontend |
 | `com/k2fsa/sherpa/onnx/mithi/MithiNative.kt` | `MithiNative` (`nativeEspeakInit`, `nativeEspeakPhonemize`, `nativeCreateSession`, `nativeReleaseSession`, `nativeRun`) | JNI surface for eSpeak NG phonemization and the bundled ONNX Runtime C API | Reuses the existing `libonnxruntime.so`; no extra Java runtime dependency |
 | `com/k2fsa/sherpa/onnx/mithi/MithiJson.kt` | `MithiJson`, JSON accessor helpers | Shared JSON parsing for `config.json`, `mithi.json`, `voices.json`, `depth.json` | Small dependency-free model metadata reader |
-| `onnx/src/main/cpp/CMakeLists.txt` | `mithi_jni` target linking `onnxruntime` and `espeak-ng` | Builds the JNI bridge for all four ABIs | Reproducible native bridge build |
+| `onnx/src/main/cpp/CMakeLists.txt` | `mithi_jni` target linking `onnxruntime` and `espeak-ng`, with `-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384` | Builds the JNI bridge for all four ABIs with 16 KB ELF alignment (NDK r27 defaults to 4 KB) | Reproducible native bridge build that runs on 16 KB-page Android 15+ devices |
 | `onnx/src/main/cpp/mithi_jni.c` | eSpeak init/phonemize, ORT session create/release/run | Native implementation of `MithiNative` | Thread-safe phonemization and generic named-tensor inference |
 | `onnx/src/main/cpp/include/` | `onnxruntime_c_api.h`, `onnxruntime_ep_c_api.h`, `onnxruntime_error_code.h`, `espeak-ng/speak_lib.h` | ORT 1.28.2 C API and eSpeak NG headers | Compiles the bridge without external includes |
 | `onnx/src/main/assets/mithi_tiny/` | `config.json`, `mithi.json`, `voices.json`, `depth.json`, `*.onnx.gz`, `depth.bin.gz` | Bundled Mithi Tiny model, Charvi voice bank and depth sampler | Offline Charvi voice with no download step |
 | `onnx/src/main/assets/espeak-ng-data/` | `phondata`, `phontab`, `phonindex`, `intonations`, language dictionaries and `lang/`/`voices/` trees | Trimmed eSpeak NG data for the Mithi languages | IPA phonemization on-device |
 | `onnx/src/main/assets/licenses/mithi/` | `mithi-tiny-LICENSE`, `mithi-tiny-README.md` | Mithi Apache-2.0 license and attribution | License compliance |
-| `onnx/src/main/jniLibs/{armeabi-v7a,arm64-v8a,x86,x86_64}/libttsespeak.so` | Prebuilt eSpeak NG (GPLv3) | Provides eSpeak C API for phonemization | Phonemization without compiling eSpeak NG |
+| `onnx/src/main/jniLibs/{armeabi-v7a,arm64-v8a,x86,x86_64}/libttsespeak.so` | Prebuilt eSpeak NG 1.52.0 (GPLv3), rebuilt from upstream `android/jni` with 16 KB page alignment on the 64-bit ABIs | Provides eSpeak C API for phonemization | Phonemization without compiling eSpeak NG in this project; runs on 16 KB-page devices |
 
 ### 14.11 Module build files for speech
 
@@ -1202,12 +1202,12 @@ Stream-trace fixtures (`app/src/test/resources/stream-traces/`):
 
 | Resource | Why used | Benefits |
 |---|---|---|
-| `app/src/main/res/drawable/app_icon.png`, `app_icon_round.png` | Launcher icon artwork | Consistent branded app icon |
-| `app/src/main/res/drawable/ic_google.png` | Google sign-in/provider mark | Branded auth/provider UI |
+| `app/src/main/res/drawable/app_icon.webp`, `app_icon_round.webp` | Launcher icon artwork (WebP) | Consistent branded app icon at a fraction of the PNG size |
+| `app/src/main/res/drawable/ic_google.webp` | Google sign-in/provider mark | Branded auth/provider UI |
 | `app/src/main/res/drawable/ic_launcher_background.xml`, `ic_launcher_foreground.xml` | Adaptive icon layers | Correct launcher icon on API 26+ |
 | `app/src/main/res/drawable/ic_stat_assistant.xml` | Notification small icon | Status-bar notification icon |
-| `app/src/main/res/drawable/login_illustration.png` | Auth screen illustration | Friendlier sign-in UI |
-| `app/src/main/res/drawable/naira_base.png`, `naira_eyes_{closed,half,open}.png`, `naira_mouth_{closed,mid,small,wide}.png` | Layered Naira avatar face/mouth/eyes frames | Animated mood-aware assistant avatar |
+| `app/src/main/res/drawable/login_illustration.webp` | Auth screen illustration | Friendlier sign-in UI |
+| `app/src/main/res/drawable/naira_base.webp`, `naira_eyes_{closed,half,open}.webp`, `naira_mouth_{closed,mid,small,wide}.webp` | Layered Naira avatar face/mouth/eyes frames (WebP) | Animated mood-aware assistant avatar without the multi-MB PNG cost |
 | `app/src/main/res/font/inter_variable.ttf` | Inter variable font | Weight-flexible typography |
 | `app/src/main/res/font/plus_jakarta_sans_{light,regular,medium,semi_bold,bold,extra_bold}.ttf` | Plus Jakarta Sans weights | Brand/display typography |
 | `app/src/main/res/raw/inter_ofl.txt` | Inter font OFL license | Font license compliance |
