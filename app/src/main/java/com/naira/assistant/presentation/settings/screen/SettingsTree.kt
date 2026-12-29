@@ -11,6 +11,7 @@ import com.naira.assistant.presentation.settings.page.SettingsPageContext
 import com.naira.assistant.presentation.settings.page.category.AboutSettingsPage
 import com.naira.assistant.presentation.settings.page.category.AiProvidersSettingsPage
 import com.naira.assistant.presentation.settings.page.category.AssistantSettingsPage
+import com.naira.assistant.presentation.settings.page.category.BackupSettingsPage
 import com.naira.assistant.presentation.settings.page.category.EmailSettingsPage
 import com.naira.assistant.presentation.settings.page.category.PermissionsSettingsPage
 import com.naira.assistant.presentation.settings.page.category.ProfileSettingsPage
@@ -27,6 +28,7 @@ private val settingsCategoryPages: List<CategoryNameUi> = listOf(
     PermissionsSettingsPage,
     TerminalSettingsPage,
     SkillsSettingsPage,
+    BackupSettingsPage,
     AboutSettingsPage,
 )
 

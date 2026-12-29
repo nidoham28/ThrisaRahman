@@ -90,7 +90,7 @@ internal fun TopBar(title: String, onBack: () -> Unit) {
 /* ------------------------------------------------------------------ */
 
 @Composable
-internal fun SettingsCloudSyncErrorCard(message: String, onRetry: () -> Unit) {
+internal fun SettingsBackupMessageCard(message: String, isError: Boolean) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -104,18 +104,20 @@ internal fun SettingsCloudSyncErrorCard(message: String, onRetry: () -> Unit) {
             Icon(
                 imageVector = Icons.Outlined.Info,
                 contentDescription = null,
-                tint = Color(0xFFFFB36B),
+                tint = if (isError) Color(0xFFFFB36B) else Aqua,
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Settings couldn't sync", color = TextHigh, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(
+                    if (isError) "Backup & restore" else "Settings",
+                    color = TextHigh,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                )
                 Spacer(Modifier.height(3.dp))
                 Text(message, color = TextSoft, fontSize = 12.sp)
             }
-        }
-        TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.End)) {
-            Text("Retry", color = Aqua)
         }
     }
 }

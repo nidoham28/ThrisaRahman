@@ -12,6 +12,7 @@ object LegacySettingsCleanup {
             "speech_settings",
             "roleplay_settings",
             "cloud_settings_sync",
+            "cloud_settings_pending",
         ).forEach { name ->
             val preferences = appContext.getSharedPreferences(name, Context.MODE_PRIVATE)
             if (preferences.all.isNotEmpty()) preferences.edit { clear() }

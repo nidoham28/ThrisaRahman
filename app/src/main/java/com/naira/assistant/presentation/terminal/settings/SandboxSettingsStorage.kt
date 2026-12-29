@@ -1,7 +1,7 @@
 package com.naira.assistant.presentation.terminal.settings
 
 import android.content.Context
-import androidx.core.content.edit
+import com.naira.assistant.core.database.settings.LocalSettingsStore
 
 /**
  * Device-local settings for the on-device Linux terminal (PRoot sandbox).
@@ -11,19 +11,18 @@ import androidx.core.content.edit
  * confirmation-gated by the tool layer, so no credential storage lives here.
  */
 class SandboxSettingsStorage(context: Context) {
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val store = LocalSettingsStore(context.applicationContext, PREFS_NAME)
 
-    fun isSandboxEnabled(): Boolean = prefs.getBoolean(KEY_ENABLED, false)
+    fun isSandboxEnabled(): Boolean = store.getBoolean(KEY_ENABLED, false)
 
     fun setSandboxEnabled(enabled: Boolean) {
-        prefs.edit { putBoolean(KEY_ENABLED, enabled) }
+        store.putBoolean(KEY_ENABLED, enabled)
     }
 
-    fun getMirrorId(): String = prefs.getString(KEY_MIRROR, DEFAULT_MIRROR_ID) ?: DEFAULT_MIRROR_ID
+    fun getMirrorId(): String = store.getString(KEY_MIRROR, DEFAULT_MIRROR_ID) ?: DEFAULT_MIRROR_ID
 
     fun setMirrorId(id: String) {
-        prefs.edit { putString(KEY_MIRROR, id.trim()) }
+        store.putString(KEY_MIRROR, id.trim())
     }
 
     /**
@@ -32,10 +31,10 @@ class SandboxSettingsStorage(context: Context) {
      * is mounted at /mnt/shared as soon as Android has granted the storage permission; until then
      * the terminal stays confined.
      */
-    fun isSandboxIsolated(): Boolean = prefs.getBoolean(KEY_ISOLATED, true)
+    fun isSandboxIsolated(): Boolean = store.getBoolean(KEY_ISOLATED, true)
 
     fun setSandboxIsolated(isolated: Boolean) {
-        prefs.edit { putBoolean(KEY_ISOLATED, isolated) }
+        store.putBoolean(KEY_ISOLATED, isolated)
     }
 
     private companion object {

@@ -42,7 +42,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,7 +57,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.naira.assistant.core.sync.SupabaseApiKeyStore
 import com.naira.assistant.core.service.SupabaseAuthService
 import com.naira.assistant.core.theme.Aqua
 import com.naira.assistant.core.theme.CardStroke
@@ -68,9 +66,6 @@ import com.naira.assistant.core.theme.TextSoft
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.presentation.settings.component.ApiKeyDialog
 import com.naira.assistant.tool.ToolRegistry
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 
 private val Surface = Color(0xFF0D1622)
 
@@ -111,8 +106,6 @@ fun PluginsScreen(
     val context = LocalContext.current.applicationContext
     val definitions = remember { ToolRegistry.definitions }
     val keyStorage = remember(context) { ApiKeyStorage(context) }
-    val apiKeySync = remember(context) { SupabaseApiKeyStore(context.applicationContext) }
-    val coroutineScope = rememberCoroutineScope()
     val userId = remember { SupabaseAuthService(context.applicationContext).currentUser()?.uid }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var statusRefresh by remember { mutableIntStateOf(0) }
@@ -176,7 +169,6 @@ fun PluginsScreen(
             savePluginApiKey(plugin.id, signedInUserId, key, keyStorage)
             configuringPluginId = null
             statusRefresh++
-            syncPluginApiKey(apiKeySync, coroutineScope, context, plugin.id, key)
         } catch (error: Exception) {
             Toast.makeText(
                 context,
@@ -287,35 +279,6 @@ private fun savePluginApiKey(
         "weather" -> storage.saveWeatherApiKey(userId, key)
         "cricket" -> storage.saveCricApiKey(userId, key)
         else -> error("Unsupported configurable plugin: $pluginId")
-    }
-}
-
-private fun syncPluginApiKey(
-    apiKeySync: SupabaseApiKeyStore,
-    coroutineScope: CoroutineScope,
-    context: Context,
-    pluginId: String,
-    key: String,
-) {
-    val service = when (pluginId) {
-        "weather" -> "weatherapi"
-        "cricket" -> "cricapi"
-        else -> error("Unsupported configurable plugin: $pluginId")
-    }
-    coroutineScope.launch {
-        val synced = try {
-            if (key.isBlank()) apiKeySync.deleteServiceKey(service)
-            else apiKeySync.pushServiceKey(service, key)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (_: Exception) {
-            false
-        }
-        if (!synced) Toast.makeText(
-            context,
-            "Change saved on this device, but cloud sync failed.",
-            Toast.LENGTH_LONG,
-        ).show()
     }
 }
 

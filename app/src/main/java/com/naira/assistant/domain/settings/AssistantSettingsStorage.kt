@@ -1,7 +1,7 @@
 package com.naira.assistant.domain.settings
 
 import android.content.Context
-import androidx.core.content.edit
+import com.naira.assistant.core.database.settings.LocalSettingsStore
 import com.naira.assistant.core.prompt.character.AssistantRegistry
 import com.naira.assistant.core.prompt.character.util.Character
 
@@ -81,15 +81,14 @@ enum class AssistantCharacter(
 
 class AssistantSettingsStorage(context: Context) {
 
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val store = LocalSettingsStore(context.applicationContext, PREFS_NAME)
 
     fun getCharacter(): AssistantCharacter {
-        val stored = prefs.getString(KEY_CHARACTER, null)?.trim()
+        val stored = store.getString(KEY_CHARACTER, null)?.trim()
         if (!stored.isNullOrEmpty()) {
             val resolved = AssistantCharacter.fromStorageValue(stored)
-            if (resolved.name != stored || prefs.contains(LEGACY_KEY_NAME)) {
-                prefs.edit {
+            if (resolved.name != stored || store.contains(LEGACY_KEY_NAME)) {
+                store.edit {
                     putString(KEY_CHARACTER, resolved.name)
                     remove(LEGACY_KEY_NAME)
                 }
@@ -98,9 +97,9 @@ class AssistantSettingsStorage(context: Context) {
         }
 
         // Migrate older installs that stored a free-form assistant name or an enum case.
-        val legacyName = prefs.getString(LEGACY_KEY_NAME, null)?.trim().orEmpty()
+        val legacyName = store.getString(LEGACY_KEY_NAME, null)?.trim().orEmpty()
         val migrated = AssistantCharacter.fromName(legacyName)
-        prefs.edit {
+        store.edit {
             putString(KEY_CHARACTER, migrated.name)
             remove(LEGACY_KEY_NAME)
         }
@@ -108,7 +107,7 @@ class AssistantSettingsStorage(context: Context) {
     }
 
     fun setCharacter(value: AssistantCharacter) {
-        prefs.edit {
+        store.edit {
             putString(KEY_CHARACTER, value.name)
             remove(LEGACY_KEY_NAME)
         }
@@ -118,7 +117,7 @@ class AssistantSettingsStorage(context: Context) {
     fun setLanguage(value: AssistantLanguage) = writeEnum(KEY_LANGUAGE, value)
 
     fun getRelationship(): RelationType =
-        RelationType.fromId(prefs.getString(KEY_RELATIONSHIP, null))
+        RelationType.fromId(store.getString(KEY_RELATIONSHIP, null))
     fun setRelationship(value: RelationType) = writeEnum(KEY_RELATIONSHIP, value)
 
     fun getThinkingMode(): AssistantThinkingMode =
@@ -126,12 +125,12 @@ class AssistantSettingsStorage(context: Context) {
     fun setThinkingMode(value: AssistantThinkingMode) = writeEnum(KEY_THINKING_MODE, value)
 
     private inline fun <reified T : Enum<T>> readEnum(key: String, default: T): T {
-        val raw = prefs.getString(key, null) ?: return default
+        val raw = store.getString(key, null) ?: return default
         return runCatching { enumValueOf<T>(raw) }.getOrDefault(default)
     }
 
     private fun <T : Enum<T>> writeEnum(key: String, value: T) {
-        prefs.edit { putString(key, value.name) }
+        store.putString(key, value.name)
     }
 
     private companion object {

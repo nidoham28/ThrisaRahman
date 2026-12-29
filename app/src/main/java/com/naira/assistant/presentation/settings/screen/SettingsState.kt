@@ -40,7 +40,7 @@ internal class SettingsState(
     context: Context,
     private val currentUserId: () -> String?,
 ) {
-    private val userSettingsStorage = UserSettingsStorage()
+    private val userSettingsStorage = UserSettingsStorage(context)
     private val speechStorage = SpeechSettingsStorage(context)
     private val emailContactStorage = EmailContactStorage(context)
     private val backgroundWakeWordSettingsStorage = BackgroundWakeWordSettingsStorage(context)
@@ -102,6 +102,23 @@ internal class SettingsState(
     var skillAccessEnabled by mutableStateOf(skillSettingsStorage.isEnabled())
     var liveModel by mutableStateOf(speechStorage.getLiveModel())
     var geminiTtsVoice by mutableStateOf(speechStorage.getGeminiTtsVoice(assistantStorage.getCharacter()))
+    var backupBusy by mutableStateOf(false)
+        private set
+    var backupMessage by mutableStateOf<String?>(null)
+        private set
+    var backupMessageIsError by mutableStateOf(false)
+        private set
+
+    fun beginBackup() {
+        backupBusy = true
+        backupMessage = null
+    }
+
+    fun finishBackup(message: String?, isError: Boolean = false) {
+        backupBusy = false
+        backupMessage = message
+        backupMessageIsError = isError
+    }
 
     fun saveLiveModel(value: String) {
         speechStorage.setLiveModel(value)
@@ -324,13 +341,22 @@ internal class SettingsState(
         assistantStorage.setRelationship(value)
     }
 
-    fun refreshCloudBackedSettings() {
+    /** Re-reads every setting from the local database (for example after a backup restore). */
+    fun refreshAllSettings() {
         val userId = currentUserId()
         selectedProvider = storage.getSelectedProvider(userId)
+        geminiKey = userId?.let { storage.getApiKey(AssistantProvider.GEMINI.name, it) }.orEmpty()
+        openRouterKey = userId?.let { storage.getApiKey(AssistantProvider.OPENROUTER.name, it) }.orEmpty()
+        tokensBdKey = userId?.let { storage.getApiKey(AssistantProvider.TOKENS_BD.name, it) }.orEmpty()
+        customProviderKey = userId?.let { storage.getApiKey(AssistantProvider.CUSTOM.name, it) }.orEmpty()
+        cricketApiKey = userId?.let(storage::getCricApiKey).orEmpty()
+        weatherApiKey = userId?.let(storage::getWeatherApiKey).orEmpty()
         geminiModelId = storage.getGeminiModelId(userId)
         tokensBdModelId = storage.getTokensBdModelId(userId)
         openRouterModelId = storage.getOpenRouterModelId(userId)
         openRouterBaseUrl = storage.getOpenRouterBaseUrl(userId)
+        customProviderModelId = storage.getCustomProviderModelId()
+        customProviderBaseUrl = storage.getCustomProviderBaseUrl()
         assistantLanguage = assistantStorage.getLanguage()
         assistantThinkingMode = assistantStorage.getThinkingMode()
         speechEngine = runCatching { SpeechEngine.valueOf(speechStorage.getEngine()) }
@@ -344,5 +370,16 @@ internal class SettingsState(
         relationship = assistantStorage.getRelationship()
         theme = userSettingsStorage.getTheme()
         fontSize = userSettingsStorage.getFontSize()
+        showAssistantAvatar = interfaceSettingsStorage.showAssistantAvatar()
+        codeWordWrap = interfaceSettingsStorage.codeWordWrap()
+        collapseCodeBlocks = interfaceSettingsStorage.collapseCodeBlocks()
+        showCodeLineNumbers = interfaceSettingsStorage.showCodeLineNumbers()
+        customUserAgent = networkSettingsStorage.getCustomUserAgent()
+        wakeWordServiceEnabled = backgroundWakeWordSettingsStorage.isServiceEnabled()
+        longTermMemoryEnabled = longTermMemorySettingsStorage.isEnabled()
+        skillAccessEnabled = skillSettingsStorage.isEnabled()
+        liveModel = speechStorage.getLiveModel()
+        refreshEmailContacts()
+        terminal.refresh()
     }
 }

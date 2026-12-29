@@ -17,7 +17,6 @@ import com.naira.assistant.core.sync.SupabaseChatHistoryStore
 import com.naira.assistant.core.prompt.user.User
 import com.naira.assistant.core.service.image.InlineImage
 import com.naira.assistant.core.service.SupabaseAuthService
-import com.naira.assistant.core.sync.SupabaseApiKeyStore
 import com.naira.assistant.tool.ToolManager
 import com.naira.assistant.domain.tool.ToolExecutionResult
 import com.naira.assistant.domain.tool.parseToolArguments
@@ -276,7 +275,6 @@ class AssistantViewModel(
     private val apiKeyStorage = ApiKeyStorage(appContext)
     private val sensitiveContentSettingsStorage = SensitiveContentSettingsStorage(appContext)
     private val authService = SupabaseAuthService()
-    private val apiKeySync = SupabaseApiKeyStore()
     private val modelHistory = mutableListOf<AgentMessage>()
     private val accountStorage = AccountSettingsStorage(appContext)
     private val assistantSettingsStorage = AssistantSettingsStorage(appContext)
@@ -413,7 +411,7 @@ class AssistantViewModel(
             sensitiveContentSettingsStorage.getReduceSensitiveContent(userId)
     }
 
-    /** Reload cloud language and saved API key when returning from settings. */
+    /** Reload the saved assistant language and API key when returning from settings. */
     fun refreshSettings() {
         refreshAssistantIdentity()
         refreshApiKey()
@@ -425,24 +423,15 @@ class AssistantViewModel(
      * API key for the Gemini Live session.
      *
      * Live always runs on Gemini regardless of the selected chat provider, so this reads
-     * the Gemini credential explicitly instead of [activeApiKey]; the local cache is the
-     * fast path and the cloud copy is the fallback for a fresh install.
+     * the Gemini credential explicitly instead of [activeApiKey]. Settings live in local
+     * SQLite, so a fresh install restores its keys through Settings → Backup & Restore.
      */
     suspend fun liveApiKey(): String? {
         authService.awaitInitialization()
         val userId = authService.currentUser()?.uid ?: return null
-        apiKeyStorage.getApiKey(AssistantProvider.GEMINI.name, userId)
+        return apiKeyStorage.getApiKey(AssistantProvider.GEMINI.name, userId)
             ?.takeIf(String::isNotBlank)
-            ?.let { return it.trim() }
-        val cloudKey = runCatching { apiKeySync.fetchAll() }
-            .getOrNull()
-            ?.get(AssistantProvider.GEMINI)
-            ?.takeIf(String::isNotBlank)
-            ?: return null
-        if (authService.currentUser()?.uid == userId) {
-            apiKeyStorage.saveApiKey(AssistantProvider.GEMINI.name, userId, cloudKey)
-        }
-        return cloudKey.trim()
+            ?.trim()
     }
 
     /** System instruction for the live session, identical to the text pipeline's. */
@@ -526,7 +515,7 @@ class AssistantViewModel(
     fun refreshApiKey() {
         viewModelScope.launch {
             try {
-                reloadProviderSettings(syncCloud = true)
+                reloadProviderSettings()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -557,28 +546,14 @@ class AssistantViewModel(
     }
 
     /**
-     * The cloud (`user_provider_keys`) is the source of truth for API keys:
-     * pull keys saved on other devices into the local cache, then reload.
+     * Settings are local; this only resolves the signed-in user's namespace and loads
+     * the saved provider/key configuration from local SQLite.
      */
-    private suspend fun reloadProviderSettings(syncCloud: Boolean): String? {
+    private suspend fun reloadProviderSettings(): String? {
         authService.awaitInitialization()
         val userId = authService.currentUser()?.uid
         loadLocalProviderSettings(userId)
-        if (userId != null && (syncCloud || activeApiKey.isNullOrBlank())) {
-            pullCloudApiKeys(userId)
-            loadLocalProviderSettings(userId)
-        }
         return userId
-    }
-
-    private suspend fun pullCloudApiKeys(userId: String) {
-        val cloudKeys = apiKeySync.fetchAll()
-        if (authService.currentUser()?.uid != userId) return
-        for ((provider, key) in cloudKeys) {
-            if (apiKeyStorage.getApiKey(provider.name, userId) != key) {
-                apiKeyStorage.saveApiKey(provider.name, userId, key)
-            }
-        }
     }
 
     /** Non-streaming, text-only variant. */
@@ -648,7 +623,7 @@ class AssistantViewModel(
         currentJob = viewModelScope.launch {
             var provider = activeProvider
             try {
-                val accountUserId = reloadProviderSettings(syncCloud = false)
+                val accountUserId = reloadProviderSettings()
                 provider = activeProvider
                 val modelId = activeModelId
                 val apiKey = activeApiKey

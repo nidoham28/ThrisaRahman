@@ -64,6 +64,14 @@ create table if not exists public.provider_keys (
   primary key (user_id, provider)
 );
 
+-- Explicit settings backup: one JSON snapshot per user, written only when the
+-- user taps "Back up settings" and read only when the user taps "Restore settings".
+create table if not exists public.settings_backups (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  payload jsonb not null default '{}'::jsonb,
+  updated_at bigint not null default (extract(epoch from now()) * 1000)::bigint
+);
+
 create index if not exists reminders_user_next_trigger_idx
   on public.reminders (user_id, next_trigger_ms);
 create index if not exists reminders_user_status_next_trigger_idx
@@ -74,13 +82,15 @@ alter table public.assistants enable row level security;
 alter table public.user_settings enable row level security;
 alter table public.reminders enable row level security;
 alter table public.provider_keys enable row level security;
+alter table public.settings_backups enable row level security;
 
 revoke all on table
   public.profiles,
   public.assistants,
   public.user_settings,
   public.reminders,
-  public.provider_keys
+  public.provider_keys,
+  public.settings_backups
 from anon;
 
 grant select, insert, update, delete on table
@@ -88,7 +98,8 @@ grant select, insert, update, delete on table
   public.assistants,
   public.user_settings,
   public.reminders,
-  public.provider_keys
+  public.provider_keys,
+  public.settings_backups
 to authenticated;
 
 drop policy if exists "Users manage own profiles" on public.profiles;
@@ -117,6 +128,12 @@ create policy "Users manage own reminders" on public.reminders
 
 drop policy if exists "Users manage own provider keys" on public.provider_keys;
 create policy "Users manage own provider keys" on public.provider_keys
+  for all to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users manage own settings backups" on public.settings_backups;
+create policy "Users manage own settings backups" on public.settings_backups
   for all to authenticated
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);

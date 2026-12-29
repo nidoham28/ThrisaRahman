@@ -1,8 +1,7 @@
 package com.naira.assistant.domain.settings
 
 import android.content.Context
-import android.content.SharedPreferences
-import androidx.core.content.edit
+import com.naira.assistant.core.database.settings.LocalSettingsStore
 import java.util.Locale
 
 
@@ -83,20 +82,19 @@ internal fun resolveGeminiModelId(savedModelId: String?): String =
 
 class ApiKeyStorage(context: Context) {
 
-    private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences(
-            PREFS_NAME,
-            Context.MODE_PRIVATE
-        )
+    private val store = LocalSettingsStore(
+        context.applicationContext,
+        PREFS_NAME,
+    )
 
     /** Reads the saved key directly (plaintext), falling back to the pre-vault entry. */
     fun getApiKey(provider: String, userId: String): String? {
         val selected = AssistantProvider.entries.firstOrNull {
             it.name.equals(provider, ignoreCase = true)
         } ?: return null
-        return prefs.getString(apiKeyKey(selected, userId), null)
+        return store.getString(apiKeyKey(selected, userId), null)
             ?.takeIf(String::isNotBlank)
-            ?: prefs.getString("key_${selected.name}", null)?.takeIf(String::isNotBlank)
+            ?: store.getString("key_${selected.name}", null)?.takeIf(String::isNotBlank)
     }
 
     /** Saves the key as-is; blank values remove the entry. */
@@ -105,21 +103,19 @@ class ApiKeyStorage(context: Context) {
             it.name.equals(provider, ignoreCase = true)
         } ?: return
         val cleaned = key.trim()
-        prefs.edit {
-            if (cleaned.isBlank()) remove(apiKeyKey(selected, userId))
-            else putString(apiKeyKey(selected, userId), cleaned)
-        }
+        if (cleaned.isBlank()) store.remove(apiKeyKey(selected, userId))
+        else store.putString(apiKeyKey(selected, userId), cleaned)
     }
 
     fun getCricApiKey(userId: String): String? =
-        prefs.getString(cricApiKeyKey(userId), null)?.takeIf(String::isNotBlank)
+        store.getString(cricApiKeyKey(userId), null)?.takeIf(String::isNotBlank)
 
     fun saveCricApiKey(userId: String, key: String) {
         saveServicePluginApiKey("cricket", cricApiKeyKey(userId), userId, key)
     }
 
     fun getWeatherApiKey(userId: String): String? =
-        prefs.getString(weatherApiKeyKey(userId), null)?.takeIf(String::isNotBlank)
+        store.getString(weatherApiKeyKey(userId), null)?.takeIf(String::isNotBlank)
 
     fun saveWeatherApiKey(userId: String, key: String) {
         saveServicePluginApiKey("weather", weatherApiKeyKey(userId), userId, key)
@@ -127,7 +123,7 @@ class ApiKeyStorage(context: Context) {
 
     fun isServicePluginUninstalled(pluginId: String, userId: String): Boolean {
         require(pluginId in SERVICE_PLUGIN_IDS) { "Unsupported service plugin." }
-        return prefs.getBoolean(servicePluginUninstalledKey(pluginId, userId), false)
+        return store.getBoolean(servicePluginUninstalledKey(pluginId, userId), false)
     }
 
     private fun saveServicePluginApiKey(
@@ -137,62 +133,54 @@ class ApiKeyStorage(context: Context) {
         key: String,
     ) {
         val cleaned = key.trim()
-        prefs.edit {
-            if (cleaned.isBlank()) {
-                remove(keyName)
-                putBoolean(servicePluginUninstalledKey(pluginId, userId), true)
-            } else {
-                putString(keyName, cleaned)
-                remove(servicePluginUninstalledKey(pluginId, userId))
-            }
+        if (cleaned.isBlank()) {
+            store.remove(keyName)
+            store.putBoolean(servicePluginUninstalledKey(pluginId, userId), true)
+        } else {
+            store.putString(keyName, cleaned)
+            store.remove(servicePluginUninstalledKey(pluginId, userId))
         }
     }
 
     fun getSelectedProvider(userId: String? = null): AssistantProvider {
-        val accountValue = userId?.let { prefs.getString(selectedProviderKey(it), null) }
-        val deviceValue = prefs.getString(SELECTED_PROVIDER_KEY, null)
+        val accountValue = userId?.let { store.getString(selectedProviderKey(it), null) }
+        val deviceValue = store.getString(SELECTED_PROVIDER_KEY, null)
         return resolveSelectedProvider(accountValue, deviceValue)
     }
 
     fun saveSelectedProvider(provider: AssistantProvider, userId: String? = null) {
-        prefs.edit {
-            putString(SELECTED_PROVIDER_KEY, provider.name)
-            userId?.let { putString(selectedProviderKey(it), provider.name) }
-        }
+        store.putString(SELECTED_PROVIDER_KEY, provider.name)
+        userId?.let { store.putString(selectedProviderKey(it), provider.name) }
     }
 
     fun getGeminiModelId(userId: String? = null): String {
-        val savedModelId = userId?.let { prefs.getString(geminiModelKey(it), null) }
-            ?: prefs.getString(geminiModelKey(null), null)
+        val savedModelId = userId?.let { store.getString(geminiModelKey(it), null) }
+            ?: store.getString(geminiModelKey(null), null)
         return resolveGeminiModelId(savedModelId)
     }
 
     fun saveGeminiModelId(modelId: String, userId: String? = null) {
         require(modelId.isNotBlank()) { "Gemini model ID must not be blank" }
         val cleaned = modelId.trim()
-        prefs.edit {
-            putString(geminiModelKey(null), cleaned)
-            userId?.let { putString(geminiModelKey(it), cleaned) }
-        }
+        store.putString(geminiModelKey(null), cleaned)
+        userId?.let { store.putString(geminiModelKey(it), cleaned) }
     }
 
     fun getOpenRouterModelId(userId: String? = null): String =
-        userId?.let { prefs.getString(openRouterModelKey(it), null) }
-            ?: prefs.getString(openRouterModelKey(null), null)
+        userId?.let { store.getString(openRouterModelKey(it), null) }
+            ?: store.getString(openRouterModelKey(null), null)
             ?: AssistantProvider.OPENROUTER.defaultModelId
 
     fun saveOpenRouterModelId(modelId: String, userId: String? = null) {
         require(modelId.isNotBlank()) { "OpenRouter model ID must not be blank" }
         val cleaned = modelId.trim()
-        prefs.edit {
-            putString(openRouterModelKey(null), cleaned)
-            userId?.let { putString(openRouterModelKey(it), cleaned) }
-        }
+        store.putString(openRouterModelKey(null), cleaned)
+        userId?.let { store.putString(openRouterModelKey(it), cleaned) }
     }
 
     fun getOpenRouterBaseUrl(userId: String? = null): String =
-        userId?.let { prefs.getString(openRouterBaseUrlKey(it), null) }
-            ?: prefs.getString(openRouterBaseUrlKey(null), null)
+        userId?.let { store.getString(openRouterBaseUrlKey(it), null) }
+            ?: store.getString(openRouterBaseUrlKey(null), null)
             ?: ""
 
     fun saveOpenRouterBaseUrl(baseUrl: String, userId: String? = null) {
@@ -200,40 +188,36 @@ class ApiKeyStorage(context: Context) {
     }
 
     fun getTokensBdModelId(userId: String? = null): String =
-        userId?.let { prefs.getString(tokensBdModelKey(it), null) }
-            ?: prefs.getString(tokensBdModelKey(null), null)
+        userId?.let { store.getString(tokensBdModelKey(it), null) }
+            ?: store.getString(tokensBdModelKey(null), null)
             ?: AssistantProvider.TOKENS_BD.defaultModelId
 
     fun saveTokensBdModelId(modelId: String, userId: String? = null) {
         require(modelId.isNotBlank()) { "Tokens BD model ID must not be blank" }
         val cleaned = modelId.trim()
-        prefs.edit {
-            putString(tokensBdModelKey(null), cleaned)
-            userId?.let { putString(tokensBdModelKey(it), cleaned) }
-        }
+        store.putString(tokensBdModelKey(null), cleaned)
+        userId?.let { store.putString(tokensBdModelKey(it), cleaned) }
     }
 
     fun getCustomProviderModelId(): String =
-        prefs.getString(CUSTOM_PROVIDER_MODEL_KEY, null)?.trim().orEmpty()
+        store.getString(CUSTOM_PROVIDER_MODEL_KEY, null)?.trim().orEmpty()
 
     fun saveCustomProviderModelId(modelId: String) {
-        prefs.edit { putString(CUSTOM_PROVIDER_MODEL_KEY, modelId.trim()) }
+        store.putString(CUSTOM_PROVIDER_MODEL_KEY, modelId.trim())
     }
 
     fun getCustomProviderBaseUrl(): String =
-        prefs.getString(CUSTOM_PROVIDER_BASE_URL_KEY, null)?.trim().orEmpty()
+        store.getString(CUSTOM_PROVIDER_BASE_URL_KEY, null)?.trim().orEmpty()
 
     fun saveCustomProviderBaseUrl(baseUrl: String) {
-        prefs.edit { putString(CUSTOM_PROVIDER_BASE_URL_KEY, baseUrl.trim()) }
+        store.putString(CUSTOM_PROVIDER_BASE_URL_KEY, baseUrl.trim())
     }
 
     private fun saveBaseUrl(deviceKey: String, accountKey: String?, baseUrl: String) {
         val cleaned = baseUrl.trim()
-        prefs.edit {
-            if (cleaned.isBlank()) remove(deviceKey) else putString(deviceKey, cleaned)
-            accountKey?.let {
-                if (cleaned.isBlank()) remove(it) else putString(it, cleaned)
-            }
+        if (cleaned.isBlank()) store.remove(deviceKey) else store.putString(deviceKey, cleaned)
+        accountKey?.let {
+            if (cleaned.isBlank()) store.remove(it) else store.putString(it, cleaned)
         }
     }
 

@@ -41,14 +41,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.naira.assistant.core.service.CloudSettingsPatch
-import com.naira.assistant.core.service.CloudSettingsRepository
-import com.naira.assistant.core.service.CloudSettingsSyncResult
-import com.naira.assistant.core.service.SharedCloudSettingsLocalStore
+import com.naira.assistant.core.service.SettingsBackupRepository
+import com.naira.assistant.core.service.SettingsBackupResult
 import com.naira.assistant.core.service.SupabaseAuthService
-import com.naira.assistant.core.service.SupabaseCloudSettingsRemoteStore
 import com.naira.assistant.core.service.screen.NairaAccessibilityService
-import com.naira.assistant.core.sync.SupabaseApiKeyStore
 import com.naira.assistant.core.theme.Night
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.AssistantProvider
@@ -61,7 +57,7 @@ import com.naira.assistant.presentation.settings.component.EmailContactDialog
 import com.naira.assistant.presentation.settings.component.NodeCard
 import com.naira.assistant.presentation.settings.component.ProviderCardsPage
 import com.naira.assistant.presentation.settings.component.RootList
-import com.naira.assistant.presentation.settings.component.SettingsCloudSyncErrorCard
+import com.naira.assistant.presentation.settings.component.SettingsBackupMessageCard
 import com.naira.assistant.presentation.settings.component.TopBar
 import com.naira.assistant.presentation.settings.model.EditField
 import com.naira.assistant.presentation.settings.page.SettingsPageContext
@@ -105,16 +101,13 @@ fun SettingsScreen(
             currentUserId = { authService.currentUser()?.uid },
         )
     }
-    val cloudSettingsRepository = remember(context) {
-        CloudSettingsRepository(
-            local = SharedCloudSettingsLocalStore(context.applicationContext),
-            remote = SupabaseCloudSettingsRemoteStore(),
+    val backupRepository = remember(context) {
+        SettingsBackupRepository(
+            context = context.applicationContext,
             currentUserId = { authService.currentUser()?.uid },
         )
     }
     val coroutineScope = rememberCoroutineScope()
-    val apiKeySync = remember(context) { SupabaseApiKeyStore() }
-    var cloudSyncError by remember { mutableStateOf<String?>(null) }
 
     var pathIds by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var editingProviderName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -185,21 +178,66 @@ fun SettingsScreen(
         }
     }
 
-    fun synchronizeCloudSettings() {
+    var showRestoreConfirmation by rememberSaveable { mutableStateOf(false) }
+
+    fun runBackup() {
+        if (state.backupBusy) return
+        if (userId == null) {
+            Toast.makeText(context, "Sign in before backing up settings.", Toast.LENGTH_LONG).show()
+            return
+        }
+        state.beginBackup()
         coroutineScope.launch {
-            cloudSyncError = null
             val result = try {
-                cloudSettingsRepository.synchronize()
+                backupRepository.backup()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                cloudSyncError = e.message ?: "Couldn't sync settings."
-                return@launch
+                SettingsBackupResult.Failed(e.message ?: "Couldn't back up settings.")
             }
             when (result) {
-                is CloudSettingsSyncResult.Synced -> state.refreshCloudBackedSettings()
-                CloudSettingsSyncResult.SignInRequired -> Unit
-                is CloudSettingsSyncResult.Failed -> cloudSyncError = result.message
+                is SettingsBackupResult.Success ->
+                    state.finishBackup("Backed up ${result.entryCount} settings to your account.")
+                SettingsBackupResult.SignedOut -> state.finishBackup(
+                    "Sign in before backing up settings.", isError = true,
+                )
+                is SettingsBackupResult.Failed ->
+                    state.finishBackup(result.message, isError = true)
+                SettingsBackupResult.NoBackup ->
+                    state.finishBackup("Nothing to back up yet.", isError = true)
+            }
+        }
+    }
+
+    fun runRestore() {
+        if (state.backupBusy) return
+        if (userId == null) {
+            Toast.makeText(context, "Sign in before restoring settings.", Toast.LENGTH_LONG).show()
+            return
+        }
+        state.beginBackup()
+        coroutineScope.launch {
+            val result = try {
+                backupRepository.restore()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SettingsBackupResult.Failed(e.message ?: "Couldn't restore settings.")
+            }
+            when (result) {
+                is SettingsBackupResult.Success -> {
+                    state.refreshAllSettings()
+                    state.finishBackup("Restored ${result.entryCount} settings from your account.")
+                    refreshPermissionsTrigger++
+                }
+                SettingsBackupResult.SignedOut -> state.finishBackup(
+                    "Sign in before restoring settings.", isError = true,
+                )
+                SettingsBackupResult.NoBackup -> state.finishBackup(
+                    "No backup was found for this account.", isError = true,
+                )
+                is SettingsBackupResult.Failed ->
+                    state.finishBackup(result.message, isError = true)
             }
         }
     }
@@ -219,42 +257,6 @@ fun SettingsScreen(
             editingProviderName = null
         } catch (e: Exception) {
             Toast.makeText(context, e.message ?: "Couldn't save the provider key.", Toast.LENGTH_LONG).show()
-            return
-        }
-        coroutineScope.launch {
-            val synced = try {
-                if (key.isBlank()) apiKeySync.delete(provider)
-                else apiKeySync.push(provider, key)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                false
-            }
-            if (!synced) {
-                Toast.makeText(
-                    context,
-                    "Key saved on this device, but cloud sync failed.",
-                    Toast.LENGTH_LONG,
-                ).show()
-            }
-        }
-    }
-
-    fun syncServiceApiKey(service: String, key: String) {
-        coroutineScope.launch {
-            val synced = try {
-                if (key.isBlank()) apiKeySync.deleteServiceKey(service)
-                else apiKeySync.pushServiceKey(service, key)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                false
-            }
-            if (!synced) Toast.makeText(
-                context,
-                "Key saved on this device, but cloud sync failed.",
-                Toast.LENGTH_LONG,
-            ).show()
         }
     }
 
@@ -266,7 +268,6 @@ fun SettingsScreen(
         try {
             state.saveCricketApiKey(key)
             editingCricketApiKey = false
-            syncServiceApiKey("cricapi", key)
         } catch (e: Exception) {
             Toast.makeText(context, e.message ?: "Couldn't save the CricAPI key.", Toast.LENGTH_LONG).show()
         }
@@ -280,7 +281,6 @@ fun SettingsScreen(
         try {
             state.saveWeatherApiKey(key)
             editingWeatherApiKey = false
-            syncServiceApiKey("weatherapi", key)
         } catch (e: Exception) {
             Toast.makeText(context, e.message ?: "Couldn't save the WeatherAPI key.", Toast.LENGTH_LONG).show()
         }
@@ -288,34 +288,10 @@ fun SettingsScreen(
 
     fun chooseActiveProvider(provider: AssistantProvider) {
         state.saveProvider(provider, userId)
-        cloudSettingsRepository.recordChange(CloudSettingsPatch(activeProvider = provider))
-        synchronizeCloudSettings()
-    }
-
-    LaunchedEffect(refreshPermissionsTrigger) {
-        if (refreshPermissionsTrigger > 0) synchronizeCloudSettings()
     }
 
     LaunchedEffect(userId) {
-        synchronizeCloudSettings()
-        if (userId == null) return@LaunchedEffect
-        try {
-            val remoteKeys = apiKeySync.fetchAll()
-            AssistantProvider.entries.forEach { provider ->
-                state.saveApiKey(provider, remoteKeys[provider].orEmpty())
-            }
-            val serviceKeys = apiKeySync.fetchServiceKeys()
-            if (!storage.isServicePluginUninstalled("cricket", userId)) {
-                serviceKeys["cricapi"]?.let(state::saveCricketApiKey)
-            }
-            if (!storage.isServicePluginUninstalled("weather", userId)) {
-                serviceKeys["weatherapi"]?.let(state::saveWeatherApiKey)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            cloudSyncError = e.message ?: "Couldn't load provider keys from Supabase."
-        }
+        state.refreshAllSettings()
     }
 
     val requestMultipleLauncher = rememberLauncherForActivityResult(
@@ -520,42 +496,14 @@ fun SettingsScreen(
         onEditKey = { editingProviderName = it.name },
         onEditField = { editingFieldName = it.name },
         onEditEmailContact = ::editEmailContact,
-        onSaveGender = { value ->
-            state.saveGender(value)
-            cloudSettingsRepository.recordChange(CloudSettingsPatch(gender = value))
-            synchronizeCloudSettings()
-        },
-        onSaveAssistantCharacter = { value ->
-            state.saveAssistantCharacter(value)
-            cloudSettingsRepository.recordChange(
-                CloudSettingsPatch(assistantCharacter = value)
-            )
-            synchronizeCloudSettings()
-        },
+        onSaveGender = { value -> state.saveGender(value) },
+        onSaveAssistantCharacter = { value -> state.saveAssistantCharacter(value) },
         onSaveGeminiTtsVoice = { value -> state.saveGeminiTtsVoice(value) },
         onSaveVoiceModel = { value -> state.saveLiveModel(value) },
-        onSaveRelationship = { value ->
-            state.saveRelationship(value)
-            cloudSettingsRepository.recordChange(CloudSettingsPatch(relationship = value))
-            synchronizeCloudSettings()
-        },
-        onSaveLanguage = { value ->
-            state.saveAssistantLanguage(value)
-            cloudSettingsRepository.recordChange(CloudSettingsPatch(assistantLanguage = value))
-            synchronizeCloudSettings()
-        },
-        onSaveAssistantThinkingMode = { value ->
-            state.saveAssistantThinkingMode(value)
-            cloudSettingsRepository.recordChange(
-                CloudSettingsPatch(assistantThinkingMode = value)
-            )
-            synchronizeCloudSettings()
-        },
-        onSaveSpeechEngine = { value ->
-            state.saveSpeechEngine(value)
-            cloudSettingsRepository.recordChange(CloudSettingsPatch(speechEngine = value))
-            synchronizeCloudSettings()
-        },
+        onSaveRelationship = { value -> state.saveRelationship(value) },
+        onSaveLanguage = { value -> state.saveAssistantLanguage(value) },
+        onSaveAssistantThinkingMode = { value -> state.saveAssistantThinkingMode(value) },
+        onSaveSpeechEngine = { value -> state.saveSpeechEngine(value) },
         onToggleWakeWordService = { enabled ->
             if (!enabled) {
                 state.saveWakeWordServiceEnabled(false)
@@ -588,6 +536,8 @@ fun SettingsScreen(
         onOpenTerminal = { onOpenTerminal() },
         onToggleSkills = { enabled -> state.saveSkillAccessEnabled(enabled) },
         onOpenSkills = { onOpenSkills() },
+        onBackupSettings = ::runBackup,
+        onRestoreSettings = { showRestoreConfirmation = true },
     )
     val root = buildTree(pageContext)
     val current = resolveCategory(root, pathIds)
@@ -606,8 +556,8 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp)
                 .navigationBarsPadding()
         ) {
-            cloudSyncError?.let { message ->
-                SettingsCloudSyncErrorCard(message, ::synchronizeCloudSettings)
+            state.backupMessage?.let { message ->
+                SettingsBackupMessageCard(message, state.backupMessageIsError)
             }
             if (isRoot) {
                 RootList(current.children) { id -> pathIds = pathIds + id }
@@ -649,7 +599,7 @@ fun SettingsScreen(
         ApiKeyDialog(
             title = "WeatherAPI Key",
             placeholder = "Enter your free WeatherAPI key",
-            description = "Get a free key at weatherapi.com. Stored on this device for your signed-in account and not synced.",
+            description = "Get a free key at weatherapi.com. Stored locally on this device and included in settings backup.",
             initialKey = state.weatherApiKey,
             onSave = ::saveWeatherCredential,
             onRemove = { saveWeatherCredential("") },
@@ -680,10 +630,6 @@ fun SettingsScreen(
                     }
                     EditField.OPENROUTER_MODEL -> {
                         state.saveOpenRouterModelId(value)
-                        cloudSettingsRepository.recordChange(
-                            CloudSettingsPatch(openRouterModelId = state.openRouterModelId)
-                        )
-                        synchronizeCloudSettings()
                     }
                     EditField.OPENROUTER_BASE_URL -> {
                         state.saveOpenRouterBaseUrl(value)
@@ -702,20 +648,6 @@ fun SettingsScreen(
                     }
                     else -> {
                         state.saveProfileField(field, value)
-                        val patch = when (field) {
-                            EditField.USERNAME -> CloudSettingsPatch(username = state.username)
-                            EditField.EMAIL -> CloudSettingsPatch(email = state.email)
-                            EditField.PHONE -> CloudSettingsPatch(phone = state.phone)
-                            EditField.CUSTOM_USER_AGENT -> CloudSettingsPatch()
-                            EditField.GEMINI_MODEL -> CloudSettingsPatch()
-                            EditField.OPENROUTER_MODEL -> CloudSettingsPatch()
-                            EditField.OPENROUTER_BASE_URL -> CloudSettingsPatch()
-                            EditField.TOKENS_BD_MODEL -> CloudSettingsPatch()
-                            EditField.CUSTOM_PROVIDER_MODEL -> CloudSettingsPatch()
-                            EditField.CUSTOM_PROVIDER_BASE_URL -> CloudSettingsPatch()
-                        }
-                        cloudSettingsRepository.recordChange(patch)
-                        synchronizeCloudSettings()
                     }
                 }
                 editingFieldName = null
@@ -775,6 +707,34 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { showAccessibilityHelp = false }) { Text("Later") }
             }
+        )
+    }
+
+    if (showRestoreConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showRestoreConfirmation = false },
+            title = { Text("Restore settings?") },
+            text = {
+                Text(
+                    "The settings stored on this device will be replaced with the latest backup " +
+                        "from your account. This can't be undone.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRestoreConfirmation = false
+                        runRestore()
+                    },
+                ) {
+                    Text("Restore")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRestoreConfirmation = false }) {
+                    Text("Cancel")
+                }
+            },
         )
     }
 

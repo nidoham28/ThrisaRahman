@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.naira.assistant.domain.settings.LegacySettingsCleanup
+import com.naira.assistant.core.database.settings.SqliteSettingsDatabase
 import com.naira.assistant.core.notify.AppVisibilityTracker
 import com.naira.assistant.core.notify.MediaNotificationController
 import com.naira.assistant.core.sound.AppMediaPlayer
@@ -84,6 +85,9 @@ class NairaApp : Application(), ViewModelStoreOwner {
     private fun cleanUpLegacySettings() {
         appScope.launch {
             try {
+                // Settings now live in local SQLite; copy legacy SharedPreferences before
+                // cleanup clears the old files.
+                SqliteSettingsDatabase.migrateAllKnownPreferences(this@NairaApp)
                 LegacySettingsCleanup.clearUnsupportedSettings(this@NairaApp)
                 if (BuildConfig.DEBUG) {
                     Log.d(TAG, "Legacy settings cleanup completed")

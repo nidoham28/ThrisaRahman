@@ -34,11 +34,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naira.assistant.NairaApp
 import com.naira.assistant.core.database.reminder.ReminderStatus
-import com.naira.assistant.core.service.CloudSettingsRepository
-import com.naira.assistant.core.service.CloudSettingsSyncResult
-import com.naira.assistant.core.service.SharedCloudSettingsLocalStore
 import com.naira.assistant.core.service.SupabaseAuthService
-import com.naira.assistant.core.service.SupabaseCloudSettingsRemoteStore
 import com.naira.assistant.core.service.weather.WeatherService
 import com.naira.assistant.core.sync.SupabaseReminderRepository
 import com.naira.assistant.core.util.GreetingProvider
@@ -106,16 +102,9 @@ fun MainScreen(
     val interfaceSettingsStorage = remember(appContext) { InterfaceSettingsStorage(appContext) }
     val authService = remember { SupabaseAuthService() }
     val reminderRepository = remember { SupabaseReminderRepository.getInstance() }
-    val cloudSettingsRepository = remember(appContext, authService) {
-        CloudSettingsRepository(
-            local = SharedCloudSettingsLocalStore(appContext),
-            remote = SupabaseCloudSettingsRemoteStore(),
-            currentUserId = { authService.currentUser()?.uid },
-        )
-    }
 
     // --- Local settings state -----------------------------------------------
-    // Note: initial read is synchronous (SharedPreferences). Acceptable here
+    // Note: initial read is synchronous (local SQLite). Acceptable here
     // because MainScreen only mounts *after* Splash already did network I/O.
     // If cold-start profiling shows this is hot, migrate to `produceState`
     // with Dispatchers.IO + a placeholder.
@@ -177,18 +166,8 @@ fun MainScreen(
         scope.launch { reminderRepository.refresh() }
     }
 
-    // One-shot cloud sync. Failure must not crash the composition — local
-    // settings are authoritative, remote is best-effort.
-    LaunchedEffect(cloudSettingsRepository) {
-        try {
-            val result = cloudSettingsRepository.synchronize()
-            if (result is CloudSettingsSyncResult.Synced) viewModel.refreshSettings()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // TODO: forward to Crashlytics once integrated.
-        }
-    }
+    // Local settings are authoritative; a settings restore reloads them on
+    // resume through the readers above. There is no automatic cloud sync.
 
     // --- Voice + chat -------------------------------------------------------
     val voice = rememberVoiceSession()

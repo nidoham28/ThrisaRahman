@@ -37,5 +37,7 @@ internal data class SettingsPageContext(
     val onOpenTerminal: () -> Unit,
     val onToggleSkills: (Boolean) -> Unit,
     val onOpenSkills: () -> Unit,
+    val onBackupSettings: () -> Unit,
+    val onRestoreSettings: () -> Unit,
     val onLogout: () -> Unit,
 )

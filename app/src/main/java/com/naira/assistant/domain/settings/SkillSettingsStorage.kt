@@ -1,17 +1,16 @@
 package com.naira.assistant.domain.settings
 
 import android.content.Context
-import androidx.core.content.edit
+import com.naira.assistant.core.database.settings.LocalSettingsStore
 
 /** Device-local switch for the Markdown skill library exposed through the `skill_*` tools. */
 class SkillSettingsStorage(context: Context) {
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val store = LocalSettingsStore(context.applicationContext, PREFS_NAME)
 
-    fun isEnabled(): Boolean = prefs.getBoolean(KEY_ENABLED, true)
+    fun isEnabled(): Boolean = store.getBoolean(KEY_ENABLED, true)
 
     fun setEnabled(enabled: Boolean) {
-        prefs.edit { putBoolean(KEY_ENABLED, enabled) }
+        store.putBoolean(KEY_ENABLED, enabled)
     }
 
     private companion object {

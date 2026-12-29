@@ -1,25 +1,23 @@
 package com.naira.assistant.domain.settings
 
 import android.content.Context
-import androidx.core.content.edit
-
+import com.naira.assistant.core.database.settings.LocalSettingsStore
 
 class SensitiveContentSettingsStorage(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences(
-        "assistant_mode_access",
-        Context.MODE_PRIVATE,
-    )
+    private val store = LocalSettingsStore(context.applicationContext, PREFERENCES_NAME)
 
     fun getReduceSensitiveContent(userId: String?): Boolean =
-        preferences.getBoolean(reduceSensitiveContentKey(userId), true)
+        store.getBoolean(reduceSensitiveContentKey(userId), true)
 
     fun setReduceSensitiveContent(userId: String?, enabled: Boolean) {
-        preferences.edit {
-            putBoolean(reduceSensitiveContentKey(userId), enabled)
-        }
+        store.putBoolean(reduceSensitiveContentKey(userId), enabled)
     }
 
     private fun reduceSensitiveContentKey(userId: String?): String =
         userId?.let { "reduce_sensitive_content_${it.lowercase()}" }
             ?: "reduce_sensitive_content"
+
+    private companion object {
+        const val PREFERENCES_NAME = "assistant_mode_access"
+    }
 }

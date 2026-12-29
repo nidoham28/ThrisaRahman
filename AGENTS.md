@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-feat: replace terminal rootfs and Alpine package downloads with one shared retrying, resumable, mirror-fallback downloader that verifies sizes and checksums, uses HTTPS for host downloads, reuses verified rootfs archives, and cancels blocked transfers promptly
+feat: store all settings locally in SQLite and replace automatic Supabase settings/key sync with explicit Backup & Restore actions
 
 # AGENTS.md — Naira Assistant
 
@@ -492,7 +492,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | File | Key declarations | Why used | Benefits |
 |---|---|---|---|
 | `MainActivity.kt` | `MainActivity` | Compose host, edge-to-edge window and navigation root; handles launch intent | Single activity hosting all screens and deep links |
-| `NairaApp.kt` | `NairaApp` (`Application`, `ViewModelStoreOwner`) | Process-level initialization: connectivity observer, database migration, notification channels, accessibility lifecycle; has TODO for crash reporting hook | Shared app state and reliable startup sequencing |
+| `NairaApp.kt` | `NairaApp` (`Application`, `ViewModelStoreOwner`) | Process-level initialization: connectivity observer, legacy settings import and cleanup, notification channels, accessibility lifecycle; has TODO for crash reporting hook | Shared app state and reliable startup sequencing |
 | `ai/AgentContracts.kt` | `AgentEvent`, `AgentFinishReason`, `RetryPolicy`, `RetryAttempt` | Shared contracts for agent run events, completion reasons and retries | Typed lifecycle between runner and ViewModel; predictable retry behavior |
 | `ai/AgentOrchestrator.kt` | `SpecialistRole`, `DelegationMode`, `SpecialistTask`, `DelegationRequest`, `SpecialistOutcome`, `DelegationProgress`, `AgentOrchestrator` | Implements `delegate_to_specialists` (planner/analyst/reviewer, parallel or sequential) with count/length/timeout limits | Bounded, inspectable sub-agent reasoning without unbounded cost |
 | `ai/AssistantApiService.kt` | `AssistantToolResult`, `AssistantApiService`, `unavailableToolGuidanceFor`, `withUnavailableToolGuidance` | App-facing chat/voice façade: `streamChat`, `runSpecialists`, `generateSpeech`, custom TTS, prompt augmentation helpers, model/tool adapters, HTTPS base URL validation; adds one prompt note when a turn asks for a tool that is switched off | One orchestration surface over Koog + speech with validation and approvals |
@@ -548,6 +548,8 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/database/note/SqliteNoteDatabase.kt` | `SqliteNoteDatabase` | WAL-enabled SQLite notes store with mutex and observable cache | Reliable local note persistence |
 | `core/database/reminder/ReminderItem.kt` | `RecurrenceType`, `ReminderStatus`, `ReminderPriority`, `ReminderItem` | Reminder model plus recurrence/status/priority enums | Shared scheduling payload for tools, UI and notifications |
 | `core/database/reminder/ReminderRepository.kt` | `ReminderRepository` | Reminder insert/update/delete/markDone/snooze/query interface with StateFlow | Storage-agnostic reminders backed by Supabase in production |
+| `core/database/settings/SqliteSettingsDatabase.kt` | `SqliteSettingsDatabase` (`LEGACY_PREFERENCE_SCOPES`, `migrateAllKnownPreferences`, `exportSnapshot`, `importSnapshot`) | Local SQLite store for every setting, scoped key/value rows with one-time legacy SharedPreferences import and full snapshot export/import | One durable local source of truth for settings and explicit backup/restore |
+| `core/database/settings/LocalSettingsStore.kt` | `LocalSettingsStore` (`getString`, `getBoolean`, `putString`, `edit`, ...) | SharedPreferences-shaped facade over `SqliteSettingsDatabase` for one preference scope | Lets existing storage classes use local SQLite with minimal call-site change |
 | `core/database/todo/SqliteTodoDatabase.kt` | `SqliteTodoDatabase` | WAL-enabled SQLite to-do store with priority/list/due indexes and observable cache | Fast local to-do persistence |
 | `core/database/todo/TodoItem.kt` | `TodoPriority`, `TodoItem` | To-do task model (title, done, priority, due date, list name, tags) | Typed tasks for UI, tools and DB |
 | `core/database/todo/TodoRepository.kt` | `TodoRepository` | To-do CRUD/markDone/markUndone/query/flow interface | Decouples to-do tools from SQLite |
@@ -581,8 +583,8 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 
 | File | Key declarations | Why used | Benefits |
 |---|---|---|---|
-| `core/service/CloudSettingsRepository.kt` | `CloudSettings`, `CloudSettingsPatch`, `CloudSettingsSyncResult`, `CloudSettingsLocalStore`, `CloudSettingsRemoteStore`, `CloudSettingsRepository` | Synchronizes settings between local stores and Supabase with queued pending patches | Offline-first settings sync that does not lose changes while signed out or offline |
 | `core/service/NetworkConnectivity.kt` | `hasValidatedInternet`, `hasAnyValidatedNetwork` | Checks Android validated-network capability | Avoids doomed requests on captive portals and offline devices |
+| `core/service/SettingsBackupRepository.kt` | `SettingsBackupResult`, `SettingsBackupRepository` | Explicitly backs up the local settings snapshot to Supabase `settings_backups` and restores it into local SQLite | Local-first settings with user-triggered cloud backup and restore |
 | `core/service/SupabaseAuthService.kt` | `UpdateResult`, `RegisterResult`, `SupabaseSessionStatus`, `SupabaseUser`, `SupabaseAuthService`, `AuthErrorMessages` | Authentication façade: sign in/up, session status, password update/reset, friendly errors | Single auth surface shared by UI and storage layers |
 | `core/service/SupabaseClientProvider.kt` | `SupabaseClientProvider` | Lazily creates the Supabase client and observes session changes | One client lifecycle and auth-state source |
 | `core/service/SupabaseConfig.kt` | `SupabaseConfig` | Validates configured Supabase URL/key from BuildConfig | Clear failure when project configuration is missing |
@@ -614,7 +616,6 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/sound/live/GeminiLiveAudioOutput.kt` | `GeminiLiveAudioOutput` | Streams model audio chunks into a single `AudioTrack` | Playback starts as soon as the first chunk arrives |
 | `core/sound/live/GeminiLiveProtocol.kt` | `GeminiLiveSpec`, `GeminiLiveVoiceModel`, `GeminiLiveFunctionDeclaration`, `GeminiLiveFunctionCall`, `GeminiLiveFunctionResponse`, `GeminiLiveEvent`, `GeminiLiveSessionConfig`, `GeminiLiveProtocol` | Wire constants and DTOs for the Gemini Live API | Typed, centralized Live protocol definitions |
 | `core/sound/live/GeminiLiveSession.kt` | `GeminiLiveSession` | One WebSocket session: setup, server events flow, audio/activity/tool-result pushes | Isolated Live transport with narrow responsibilities |
-| `core/sync/SupabaseApiKeyStore.kt` | `SupabaseApiKeyStore` | Persists provider API keys in Supabase per user | Provider keys follow the user across devices |
 | `core/sync/SupabaseChatHistoryStore.kt` | `SupabaseChatHistoryStore` | Mirrors chat sessions/messages to Supabase `conversations` and `chat_history` | Cloud-backed Recent chats |
 | `core/sync/SupabaseReminderRepository.kt` | `SupabaseReminderRepository` | Supabase implementation of `ReminderRepository` | Cloud reminders with scheduling state |
 | `core/sync/model/SupabaseReminderRecord.kt` | `SupabaseReminderRecord` | Record DTO for reminders | Explicit reminder wire schema |
@@ -803,7 +804,7 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `domain/Inspiration.kt` | `Inspiration` | Home inspiration/suggestion card model (title, subtitle, icon, tint) | Reusable suggestion cards |
 | `domain/LoginStateStorage.kt` | `LoginStateStorage` | Stores last server-confirmed sign-in state for offline fallback | Keeps signed-in users usable when the server is unreachable |
 | `domain/NavDestination.kt` | `NavDestination`, `MicIndex` | Framework-free bottom-navigation order: Home, Chat, Speak action, Recent, Explore | Single source of truth for tabs; icons resolved in presentation |
-| `domain/settings/AccountSettingsStorage.kt` | `Gender`, `LanguageManager`, `AssistantLanguage`, `sttLanguageTag`, `AccountSettingsStorage` | Account/profile preferences (username, gender, language) and language parsing helpers | Local account config with cloud-sync awareness |
+| `domain/settings/AccountSettingsStorage.kt` | `Gender`, `LanguageManager`, `AssistantLanguage`, `sttLanguageTag`, `AccountSettingsStorage` | Local SQLite-backed account/profile preferences (username, gender, language) and language parsing helpers | Local account config persisted in SQLite |
 | `domain/settings/AdditionalSettingsStorage.kt` | `BackgroundWakeWordSettingsStorage`, `InterfaceSettingsStorage`, `LongTermMemorySettingsStorage`, `NetworkSettingsStorage` | Background wake-word toggle, avatar visibility, long-term memory on/off and network preferences | Device-local UX and service preferences |
 | `domain/settings/ApiKeyStorage.kt` | `AssistantProvider`, `resolveSelectedProvider`, `resolveGeminiModelId`, `ApiKeyStorage` | Provider metadata (defaults/base URLs/API type), selected provider/model resolution, provider and custom-TTS key storage | Central provider configuration and credential persistence |
 | `domain/settings/AsrProviderSettingsStorage.kt` | `AsrProvider`, `AsrProviderSettings`, `AsrProviderSettingsStorage` | ASR provider settings with Keystore-encrypted local credentials | Secure, device-local ASR configuration |
@@ -815,7 +816,7 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `domain/settings/SensitiveContentSettings.kt` | `SensitiveContentSettingsStorage` | Per-user reduce-sensitive-content toggle | Safety preference persisted locally |
 | `domain/settings/SkillSettingsStorage.kt` | `SkillSettingsStorage` | Device-local Skill access switch (on by default) | The user decides whether the Markdown skill library is offered to the model |
 | `domain/settings/SpeechSettingsStorage.kt` | `AssistantVoice`, `SpeechSettingsStorage` | Speech engine, character voice, Gemini TTS voice, custom TTS and live voice model preferences | Single speech configuration store |
-| `domain/settings/UserSettingsStorage.kt` | `UserSettingsStorage` | In-memory cache for cloud-synchronized non-secret settings (theme, font size, history toggle, voice output) | Fast reads and reactive settings after cloud sync |
+| `domain/settings/UserSettingsStorage.kt` | `UserSettingsStorage` | Local SQLite-backed user preferences (theme, font size, history toggle, voice output) | Durable local settings shared across screens |
 | `images/character/CharacterNaira.kt` | `CharacterNaira`, `NairaMood`, `VoiceState.toNairaMood`, `NairaFrames`, `NairaTiming` | Loads Naira avatar layer drawables and maps voice states to moods/timings | Animated personality-aware assistant avatar |
 | `orb/Assistant.kt` | `OrbState`, `OrbPalette`, `OrbColors`, `AiOrb` composable | State-aware assistant orb rendering with aqua/indigo/rose palettes | Visual voice-state feedback on the home/chat UI |
 
@@ -874,7 +875,7 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `presentation/extensions/ExtensionsScreen.kt` | `ExtensionsScreen`, `SkillCard`, `SkillAccessCard`, `SkillEditorDialog` | Manages the Markdown skill library: access toggle, search, create, import `.md`, edit, delete | Lets users own their Markdown skill files |
 | `presentation/main/AssistantMood.kt` | `AssistantResponse`, `assistantMoods`, mood lookup/decoding helpers | Parses mood from model output and maps it to captions/avatar state | Structured emotional presentation of replies |
 | `presentation/main/AssistantViewModel.kt` | `UiMessage`, `UiToolCall`, `AssistantViewModel`, model/error/tool mapping helpers | Owns chat UI state, agent runs, streaming, tool approvals, provider loading, chat persistence/cloud mirroring, session history/delete operations, voice/Live bridging; its Live dispatcher runs with approvals disabled so gated terminal actions are refused in voice | Central state holder connecting UI, Koog runtime, tools and storage |
-| `presentation/main/MainScreen.kt` | `MainScreen`, `Tab` | Main scaffold: drawer, header, bottom navigation, Home/Chat/Recent/Explore pages, notifications/music/customize overlays, cloud settings sync; wraps content in `SpaceContainer` as the root animated space backdrop | Single main experience orchestrating navigation and shared state |
+| `presentation/main/MainScreen.kt` | `MainScreen`, `Tab` | Main scaffold: drawer, header, bottom navigation, Home/Chat/Recent/Explore pages, notifications/music/customize overlays; wraps content in `SpaceContainer` as the root animated space backdrop | Single main experience orchestrating navigation and shared state |
 | `presentation/main/VoiceSession.kt` | `VoiceSession` | Holds current `VoiceState` and mic click handler for UI | Decouples voice UI from voice pipeline implementation |
 | `presentation/main/WakeWordForegroundService.kt` | `WakeWordForegroundService` | Foreground service keeping wake-word detection alive with notification | Persistent hands-free listening with clear foreground status |
 | `presentation/main/component/AppDrawer.kt` | `AppBrand`, `DrawerAction`, `AppDrawer` | Modal navigation drawer with Customize, Plugins, Skills, Memories, Usage limit, Settings and Log out | Consistent navigation to secondary destinations |
@@ -897,7 +898,7 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `presentation/main/pages/RecentPage.kt` | `RecentPage` | Persisted chat-session list with open, delete-confirmation and empty states | Lets users resume or prune past conversations |
 | `presentation/memories/MemoriesScreen.kt` | `MemoriesScreen` | Full-screen viewer for saved memory `.md` files with access switch, search, edit and delete; no category creation UI | Users can inspect and remove the memory files the assistant saved |
 | `presentation/plugins/DescriptionScreen.kt` | `DescriptionScreen` | Detailed description page for a plugin | Explains plugin capabilities before setup |
-| `presentation/plugins/PluginsScreen.kt` | `PluginsScreen`, `MarketPlugin`, `ConfigurablePlugins` | Plugin marketplace/configuration UI; stores and syncs plugin API keys | Enables optional Weather/Cricket plugins safely |
+| `presentation/plugins/PluginsScreen.kt` | `PluginsScreen`, `MarketPlugin`, `ConfigurablePlugins` | Plugin marketplace/configuration UI; stores plugin API keys locally | Enables optional Weather/Cricket plugins safely |
 | `presentation/schedule/ScheduleScreen.kt` | `ScheduleScreen`, `ReminderCard` | Reminder schedule list with status pills and localized trigger formatting | Manage upcoming and completed reminders |
 | `presentation/settings/component/AssistantCards.kt` | `AssistantCardsPage`, option cards | Assistant character preset chooser and voice/language/relationship options (no name editor) | Reusable assistant configuration UI |
 | `presentation/settings/component/ProviderKeyCards.kt` | `ProviderKeyCards` (`ProviderCardsPage`, `KeyStatus`) | Provider API key cards with READY/ERROR/MISSING status and save action | Clear provider credential management |
@@ -907,17 +908,18 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `presentation/settings/component/SettingsStyle.kt` | Color tokens, `RelationType.accent()`, `RelationType.icon()` | Settings palette and relationship icon/accent mapping | Consistent settings visuals |
 | `presentation/settings/model/SettingsModels.kt` | `RowStyle`, `EditField`, `SettingsNode`, `rootCategoryOrder` | Node-tree schema, editable field definitions and category order | Typed, data-driven settings screen construction |
 | `presentation/settings/page/CategoryNameUi.kt` | `CategoryNameUi` | Base contract for top-level settings category pages | Uniform category page API and composition |
-| `presentation/settings/page/SettingsPageContext.kt` | `SettingsPageContext` | State, callbacks, dialogs and sync actions passed to category builders | Decouples page definitions from screen internals |
+| `presentation/settings/page/SettingsPageContext.kt` | `SettingsPageContext` | State, callbacks, dialogs and backup actions passed to category builders | Decouples page definitions from screen internals |
 | `presentation/settings/page/category/AboutSettingsPage.kt` | `AboutSettingsPage` | About/version/legal category | App metadata in settings |
 | `presentation/settings/page/category/AiProvidersSettingsPage.kt` | `AiProvidersSettingsPage` | Provider cards and per-provider model ID editing | Central AI provider configuration |
+| `presentation/settings/page/category/BackupSettingsPage.kt` | `BackupSettingsPage` | Settings category with explicit "Back up settings" and "Restore settings" actions | Opt-in Supabase backup/restore without automatic settings sync |
 | `presentation/settings/page/category/AssistantSettingsPage.kt` | `AssistantSettingsPage` | Character, voice, language and live model settings | Assistant behavior/persona configuration |
 | `presentation/settings/page/category/EmailSettingsPage.kt` | `EmailSettingsPage` | Saved email contacts management | Contact book used by compose tools |
 | `presentation/settings/page/category/PermissionsSettingsPage.kt` | `PermissionsSettingsPage` | Runtime permission overview, request actions and device-local toggles (wake word, sensitive command, remember conversations) | Transparent permission management |
 | `presentation/settings/page/category/ProfileSettingsPage.kt` | `ProfileSettingsPage` | Username, email, phone and gender profile fields | Settings profile data editing |
 | `presentation/settings/page/category/WhatsAppSettingsPage.kt` | `WhatsAppSettingsPage` | Phone number association for messaging | Messaging setup entry in settings |
 | `presentation/settings/permission/SettingsPermissions.kt` | `PermissionStatus` (`hasSharedStorageAccess`), `PermissionActions`, `MediaAccessLevel`, `PermissionRequestOutcome` | Permission snapshot/request helpers and accessibility enablement checks | Reliable permission state and request outcomes |
-| `presentation/settings/screen/SettingsScreen.kt` | `SettingsScreen`, `synchronizeCloudSettings`, save/sync helpers | Full settings flow: tree navigation, dialogs, key validation/sync, permission launchers, cloud settings sync | One settings surface with verified state |
-| `presentation/settings/screen/SettingsState.kt` | `SettingsState` | Mutable settings state with save/refresh functions for profile, providers, models, speech, permissions, theme | Central settings persistence layer for the UI |
+| `presentation/settings/screen/SettingsScreen.kt` | `SettingsScreen`, save helpers, backup/restore confirmation | Full settings flow: tree navigation, dialogs, key validation, permission launchers, explicit backup/restore | One settings surface with verified state |
+| `presentation/settings/screen/SettingsState.kt` | `SettingsState` | Mutable settings state with save/refresh functions for profile, providers, models, speech, permissions, theme and backup status | Central settings presentation state |
 | `presentation/settings/screen/SettingsTree.kt` | `buildTree`, `resolveCategory`, `settingsCategoryPages` | Registers category pages and builds/resolves the settings tree | Declarative settings navigation and deep paths |
 | `presentation/splash/SplashScreen.kt` | `SplashScreen`, `OfflineCard` | Startup routing while checking auth/session, including offline fallback UI | Smooth launch and resilient offline entry |
 

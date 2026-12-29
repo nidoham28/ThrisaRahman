@@ -22,6 +22,8 @@ Use the publishable/anon key only. Do not put a `service_role` key in the app.
 
 `conversations` stores one row per user/session ID. `chat_history` stores one message per row; multiple messages share the same `conversation_id`, and `message_id` identifies each message. New signed-in chat turns are mirrored to Supabase and deleting a Recent chat deletes its cloud conversation and messages. Existing local history is not uploaded automatically.
 
+Settings are stored locally in SQLite (`naira_settings.db`). Supabase does not receive settings changes automatically; `settings_backups` stores one JSON snapshot per user, written only through Settings → Backup & Restore → Back up settings and applied on-device only through Restore settings.
+
 ## Data migration
 
 The app uses Supabase Auth and Postgres at runtime. Existing Firebase Realtime Database data requires an explicit export/import:

@@ -1,6 +1,7 @@
 package com.naira.assistant.domain.settings
 
 import android.content.Context
+import com.naira.assistant.core.database.settings.LocalSettingsStore
 
 
 enum class AssistantVoice(
@@ -25,67 +26,67 @@ enum class AssistantVoice(
     }
 }
 
-/** Holds the currently loaded cloud speech engine in memory. */
+/** Local SQLite-backed speech engine and voice preferences. */
 class SpeechSettingsStorage(context: Context) {
     private val assistantSettingsStorage = AssistantSettingsStorage(context.applicationContext)
-    private val preferences = context.applicationContext.getSharedPreferences("speech_settings", Context.MODE_PRIVATE)
+    private val store = LocalSettingsStore(context.applicationContext, "speech_settings")
 
     fun getEngine(): String {
-        val stored = preferences.getString(KEY_ENGINE, engine) ?: engine
+        val stored = store.getString(KEY_ENGINE, DEFAULT_ENGINE) ?: DEFAULT_ENGINE
         return if (stored !in VALID_ENGINES) DEFAULT_ENGINE else stored
     }
 
     fun setEngine(engine: String) {
         val cleaned = if (engine in VALID_ENGINES) engine else DEFAULT_ENGINE
-        SpeechSettingsStorage.engine = cleaned
-        preferences.edit().putString(KEY_ENGINE, cleaned).apply()
+        store.putString(KEY_ENGINE, cleaned)
     }
 
     fun getCharacter(): AssistantCharacter = assistantSettingsStorage.getCharacter()
 
-    fun getGeminiTtsModel(): String = DEFAULT_GEMINI_TTS_MODEL
+    fun getGeminiTtsModel(): String = store.getString(KEY_GEMINI_TTS_MODEL, DEFAULT_GEMINI_TTS_MODEL)
+        ?.trim()?.takeIf(String::isNotEmpty) ?: DEFAULT_GEMINI_TTS_MODEL
 
     fun setGeminiTtsModel(value: String) {
-        preferences.edit().putString(KEY_GEMINI_TTS_MODEL, value.trim()).apply()
+        store.putString(KEY_GEMINI_TTS_MODEL, value.trim())
     }
 
     fun getGeminiTtsVoice(): String = getGeminiTtsVoice(getCharacter())
 
     fun setGeminiTtsVoice(value: String) {
-        preferences.edit().putString(KEY_GEMINI_TTS_VOICE, value.trim()).apply()
+        store.putString(KEY_GEMINI_TTS_VOICE, value.trim())
     }
 
     fun getGeminiTtsVoice(character: AssistantCharacter): String {
         val choices = character.voice.localVoiceGender.geminiVoiceNames
-        val saved = preferences.getString(KEY_GEMINI_TTS_VOICE, null)?.trim()
+        val saved = store.getString(KEY_GEMINI_TTS_VOICE, null)?.trim()
         return saved?.takeIf { it in choices } ?: character.voice.geminiVoiceName
     }
 
     // ---- Gemini Live (speech-to-speech) ----
 
     /** True when voice conversations run on Gemini Live instead of STT → LLM → TTS. */
-    fun isLiveVoiceEnabled(): Boolean = preferences.getBoolean(KEY_LIVE_ENABLED, false)
+    fun isLiveVoiceEnabled(): Boolean = store.getBoolean(KEY_LIVE_ENABLED, false)
 
     fun setLiveVoiceEnabled(enabled: Boolean) {
-        preferences.edit().putBoolean(KEY_LIVE_ENABLED, enabled).apply()
+        store.putBoolean(KEY_LIVE_ENABLED, enabled)
     }
 
     /** Live model id; falls back to the default so a blank value never reaches the wire. */
-    fun getLiveModel(): String = preferences.getString(KEY_LIVE_MODEL, DEFAULT_LIVE_MODEL)
+    fun getLiveModel(): String = store.getString(KEY_LIVE_MODEL, DEFAULT_LIVE_MODEL)
         ?.trim()?.takeIf(String::isNotEmpty) ?: DEFAULT_LIVE_MODEL
 
     fun setLiveModel(value: String) {
         val cleaned = value.trim().takeIf(String::isNotEmpty) ?: DEFAULT_LIVE_MODEL
-        preferences.edit().putString(KEY_LIVE_MODEL, cleaned).apply()
+        store.putString(KEY_LIVE_MODEL, cleaned)
     }
 
     /** Live voice name; blank means "let the API use its default voice". */
-    fun getLiveVoice(): String = preferences.getString(KEY_LIVE_VOICE, DEFAULT_LIVE_VOICE)
+    fun getLiveVoice(): String = store.getString(KEY_LIVE_VOICE, DEFAULT_LIVE_VOICE)
         ?.trim()?.takeIf(String::isNotEmpty) ?: DEFAULT_LIVE_VOICE
 
     fun setLiveVoice(value: String) {
         val cleaned = value.trim().takeIf(String::isNotEmpty) ?: DEFAULT_LIVE_VOICE
-        preferences.edit().putString(KEY_LIVE_VOICE, cleaned).apply()
+        store.putString(KEY_LIVE_VOICE, cleaned)
     }
 
     private companion object {
@@ -101,8 +102,5 @@ class SpeechSettingsStorage(context: Context) {
         const val DEFAULT_LIVE_VOICE = "Aoede"
         const val DEFAULT_ENGINE = "NEKO"
         private val VALID_ENGINES = setOf("NEKO", "ADVANCED")
-
-        @Volatile
-        var engine: String = DEFAULT_ENGINE
     }
 }

@@ -1,8 +1,7 @@
 package com.naira.assistant.domain.settings
 
 import android.content.Context
-import android.content.SharedPreferences
-import androidx.core.content.edit
+import com.naira.assistant.core.database.settings.LocalSettingsStore
 import java.util.Locale
 
 data class EmailContact(
@@ -11,19 +10,18 @@ data class EmailContact(
 )
 
 class EmailContactStorage(context: Context) {
-    private val preferences: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    private val store = LocalSettingsStore(context.applicationContext, PREFERENCES_NAME)
 
     fun getContacts(userId: String?): List<EmailContact> {
         val prefix = contactPrefix(userId)
-        return preferences.all.entries
+        return store.all()
             .asSequence()
-            .filter { (key, value) -> key.startsWith(prefix) && key.endsWith(NAME_SUFFIX) && value is String }
+            .filter { (key, _) -> key.startsWith(prefix) && key.endsWith(NAME_SUFFIX) }
             .mapNotNull { (key, value) ->
                 val canonicalEmail = key.removePrefix(prefix).removeSuffix(NAME_SUFFIX)
-                val email = preferences.getString(emailKey(userId, canonicalEmail), null)
+                val email = store.getString(emailKey(userId, canonicalEmail), null)
                     ?: return@mapNotNull null
-                EmailContact(name = value as String, email = email)
+                EmailContact(name = value, email = email)
             }
             .sortedWith(
                 compareBy<EmailContact, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
@@ -61,7 +59,7 @@ class EmailContactStorage(context: Context) {
             ?.takeIf(String::isNotEmpty)
             ?.let(::canonicalizeEmail)
 
-        synchronized(preferences) {
+        synchronized(store) {
             val duplicate = getContacts(userId).firstOrNull {
                 canonicalizeEmail(it.email) == canonicalEmail &&
                     canonicalEmail != replacingCanonicalEmail
@@ -70,14 +68,12 @@ class EmailContactStorage(context: Context) {
                 throw IllegalStateException("That email address is already saved for ${duplicate.name}.")
             }
 
-            preferences.edit {
-                if (replacingCanonicalEmail != null && replacingCanonicalEmail != canonicalEmail) {
-                    remove(nameKey(userId, replacingCanonicalEmail))
-                    remove(emailKey(userId, replacingCanonicalEmail))
-                }
-                putString(nameKey(userId, canonicalEmail), cleanedName)
-                putString(emailKey(userId, canonicalEmail), cleanedEmail)
+            if (replacingCanonicalEmail != null && replacingCanonicalEmail != canonicalEmail) {
+                store.remove(nameKey(userId, replacingCanonicalEmail))
+                store.remove(emailKey(userId, replacingCanonicalEmail))
             }
+            store.putString(nameKey(userId, canonicalEmail), cleanedName)
+            store.putString(emailKey(userId, canonicalEmail), cleanedEmail)
         }
 
         return getContacts(userId)
@@ -86,11 +82,9 @@ class EmailContactStorage(context: Context) {
     @Synchronized
     fun removeContact(email: String, userId: String?): List<EmailContact> {
         val canonicalEmail = canonicalizeEmail(email)
-        synchronized(preferences) {
-            preferences.edit {
-                remove(nameKey(userId, canonicalEmail))
-                remove(emailKey(userId, canonicalEmail))
-            }
+        synchronized(store) {
+            store.remove(nameKey(userId, canonicalEmail))
+            store.remove(emailKey(userId, canonicalEmail))
         }
         return getContacts(userId)
     }

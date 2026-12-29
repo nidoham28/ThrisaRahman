@@ -1,17 +1,16 @@
 package com.naira.assistant.domain.settings
 
 import android.content.Context
-import androidx.core.content.edit
+import com.naira.assistant.core.database.settings.LocalSettingsStore
 
 /** Settings for the background wake-word listener. */
 class BackgroundWakeWordSettingsStorage(context: Context) {
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val store = LocalSettingsStore(context.applicationContext, PREFS_NAME)
 
-    fun isServiceEnabled(): Boolean = prefs.getBoolean(KEY_ENABLED, true)
+    fun isServiceEnabled(): Boolean = store.getBoolean(KEY_ENABLED, true)
 
     fun setServiceEnabled(enabled: Boolean) {
-        prefs.edit { putBoolean(KEY_ENABLED, enabled) }
+        store.putBoolean(KEY_ENABLED, enabled)
     }
 
     private companion object {
@@ -22,26 +21,25 @@ class BackgroundWakeWordSettingsStorage(context: Context) {
 
 /** Visual preferences, including the selected assistant face and persisted image URI. */
 class InterfaceSettingsStorage(context: Context) {
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val store = LocalSettingsStore(context.applicationContext, PREFS_NAME)
 
-    fun showAssistantAvatar(): Boolean = prefs.getBoolean(KEY_AVATAR, true)
-    fun setShowAssistantAvatar(value: Boolean) = prefs.edit { putBoolean(KEY_AVATAR, value) }
-    fun assistantAvatarType(): String = prefs.getString(KEY_ASSISTANT_AVATAR_TYPE, AVATAR_TYPE_ORB)
+    fun showAssistantAvatar(): Boolean = store.getBoolean(KEY_AVATAR, true)
+    fun setShowAssistantAvatar(value: Boolean) = store.putBoolean(KEY_AVATAR, value)
+    fun assistantAvatarType(): String = store.getString(KEY_ASSISTANT_AVATAR_TYPE, AVATAR_TYPE_ORB)
         .orEmpty().takeIf { it in SUPPORTED_AVATAR_TYPES } ?: AVATAR_TYPE_ORB
     fun setAssistantAvatarType(value: String) {
-        if (value in SUPPORTED_AVATAR_TYPES) prefs.edit { putString(KEY_ASSISTANT_AVATAR_TYPE, value) }
+        if (value in SUPPORTED_AVATAR_TYPES) store.putString(KEY_ASSISTANT_AVATAR_TYPE, value)
     }
-    fun assistantAvatarImageUri(): String? = prefs.getString(KEY_ASSISTANT_AVATAR_IMAGE_URI, null)
+    fun assistantAvatarImageUri(): String? = store.getString(KEY_ASSISTANT_AVATAR_IMAGE_URI, null)
     fun setAssistantAvatarImageUri(value: String?) {
-        prefs.edit { if (value == null) remove(KEY_ASSISTANT_AVATAR_IMAGE_URI) else putString(KEY_ASSISTANT_AVATAR_IMAGE_URI, value) }
+        if (value == null) store.remove(KEY_ASSISTANT_AVATAR_IMAGE_URI) else store.putString(KEY_ASSISTANT_AVATAR_IMAGE_URI, value)
     }
-    fun codeWordWrap(): Boolean = prefs.getBoolean(KEY_WORD_WRAP, true)
-    fun setCodeWordWrap(value: Boolean) = prefs.edit { putBoolean(KEY_WORD_WRAP, value) }
-    fun collapseCodeBlocks(): Boolean = prefs.getBoolean(KEY_COLLAPSE_CODE, false)
-    fun setCollapseCodeBlocks(value: Boolean) = prefs.edit { putBoolean(KEY_COLLAPSE_CODE, value) }
-    fun showCodeLineNumbers(): Boolean = prefs.getBoolean(KEY_LINE_NUMBERS, true)
-    fun setShowCodeLineNumbers(value: Boolean) = prefs.edit { putBoolean(KEY_LINE_NUMBERS, value) }
+    fun codeWordWrap(): Boolean = store.getBoolean(KEY_WORD_WRAP, true)
+    fun setCodeWordWrap(value: Boolean) = store.putBoolean(KEY_WORD_WRAP, value)
+    fun collapseCodeBlocks(): Boolean = store.getBoolean(KEY_COLLAPSE_CODE, false)
+    fun setCollapseCodeBlocks(value: Boolean) = store.putBoolean(KEY_COLLAPSE_CODE, value)
+    fun showCodeLineNumbers(): Boolean = store.getBoolean(KEY_LINE_NUMBERS, true)
+    fun setShowCodeLineNumbers(value: Boolean) = store.putBoolean(KEY_LINE_NUMBERS, value)
 
     companion object {
         private const val PREFS_NAME = "interface_settings"
@@ -58,13 +56,12 @@ class InterfaceSettingsStorage(context: Context) {
 
 /** Device-local switch for the Markdown category memory library. */
 class LongTermMemorySettingsStorage(context: Context) {
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val store = LocalSettingsStore(context.applicationContext, PREFS_NAME)
 
-    fun isEnabled(): Boolean = prefs.getBoolean(KEY_ENABLED, true)
+    fun isEnabled(): Boolean = store.getBoolean(KEY_ENABLED, true)
 
     fun setEnabled(enabled: Boolean) {
-        prefs.edit { putBoolean(KEY_ENABLED, enabled) }
+        store.putBoolean(KEY_ENABLED, enabled)
     }
 
     private companion object {
@@ -75,12 +72,11 @@ class LongTermMemorySettingsStorage(context: Context) {
 
 /** Network identity preferences for browser-style extractor requests. */
 class NetworkSettingsStorage(context: Context) {
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val store = LocalSettingsStore(context.applicationContext, PREFS_NAME)
 
-    fun getCustomUserAgent(): String = prefs.getString(KEY_USER_AGENT, "").orEmpty()
+    fun getCustomUserAgent(): String = store.getString(KEY_USER_AGENT, "").orEmpty()
     fun setCustomUserAgent(value: String) {
-        prefs.edit { putString(KEY_USER_AGENT, value.trim()) }
+        store.putString(KEY_USER_AGENT, value.trim())
     }
 
     private companion object {

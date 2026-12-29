@@ -9,8 +9,8 @@ Build **Naira Assistant** (`com.naira.assistant`), a private Android AI assistan
 - Multi-provider chat (Gemini, OpenRouter, Tokens BD) through a Koog-based agent runtime.
 - Android device control and automation through a typed tool system (phone UI, apps, media, device toggles, alarms, reminders, notes, to-do lists, calendar, weather, cricket, Wikipedia, communication drafts).
 - Voice interaction: ASR, TTS, hands-free voice loop, wake-word detection, and optional Gemini Live speech-to-speech.
-- Supabase-backed authentication, cloud settings, provider keys, reminders, and chat history.
-- A polished Compose UI with local-first settings and synchronized cloud state.
+- Supabase-backed authentication, explicit settings backup/restore, reminders, and chat history.
+- A polished Compose UI with settings stored locally in SQLite.
 
 ## 2. Current Release State
 

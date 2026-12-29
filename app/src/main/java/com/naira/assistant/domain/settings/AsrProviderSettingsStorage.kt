@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.naira.assistant.core.database.settings.LocalSettingsStore
 import java.nio.charset.StandardCharsets
 import java.security.GeneralSecurityException
 import java.security.KeyStore
@@ -48,14 +49,11 @@ data class AsrProviderSettings(
  */
 class AsrProviderSettingsStorage(context: Context) {
 
-    private val preferences = context.applicationContext.getSharedPreferences(
-        PREFERENCES_NAME,
-        Context.MODE_PRIVATE,
-    )
+    private val store = LocalSettingsStore(context.applicationContext, PREFERENCES_NAME)
 
     @Synchronized
     fun load(): AsrProviderSettings {
-        val encrypted = preferences.getString(ENCRYPTED_SETTINGS_KEY, null)
+        val encrypted = store.getString(ENCRYPTED_SETTINGS_KEY, null)
             ?: return AsrProviderSettings()
         return try {
             decrypt(encrypted).decodeSettings()
@@ -88,9 +86,7 @@ class AsrProviderSettingsStorage(context: Context) {
 
     @Synchronized
     fun clear() {
-        check(preferences.edit().remove(ENCRYPTED_SETTINGS_KEY).commit()) {
-            "ASR settings could not be cleared."
-        }
+        store.remove(ENCRYPTED_SETTINGS_KEY)
     }
 
     private fun save(settings: AsrProviderSettings) {
@@ -100,9 +96,7 @@ class AsrProviderSettingsStorage(context: Context) {
         val ciphertext = cipher.doFinal(plaintext)
         val payload = cipher.iv + ciphertext
         val encoded = Base64.encodeToString(payload, Base64.NO_WRAP)
-        check(preferences.edit().putString(ENCRYPTED_SETTINGS_KEY, encoded).commit()) {
-            "ASR settings could not be saved."
-        }
+        store.putString(ENCRYPTED_SETTINGS_KEY, encoded)
     }
 
     private fun decrypt(encoded: String): ByteArray {

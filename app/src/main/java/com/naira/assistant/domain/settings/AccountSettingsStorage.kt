@@ -1,6 +1,7 @@
 package com.naira.assistant.domain.settings
 
 import android.content.Context
+import com.naira.assistant.core.database.settings.LocalSettingsStore
 
 
 enum class Gender(val id: String, val label: String) {
@@ -66,32 +67,27 @@ fun AssistantLanguage.sttLanguageTag(): String = when (this) {
     AssistantLanguage.ENGLISH -> "en-US"
 }
 
-/** Keeps the currently loaded cloud profile in memory for app consumers. */
+/** Local SQLite-backed account profile preferences. */
 class AccountSettingsStorage(context: Context) {
-    fun getUserName(): String = username
-    fun setUserName(value: String) { username = value }
+    private val store = LocalSettingsStore(context, PREFERENCES_NAME)
 
-    fun getGender(): Gender = gender
-    fun setGender(value: Gender) { gender = value }
+    fun getUserName(): String = store.getString(KEY_USERNAME, "").orEmpty()
+    fun setUserName(value: String) { store.putString(KEY_USERNAME, value) }
 
-    fun getPhoneNumber(): String = phoneNumber
-    fun setPhoneNumber(value: String) { phoneNumber = value }
+    fun getGender(): Gender = Gender.fromId(store.getString(KEY_GENDER, null))
+    fun setGender(value: Gender) { store.putString(KEY_GENDER, value.id) }
 
-    fun getEmail(): String = email
-    fun setEmail(value: String) { email = value }
+    fun getPhoneNumber(): String = store.getString(KEY_PHONE, "").orEmpty()
+    fun setPhoneNumber(value: String) { store.putString(KEY_PHONE, value) }
+
+    fun getEmail(): String = store.getString(KEY_EMAIL, "").orEmpty()
+    fun setEmail(value: String) { store.putString(KEY_EMAIL, value) }
 
     private companion object {
-        @Volatile
-        var username: String = ""
-
-        @Volatile
-        var gender: Gender = Gender.UNSPECIFIED
-
-        @Volatile
-        var phoneNumber: String = ""
-
-        @Volatile
-        var email: String = ""
-
+        const val PREFERENCES_NAME = "account_settings"
+        const val KEY_USERNAME = "username"
+        const val KEY_GENDER = "gender"
+        const val KEY_PHONE = "phone"
+        const val KEY_EMAIL = "email"
     }
 }
