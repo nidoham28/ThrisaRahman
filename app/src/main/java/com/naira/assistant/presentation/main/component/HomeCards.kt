@@ -126,7 +126,7 @@ fun InfoCard(
                 text = caption,
                 color = TextSoft,
                 fontSize = 12.sp,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }

@@ -6,7 +6,7 @@ import com.naira.assistant.domain.settings.LongTermMemorySettingsStorage
 /**
  * Whether the Markdown memory library is exposed to the model on this device.
  *
- * One switch (Settings → Permissions → Remember conversations) controls both the `memory_*`
+ * One switch (Memories screen → Remember conversations) controls both the `memory_*`
  * tools and whether the memory catalog is added to the system prompt. Turning it off hides the
  * tools and empties the catalog together, so the model is never told about a memory file it
  * cannot read.
@@ -22,7 +22,7 @@ object MemoryOffer {
         if (isEnabled(context)) {
             null
         } else {
-            "Memory is switched off. To use it: Settings → Permissions → turn on Remember conversations. " +
+            "Memory is switched off. To use it: open Memories from the menu and turn on Remember conversations. " +
                 "Nothing was read or changed."
         }
 

@@ -30,7 +30,7 @@ import kotlinx.serialization.json.put
  *
  * Memory files are data, not capabilities: the model still calls the registered app tools
  * directly, and every call for path-based work happens behind the normal tool policy. All tools
- * are offered only while Settings → Permissions has "Remember conversations" switched on.
+ * are offered only while the Memories screen has "Remember conversations" switched on.
  */
 object MemoryManagement : ToolManagement() {
 

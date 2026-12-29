@@ -11,7 +11,6 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TouchApp
@@ -44,24 +43,6 @@ internal object PermissionsSettingsPage : CategoryNameUi() {
                             label = "Wakeup word service",
                             checked = context.state.wakeWordServiceEnabled,
                             onCheckedChange = context.onToggleWakeWordService,
-                        )
-                    },
-                ),
-                SettingsNode.Item(
-                    id = "remember-conversations",
-                    title = "Remember conversations",
-                    subtitle = if (context.state.longTermMemoryEnabled)
-                        "Markdown memory categories are shared with the model and it can update them"
-                    else "Hidden from the model; saved memory files stay on this device",
-                    icon = Icons.Outlined.Psychology,
-                    onClick = {
-                        context.onToggleLongTermMemory(!context.state.longTermMemoryEnabled)
-                    },
-                    trailing = {
-                        TrailingSwitch(
-                            label = "Remember conversations",
-                            checked = context.state.longTermMemoryEnabled,
-                            onCheckedChange = context.onToggleLongTermMemory,
                         )
                     },
                 ),

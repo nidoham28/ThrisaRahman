@@ -5,9 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * Repository for persisted chat history shown on the Recent chats screen.
  *
- * [SqliteChatDatabase] remains the local source for Recent. The ViewModel also
- * mirrors new signed-in turns to Supabase through
- * [com.naira.assistant.core.sync.SupabaseChatHistoryStore].
+ * [SqliteChatDatabase] is the single local source for Recent chats; messages stay on this device.
  */
 interface ChatRepository {
 

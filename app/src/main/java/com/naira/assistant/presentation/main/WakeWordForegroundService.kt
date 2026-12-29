@@ -24,8 +24,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import com.naira.assistant.MainActivity
-import com.naira.assistant.NairaApp
+import com.naira.assistant.App
+import com.naira.assistant.NairaApplication
 import com.naira.assistant.core.sound.AssistantReply
 import com.naira.assistant.core.sound.VoiceChatController
 import com.naira.assistant.core.sound.VoiceSessionController
@@ -383,7 +383,7 @@ class WakeWordForegroundService : Service() {
     private fun startMonitoring() {
         if (monitorJob?.isActive == true) return
 
-        val assistantViewModel = (application as NairaApp).assistantViewModel()
+        val assistantViewModel = (application as NairaApplication).assistantViewModel()
         val voiceConversation = VoiceSessionFactory.create(
             context = this,
             chat = assistantViewModel.asVoiceChatController(),
@@ -573,7 +573,7 @@ class WakeWordForegroundService : Service() {
         val openAppIntent = PendingIntent.getActivity(
             this,
             OPEN_APP_REQUEST_CODE,
-            Intent(this, MainActivity::class.java).apply {
+            Intent(this, App::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

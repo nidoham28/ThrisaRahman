@@ -19,10 +19,8 @@ import com.naira.assistant.domain.settings.BackgroundWakeWordSettingsStorage
 import com.naira.assistant.domain.settings.EmailContactStorage
 import com.naira.assistant.domain.settings.Gender
 import com.naira.assistant.domain.settings.InterfaceSettingsStorage
-import com.naira.assistant.domain.settings.LongTermMemorySettingsStorage
 import com.naira.assistant.domain.settings.NetworkSettingsStorage
 import com.naira.assistant.domain.settings.RelationType
-import com.naira.assistant.domain.settings.SkillSettingsStorage
 import com.naira.assistant.domain.settings.SpeechSettingsStorage
 import com.naira.assistant.domain.settings.UserSettingsStorage
 import com.naira.assistant.presentation.settings.model.EditField
@@ -44,8 +42,6 @@ internal class SettingsState(
     private val speechStorage = SpeechSettingsStorage(context)
     private val emailContactStorage = EmailContactStorage(context)
     private val backgroundWakeWordSettingsStorage = BackgroundWakeWordSettingsStorage(context)
-    private val longTermMemorySettingsStorage = LongTermMemorySettingsStorage(context)
-    private val skillSettingsStorage = SkillSettingsStorage(context)
     val terminal = TerminalSettingsState(SandboxSettingsStorage(context))
     var theme by mutableStateOf(userSettingsStorage.getTheme())
     var fontSize by mutableStateOf(userSettingsStorage.getFontSize())
@@ -98,8 +94,6 @@ internal class SettingsState(
             .getOrDefault(SpeechEngine.NEKO)
     )
     var wakeWordServiceEnabled by mutableStateOf(backgroundWakeWordSettingsStorage.isServiceEnabled())
-    var longTermMemoryEnabled by mutableStateOf(longTermMemorySettingsStorage.isEnabled())
-    var skillAccessEnabled by mutableStateOf(skillSettingsStorage.isEnabled())
     var liveModel by mutableStateOf(speechStorage.getLiveModel())
     var geminiTtsVoice by mutableStateOf(speechStorage.getGeminiTtsVoice(assistantStorage.getCharacter()))
     var backupBusy by mutableStateOf(false)
@@ -137,16 +131,6 @@ internal class SettingsState(
     fun saveWakeWordServiceEnabled(enabled: Boolean) {
         backgroundWakeWordSettingsStorage.setServiceEnabled(enabled)
         wakeWordServiceEnabled = backgroundWakeWordSettingsStorage.isServiceEnabled()
-    }
-
-    fun saveLongTermMemoryEnabled(enabled: Boolean) {
-        longTermMemorySettingsStorage.setEnabled(enabled)
-        longTermMemoryEnabled = longTermMemorySettingsStorage.isEnabled()
-    }
-
-    fun saveSkillAccessEnabled(enabled: Boolean) {
-        skillSettingsStorage.setEnabled(enabled)
-        skillAccessEnabled = skillSettingsStorage.isEnabled()
     }
 
     fun keyFor(provider: AssistantProvider): String = when (provider) {
@@ -376,8 +360,6 @@ internal class SettingsState(
         showCodeLineNumbers = interfaceSettingsStorage.showCodeLineNumbers()
         customUserAgent = networkSettingsStorage.getCustomUserAgent()
         wakeWordServiceEnabled = backgroundWakeWordSettingsStorage.isServiceEnabled()
-        longTermMemoryEnabled = longTermMemorySettingsStorage.isEnabled()
-        skillAccessEnabled = skillSettingsStorage.isEnabled()
         liveModel = speechStorage.getLiveModel()
         refreshEmailContacts()
         terminal.refresh()

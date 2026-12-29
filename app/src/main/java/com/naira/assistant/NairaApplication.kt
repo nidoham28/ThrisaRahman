@@ -21,12 +21,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import com.naira.assistant.core.service.SupabaseAuthService
 
-class NairaApp : Application(), ViewModelStoreOwner {
+class NairaApplication : Application(), ViewModelStoreOwner {
 
     override val viewModelStore = ViewModelStore()
 
     private val assistantViewModelFactory = viewModelFactory {
-        initializer { AssistantViewModel(this@NairaApp) }
+        initializer { AssistantViewModel(this@NairaApplication) }
     }
 
     fun assistantViewModel(): AssistantViewModel =
@@ -61,9 +61,9 @@ class NairaApp : Application(), ViewModelStoreOwner {
         appScope.launch(Dispatchers.Main.immediate) {
             AppMediaPlayer.state.collect { state ->
                 if (state.isActive) {
-                    MediaNotificationController.sync(this@NairaApp)
+                    MediaNotificationController.sync(this@NairaApplication)
                 } else {
-                    MediaNotificationController.dismiss(this@NairaApp)
+                    MediaNotificationController.dismiss(this@NairaApplication)
                 }
             }
         }
@@ -85,10 +85,8 @@ class NairaApp : Application(), ViewModelStoreOwner {
     private fun cleanUpLegacySettings() {
         appScope.launch {
             try {
-                // Settings now live in local SQLite; copy legacy SharedPreferences before
-                // cleanup clears the old files.
-                SqliteSettingsDatabase.migrateAllKnownPreferences(this@NairaApp)
-                LegacySettingsCleanup.clearUnsupportedSettings(this@NairaApp)
+                SqliteSettingsDatabase.migrateAllKnownPreferences(this@NairaApplication)
+                LegacySettingsCleanup.clearUnsupportedSettings(this@NairaApplication)
                 if (BuildConfig.DEBUG) {
                     Log.d(TAG, "Legacy settings cleanup completed")
                 }
@@ -101,6 +99,6 @@ class NairaApp : Application(), ViewModelStoreOwner {
     }
 
     private companion object {
-        const val TAG = "NairaApp"
+        const val TAG = "NairaApplication"
     }
 }

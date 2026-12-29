@@ -9,7 +9,7 @@ Build **Naira Assistant** (`com.naira.assistant`), a private Android AI assistan
 - Multi-provider chat (Gemini, OpenRouter, Tokens BD) through a Koog-based agent runtime.
 - Android device control and automation through a typed tool system (phone UI, apps, media, device toggles, alarms, reminders, notes, to-do lists, calendar, weather, cricket, Wikipedia, communication drafts).
 - Voice interaction: ASR, TTS, hands-free voice loop, wake-word detection, and optional Gemini Live speech-to-speech.
-- Supabase-backed authentication, explicit settings backup/restore, reminders, and chat history.
+- Supabase-backed authentication and explicit settings + memories backup/restore; reminders and chat history are stored locally.
 - A polished Compose UI with settings stored locally in SQLite.
 
 ## 2. Current Release State
@@ -33,7 +33,7 @@ Latest completed workstreams visible in the repository and history:
 - Migrated cloud services from Firebase to Supabase Auth/Postgres (schema, RLS policies, settings/keys/reminders/chat history).
 - Consolidated the tool framework (`ToolRegistry`, `ToolManager`, `ManagedTool`, per-domain providers) and added a reusable BM25 search engine for tools and skills.
 - Replaced grouped multi-action `*Management` tools with independent tools owned by their provider (for example `create_note`, `read_note`, `shell_exec`, `tap_screen`), restored `get_naira_info`, and added the independent long-term memory tools (`create_memory`, `read_memory`, ...).
-- Added local + Supabase chat history (Recent screen, `conversations` and `chat_history` tables).
+- Chat history, reminders and settings are stored locally; Supabase keeps only the explicit `settings_backups` table, whose payload holds the local settings snapshot and the user's Markdown memory files.
 - Removed the Profile UI/tab, AI contribution panel, and human-facing terminal/Workspace/editor UI; the bottom nav now exposes Home, Chat, and the center mic action.
 - Added Notifications page reachable from the main header bell.
 - Added the Koog `LongTermMemory` feature (beta `agents-features-longterm-memory`): device-local SQLite memory store with per-user namespaces, content-hashed idempotent ingestion, BM25 keyword retrieval injected as an idempotent `<long_term_memory>` system-prompt block, a Memories drawer screen with on/off toggle/search/delete, and unit tests.
@@ -180,8 +180,8 @@ Feature-to-version assignment is intentionally left open until work starts; assi
 - Avoid reintroducing removed Profile, AI contribution panel, the old Termux terminal/Workspace/editor screens, Storage/Preferences settings pages, or deprecated menu entries. The PRoot terminal's management screen (Settings → Terminal → Manage Terminal) is the only terminal UI.
 
 ### Cloud and data
-- Maintain Supabase schema/RLS docs (`docs/supabase-schema.sql`, `docs/conversation.sql`, `docs/chat_history.sql`).
-- Local SQLite remains the source for Recent chats; new signed-in turns mirror to Supabase.
+- Maintain `supabase/migrations/*.sql`: `public.users` holds account state (premium, offer window, banned, balance, discount, points) with an auth signup trigger; `settings_backups` holds explicit settings + memory snapshots; all other Supabase app tables are dropped.
+- Local SQLite remains the source for Recent chats, reminders, settings and memories; nothing syncs in the background.
 - Complete any explicit Firebase → Supabase data migration workflow as a separate, secure import; never put service-role keys in the app.
 - Keep local database names compatible through `LegacyDatabaseFiles` rename handling.
 

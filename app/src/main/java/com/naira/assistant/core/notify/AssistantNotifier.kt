@@ -14,7 +14,7 @@ import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.naira.assistant.MainActivity
+import com.naira.assistant.App
 import com.naira.assistant.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -278,7 +278,7 @@ object AssistantNotifier {
         val openAppIntent = PendingIntent.getActivity(
             context,
             NOTIFICATION_REQUEST_CODE,
-            Intent(context, MainActivity::class.java).apply {
+            Intent(context, App::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

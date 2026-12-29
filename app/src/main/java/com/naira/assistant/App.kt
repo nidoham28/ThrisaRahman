@@ -20,7 +20,7 @@ import com.naira.assistant.core.service.SupabaseAuthService
 import com.naira.assistant.core.service.SupabaseConfig
 import com.naira.assistant.core.theme.NairaTheme
 
-class MainActivity : ComponentActivity() {
+class App : ComponentActivity() {
 
     private val passwordRecoveryCallback = mutableStateOf(false)
     private val emailConfirmationCallback = mutableStateOf(false)

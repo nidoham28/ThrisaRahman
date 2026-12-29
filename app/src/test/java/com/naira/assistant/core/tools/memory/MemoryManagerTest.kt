@@ -231,6 +231,27 @@ class MemoryManagerTest {
     }
 
     @Test
+    fun `snapshot export and import round trips every memory file and description`() {
+        val source = manager(temporaryFolder.newFolder("snapshot-source"))
+        source.createFile("preferences.md", "# Preferences\n\n- Always respond in Bangla\n", "User preferences")
+        source.createFile("project.md", "# Project\n\n- Uses Kotlin\n", "Project notes")
+
+        val snapshot = source.exportSnapshot()
+        assertEquals(setOf("preferences.md", "project.md"), snapshot.keys)
+        assertEquals("User preferences", snapshot.getValue("preferences.md").description)
+        assertEquals("# Preferences\n\n- Always respond in Bangla\n", snapshot.getValue("preferences.md").content)
+
+        val target = manager(temporaryFolder.newFolder("snapshot-target"))
+        target.createFile("stale.md", "# Stale\n", "Stale")
+        assertEquals(2, target.importSnapshot(snapshot))
+
+        assertFalse(target.exists("stale.md"))
+        assertEquals(snapshot.keys, target.listFiles().map { it.name }.toSet())
+        assertEquals("User preferences", target.getDescription("preferences.md"))
+        assertEquals("# Project\n\n- Uses Kotlin\n", target.readFile("project.md"))
+    }
+
+    @Test
     fun `prompt memory includes every saved file body with no cap`() {
         val root = temporaryFolder.newFolder("prompt")
         val manager = manager(root)

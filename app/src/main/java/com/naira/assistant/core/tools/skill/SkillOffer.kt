@@ -6,7 +6,7 @@ import com.naira.assistant.domain.settings.SkillSettingsStorage
 /**
  * Whether the Markdown skill library is exposed to the model on this device.
  *
- * One switch in Settings → Skills controls both the `skill_*` tools and whether the compact
+ * One switch in the Skills drawer screen controls both the `skill_*` tools and whether the compact
  * catalog is added to the system prompt. Turning it off hides the tools and empties the catalog
  * together, so the model is never told about a skill it cannot read.
  */
@@ -21,7 +21,7 @@ object SkillOffer {
         if (isEnabled(context)) {
             null
         } else {
-            "Skills are switched off. To use them: Settings → Skills → turn on Skill access. " +
+            "Skills are switched off. To use them: open Skills from the menu and turn on Skill access. " +
                 "Nothing was read or changed."
         }
 

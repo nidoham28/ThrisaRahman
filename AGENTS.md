@@ -165,7 +165,7 @@ each skill is one `.md` file plus an optional description in `skill_meta.json`. 
 
 - The compact `<skill_catalog>` prompt block and the five `skill_*` tools
   (`skill_list`, `skill_read`, `skill_create`, `skill_edit`, `skill_delete`) are offered only
-  while Settings → Skills → Skill access is on (`SkillOffer.isEnabled`). Bodies are never inlined;
+  while the Skills drawer screen has Skill access on (`SkillOffer.isEnabled`). Bodies are never inlined;
   the model reads a relevant file with `skill_read` before following it.
 - Built-ins (`BuiltInSkills`) seed as Markdown files once and are never restored after the user
   edits or deletes them. A built-in whose required tools are not offered is hidden from the
@@ -332,7 +332,7 @@ Important root files:
 - `gradle/wrapper/` — Gradle wrapper configuration.
 - `plans.md` — Version roadmap, completed milestones, active workstreams and open follow-ups.
 - `docs/planning/VERSION.md` — Canonical version-name sequence.
-- `docs/supabase-migration.md` and `docs/*.sql` — Supabase setup and schema/migration instructions.
+- `supabase/migrations/*.sql` — Supabase SQL migrations (`public.users` with premium/offer/ban/balance/signup trigger and `settings_backups`; local SQLite holds settings, reminders, chat history and memories).
 - `AGENTS.md` — These instructions plus the complete file/class catalog in Section 14.
 
 Module-specific configuration belongs to the corresponding module.
@@ -476,14 +476,10 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `plans.md` | Project plan | Stores the version roadmap, completed milestones, active workstreams and open follow-ups | Single planning entry point that stays aligned with version names and current state |
 | `AGENTS.md` | Instructions and this catalog | Documents engineering workflow, architecture rules and every source file/class | Gives contributors/agents accurate context before editing |
 | `docs/planning/VERSION.md` | 100 sequential version names | Canonical version-name sequence for releases | Prevents name collisions and keeps release naming consistent |
-| `docs/supabase-migration.md` | Supabase setup/migration guide | Instructions for `local.properties` keys, SQL order, auth redirect URL and Firebase migration | Safe repeatable backend setup without committing secrets |
-| `docs/supabase-schema.sql` | `profiles`, `assistants`, `user_settings`, `reminders`, etc. + RLS | Core Supabase schema and row-level security | Cloud persistence protected per authenticated user |
-| `docs/conversation.sql` | `conversations` table + index/RLS | One row per user chat session | Stable conversation ownership and listing order |
-| `docs/chat_history.sql` | `chat_history` table + FK/index/RLS | One row per chat message referencing its conversation | Cloud chat history with uniqueness and ownership guarantees |
-| `supabase/migrations/` | Supabase CLI migration directory (`.gitkeep` placeholder) | Holds timestamped SQL migrations for local/remote Supabase workflows | Standard Supabase CLI layout for versioned database changes |
+| `supabase/migrations/` | `20261229000000_backup_schema.sql`, `20261229000100_drop_legacy_tables.sql`, `20261229000200_users.sql` | Timestamped Supabase CLI migrations: `public.users` (account/premium/offer/ban/balance) with signup trigger, `settings_backups` (settings + memory snapshots), legacy tables dropped | Standard Supabase CLI layout for versioned database changes |
 | `supabase/functions/` | Supabase CLI Edge Functions directory (`.gitkeep` placeholder) | Holds Supabase Edge Function sources | Standard Supabase CLI layout for server-side functions |
 | `app/build.gradle.kts` | Android app config, BuildConfig fields, ABI splits, release optimization, dependencies, test asset wiring | Configures `:app`: compileSdk 37, minSdk 26, `targetSdk = 28` (required so the PRoot terminal can `execve` its rootfs from `filesDir`; do not raise it), `useLegacyPackaging` for the extracted PRoot native libraries, `versionCode = 10011`, `versionName = "0.0.11-shagor"`, Supabase BuildConfig fields, dependencies | Builds the shippable app with correct SDKs, ABI splits, and injectable secrets |
-| `app/src/main/AndroidManifest.xml` | Permissions, `MainActivity`, `NairaApp`, `WakeWordForegroundService`, `NairaAccessibilityService`, `SandboxDocumentsProvider`, `naira://auth-callback` | Declares runtime permissions, components, accessibility binding, the sandbox documents provider, deep-link handling; `WRITE_EXTERNAL_STORAGE` has no `maxSdkVersion` cap because the terminal's full access needs it on every Android version while `targetSdk` is 28 | Enables device tools, voice, media, notifications, auth callbacks, terminal file access and accessibility safely |
+| `app/src/main/AndroidManifest.xml` | Permissions, `App`, `NairaApplication`, `WakeWordForegroundService`, `NairaAccessibilityService`, `SandboxDocumentsProvider`, `naira://auth-callback` | Declares runtime permissions, components, accessibility binding, the sandbox documents provider, deep-link handling; `WRITE_EXTERNAL_STORAGE` has no `maxSdkVersion` cap because the terminal's full access needs it on every Android version while `targetSdk` is 28 | Enables device tools, voice, media, notifications, auth callbacks, terminal file access and accessibility safely |
 | `app/src/main/jniLibs/arm64-v8a/libproot_exec.so`, `libproot_loader.so`, `libtalloc.so` | PRoot binaries named as native libraries | Installed into the app's native library directory, which stays executable, so the sandbox can start PRoot | Runs a Linux userland on-device without root; only `arm64-v8a` is shipped |
 | `app/src/main/keepRules/rules.keep` | R8/ProGuard keep rules | Preserves reflection/serialization-critical classes in release builds | Prevents release-only crashes after shrinking |
 
@@ -491,8 +487,8 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 
 | File | Key declarations | Why used | Benefits |
 |---|---|---|---|
-| `MainActivity.kt` | `MainActivity` | Compose host, edge-to-edge window and navigation root; handles launch intent | Single activity hosting all screens and deep links |
-| `NairaApp.kt` | `NairaApp` (`Application`, `ViewModelStoreOwner`) | Process-level initialization: connectivity observer, legacy settings import and cleanup, notification channels, accessibility lifecycle; has TODO for crash reporting hook | Shared app state and reliable startup sequencing |
+| `App.kt` | `App` | Compose host, edge-to-edge window and navigation root; handles launch intent | Single activity hosting all screens and deep links |
+| `NairaApplication.kt` | `NairaApplication` (`Application`, `ViewModelStoreOwner`) | Process-level initialization: connectivity observer, legacy settings import and cleanup, notification channels, accessibility lifecycle; has TODO for crash reporting hook | Shared app state and reliable startup sequencing |
 | `ai/AgentContracts.kt` | `AgentEvent`, `AgentFinishReason`, `RetryPolicy`, `RetryAttempt` | Shared contracts for agent run events, completion reasons and retries | Typed lifecycle between runner and ViewModel; predictable retry behavior |
 | `ai/AgentOrchestrator.kt` | `SpecialistRole`, `DelegationMode`, `SpecialistTask`, `DelegationRequest`, `SpecialistOutcome`, `DelegationProgress`, `AgentOrchestrator` | Implements `delegate_to_specialists` (planner/analyst/reviewer, parallel or sequential) with count/length/timeout limits | Bounded, inspectable sub-agent reasoning without unbounded cost |
 | `ai/AssistantApiService.kt` | `AssistantToolResult`, `AssistantApiService`, `unavailableToolGuidanceFor`, `withUnavailableToolGuidance` | App-facing chat/voice façade: `streamChat`, `runSpecialists`, `generateSpeech`, custom TTS, prompt augmentation helpers, model/tool adapters, HTTPS base URL validation; adds one prompt note when a turn asks for a tool that is switched off | One orchestration surface over Koog + speech with validation and approvals |
@@ -547,7 +543,8 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/database/note/NoteRepository.kt` | `NoteRepository` | Note CRUD/search interface | Decouples notes tools from SQLite |
 | `core/database/note/SqliteNoteDatabase.kt` | `SqliteNoteDatabase` | WAL-enabled SQLite notes store with mutex and observable cache | Reliable local note persistence |
 | `core/database/reminder/ReminderItem.kt` | `RecurrenceType`, `ReminderStatus`, `ReminderPriority`, `ReminderItem` | Reminder model plus recurrence/status/priority enums | Shared scheduling payload for tools, UI and notifications |
-| `core/database/reminder/ReminderRepository.kt` | `ReminderRepository` | Reminder insert/update/delete/markDone/snooze/query interface with StateFlow | Storage-agnostic reminders backed by Supabase in production |
+| `core/database/reminder/ReminderRepository.kt` | `ReminderRepository` | Reminder insert/update/delete/markDone/snooze/query interface with StateFlow | Storage-agnostic reminders backed by local SQLite |
+| `core/database/reminder/SqliteReminderDatabase.kt` | `SqliteReminderDatabase` | WAL-enabled local SQLite reminder store with mutex and observable cache | Reliable local reminder persistence |
 | `core/database/settings/SqliteSettingsDatabase.kt` | `SqliteSettingsDatabase` (`LEGACY_PREFERENCE_SCOPES`, `migrateAllKnownPreferences`, `exportSnapshot`, `importSnapshot`) | Local SQLite store for every setting, scoped key/value rows with one-time legacy SharedPreferences import and full snapshot export/import | One durable local source of truth for settings and explicit backup/restore |
 | `core/database/settings/LocalSettingsStore.kt` | `LocalSettingsStore` (`getString`, `getBoolean`, `putString`, `edit`, ...) | SharedPreferences-shaped facade over `SqliteSettingsDatabase` for one preference scope | Lets existing storage classes use local SQLite with minimal call-site change |
 | `core/database/todo/SqliteTodoDatabase.kt` | `SqliteTodoDatabase` | WAL-enabled SQLite to-do store with priority/list/due indexes and observable cache | Fast local to-do persistence |
@@ -584,7 +581,7 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | File | Key declarations | Why used | Benefits |
 |---|---|---|---|
 | `core/service/NetworkConnectivity.kt` | `hasValidatedInternet`, `hasAnyValidatedNetwork` | Checks Android validated-network capability | Avoids doomed requests on captive portals and offline devices |
-| `core/service/SettingsBackupRepository.kt` | `SettingsBackupResult`, `SettingsBackupRepository` | Explicitly backs up the local settings snapshot to Supabase `settings_backups` and restores it into local SQLite | Local-first settings with user-triggered cloud backup and restore |
+| `core/service/SettingsBackupRepository.kt` | `SettingsBackupResult`, `SettingsBackupRepository` | Explicitly backs up the local settings snapshot and the user's Markdown memory files to Supabase `settings_backups` and restores both on-device | Local-first settings and memories with user-triggered cloud backup and restore |
 | `core/service/SupabaseAuthService.kt` | `UpdateResult`, `RegisterResult`, `SupabaseSessionStatus`, `SupabaseUser`, `SupabaseAuthService`, `AuthErrorMessages` | Authentication façade: sign in/up, session status, password update/reset, friendly errors | Single auth surface shared by UI and storage layers |
 | `core/service/SupabaseClientProvider.kt` | `SupabaseClientProvider` | Lazily creates the Supabase client and observes session changes | One client lifecycle and auth-state source |
 | `core/service/SupabaseConfig.kt` | `SupabaseConfig` | Validates configured Supabase URL/key from BuildConfig | Clear failure when project configuration is missing |
@@ -616,9 +613,6 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/sound/live/GeminiLiveAudioOutput.kt` | `GeminiLiveAudioOutput` | Streams model audio chunks into a single `AudioTrack` | Playback starts as soon as the first chunk arrives |
 | `core/sound/live/GeminiLiveProtocol.kt` | `GeminiLiveSpec`, `GeminiLiveVoiceModel`, `GeminiLiveFunctionDeclaration`, `GeminiLiveFunctionCall`, `GeminiLiveFunctionResponse`, `GeminiLiveEvent`, `GeminiLiveSessionConfig`, `GeminiLiveProtocol` | Wire constants and DTOs for the Gemini Live API | Typed, centralized Live protocol definitions |
 | `core/sound/live/GeminiLiveSession.kt` | `GeminiLiveSession` | One WebSocket session: setup, server events flow, audio/activity/tool-result pushes | Isolated Live transport with narrow responsibilities |
-| `core/sync/SupabaseChatHistoryStore.kt` | `SupabaseChatHistoryStore` | Mirrors chat sessions/messages to Supabase `conversations` and `chat_history` | Cloud-backed Recent chats |
-| `core/sync/SupabaseReminderRepository.kt` | `SupabaseReminderRepository` | Supabase implementation of `ReminderRepository` | Cloud reminders with scheduling state |
-| `core/sync/model/SupabaseReminderRecord.kt` | `SupabaseReminderRecord` | Record DTO for reminders | Explicit reminder wire schema |
 | `core/tools/executor/AlarmToolExecutor.kt` | `AlarmToolExecutor` | Executes alarm tool actions against the alarm repository/Clock handoff | Backend for the alarm management tool |
 | `core/tools/executor/AppToolExecutor.kt` | `InstalledAppInfo`, `AppToolExecutor`, `AppMatchResult` | Lists installed apps, opens apps and checks installation with fuzzy matching | Reliable app automation and app discovery |
 | `core/tools/executor/CalendarToolExecutor.kt` | `CalendarToolExecutor` | Reads and writes Android Calendar events | Calendar management tool backend |
@@ -646,12 +640,12 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/tools/memory/MemoryManager.kt` | `MemoryManager` | Per-user category-based Markdown memory library under `filesDir/memory_db/<user>/` that starts empty: list, full prompt block with any number of files, read, remember (extract categories and apply insert/update/remove/merge), write, append, edit, patch, rename, describe, delete | One safe, atomic owner of the Markdown memory category files |
 | `core/tools/memory/MemoryFileInfo.kt` | `MemoryFileInfo` | Stored memory category file name and compact description | Typed listing model for the memory catalog and Memories screen |
 | `core/tools/memory/MemoryPrompt.kt` | `String.withMemoryContext` | Appends the bounded `<memory>` block with saved memory category bodies to the system prompt | The model knows what it remembers without a search step |
-| `core/tools/memory/MemoryOffer.kt` | `MemoryOffer` (`isEnabled`, `unavailableGuidance`, `guidanceByTool`) | Single gate for whether the memory tools and `<memory>` block are offered | The Settings → Permissions toggle is enforced in one place |
+| `core/tools/memory/MemoryOffer.kt` | `MemoryOffer` (`isEnabled`, `unavailableGuidance`, `guidanceByTool`) | Single gate for whether the memory tools and `<memory>` block are offered | The Memories screen toggle is enforced in one place |
 | `core/tools/memory/MemoryTools.kt` | `MemoryTools` (`memory_remember`, `memory_list`, `memory_read`, `memory_write`, `memory_edit`, `memory_delete`) | Wire names of the six category memory tools | One source for the memory tool contract |
 | `core/tools/memory/MemoryOperation.kt` | `MemoryOperation` (`Action` insert/update/remove/merge) | One extracted category change with content and match text | Typed memory extraction contract |
 | `core/tools/memory/MemoryOperationResult.kt` | `MemoryOperationResult` | What one applied memory operation did (outcome, changed) | Typed result for the model and callers |
 | `core/tools/skill/SkillMarkdownImport.kt` | `readSkillMarkdown`, `MAX_SKILL_IMPORT_BYTES` | Bounded strict-UTF-8 import of a picked `.md` file | Safe Markdown import with a 1 MiB limit |
-| `core/tools/skill/SkillOffer.kt` | `SkillOffer` (`isEnabled`, `unavailableGuidance`, `guidanceByTool`) | Single gate for whether `skill_*` tools and the catalog are offered | The Settings → Skills switch is enforced in one place |
+| `core/tools/skill/SkillOffer.kt` | `SkillOffer` (`isEnabled`, `unavailableGuidance`, `guidanceByTool`) | Single gate for whether `skill_*` tools and the catalog are offered | The Skills screen switch is enforced in one place |
 | `core/tools/skill/SkillTools.kt` | `SkillTools` (`skill_list`, `skill_read`, `skill_create`, `skill_edit`, `skill_delete`) | Wire names of the five saved-skill tools | One source for the skill tool contract |
 
 ### 14.3c `:app` — Terminal (`sandbox/` and `presentation/terminal/`)
@@ -736,7 +730,6 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `presentation/terminal/settings/SandboxSettingsStorage.kt` | `SandboxSettingsStorage` | Device-local terminal settings: Local Terminal switch (off by default), Sandbox switch (on by default) and the package mirror | The user decides whether the terminal is offered and whether it may leave its sandbox |
 | `presentation/terminal/settings/TerminalSettingsController.kt` | `TerminalSettingsController` | Applies the switches, stops jobs when confining, and runs the storage-permission round trip | The permission flow lives with the terminal, not in the settings screen |
 | `presentation/terminal/settings/TerminalSettingsPage.kt` | `TerminalSettingsPage` | Settings category: Local Terminal switch, Sandbox switch and the Manage Terminal entry | The user opts the terminal in, decides its reach and reaches its setup |
-| `presentation/skills/SkillsSettingsPage.kt` | `SkillsSettingsPage` | Settings category: Skill access switch and the Manage Skills entry | The user opts the Markdown skill library in and reaches its manager |
 | `presentation/terminal/settings/TerminalSettingsState.kt` | `TerminalSettingsState` | Observable state of the two Settings → Terminal switches | State survives recomposition and mirrors storage |
 | `presentation/terminal/tool/TerminalAction.kt` | `TerminalAction`, `wireName`, `needsUserApproval` | The independent terminal tool names and the single approval predicate | Chat approval and callers without approval can never disagree |
 | `presentation/terminal/tool/TerminalApproval.kt` | `terminalApprovalRequired` | The tool name in a call that needs on-screen approval, or null | One approval check for the dispatcher and the live session |
@@ -851,7 +844,7 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `tool/installed/WikipediaManagement.kt` | `WikipediaManagement` | Independent Wikipedia tools: `search_wikipedia`, `read_wikipedia_article` | One self-contained management tool class |
 | `tool/database/AndroidAlarmStore.kt` | `AndroidAlarmStore : AlarmStore` | Adapts alarm callback to SQLite alarm repository/Android Clock handoff | Keeps built-in alarm tool free of Android persistence details |
 | `tool/database/AndroidCalendarStore.kt` | `AndroidCalendarStore : CalendarStore` | Adapts calendar callback to `CalendarToolExecutor` | Android Calendar persistence for the calendar tool |
-| `tool/database/RepositoryReminderStore.kt` | `RepositoryReminderStore : ReminderStore` | Adapts reminder callback to reminder repository/executor | Supabase reminder persistence for the reminder tool |
+| `tool/database/RepositoryReminderStore.kt` | `RepositoryReminderStore : ReminderStore` | Adapts reminder callback to reminder repository/executor | Local SQLite reminder persistence for the reminder tool |
 | `tool/database/SqliteNotesStore.kt` | `SqliteNotesStore : NotesStore` | Adapts notes callback to `NoteRepository` | Local notes persistence for the notes tool |
 | `tool/database/SqliteTodoStore.kt` | `SqliteTodoStore : TodoStore` | Adapts to-do callback to `TodoRepository` | Local to-do persistence for the todo tool |
 | `tool/domain/Tool.kt` | `Tool`, `tool()`, `ToolAction`, `ActionToolBuilder`, `actionTool()`, `ToolSchema`, `ToolSpec`, `ToolCall` | Core tool interfaces, flat multi-action DSL and ordered JSON Schema builders | Provider-agnostic tool declarations without `oneOf` incompatibilities |
@@ -911,7 +904,7 @@ The on-device Linux terminal: a PRoot userland (Alpine, Debian or Ubuntu) instal
 | `presentation/settings/page/SettingsPageContext.kt` | `SettingsPageContext` | State, callbacks, dialogs and backup actions passed to category builders | Decouples page definitions from screen internals |
 | `presentation/settings/page/category/AboutSettingsPage.kt` | `AboutSettingsPage` | About/version/legal category | App metadata in settings |
 | `presentation/settings/page/category/AiProvidersSettingsPage.kt` | `AiProvidersSettingsPage` | Provider cards and per-provider model ID editing | Central AI provider configuration |
-| `presentation/settings/page/category/BackupSettingsPage.kt` | `BackupSettingsPage` | Settings category with explicit "Back up settings" and "Restore settings" actions | Opt-in Supabase backup/restore without automatic settings sync |
+| `presentation/settings/page/category/BackupSettingsPage.kt` | `BackupSettingsPage` | Settings category with explicit "Back up settings" and "Restore settings" actions for settings + memories | Opt-in cloud backup/restore without automatic settings sync |
 | `presentation/settings/page/category/AssistantSettingsPage.kt` | `AssistantSettingsPage` | Character, voice, language and live model settings | Assistant behavior/persona configuration |
 | `presentation/settings/page/category/EmailSettingsPage.kt` | `EmailSettingsPage` | Saved email contacts management | Contact book used by compose tools |
 | `presentation/settings/page/category/PermissionsSettingsPage.kt` | `PermissionsSettingsPage` | Runtime permission overview, request actions and device-local toggles (wake word, sensitive command, remember conversations) | Transparent permission management |
@@ -1107,7 +1100,6 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `core/sound/WakeWordKeywordsTest.kt` | Bundled wake-word keyword/token contract against `onnx` assets |
 | `core/sound/live/GeminiLiveProtocolTest.kt` | Gemini Live protocol DTOs/constants |
 | `core/sound/live/GeminiLiveServerMessageTest.kt` | Gemini Live server event parsing |
-| `core/sync/SupabaseChatHistoryStoreTest.kt` | Cloud chat mirroring logic |
 | `core/sync/model/SupabaseRecordMappingTest.kt` | Supabase record mapping |
 | `core/tools/CricketToolsTest.kt` | Cricket tool response formatting |
 | `core/tools/RandomToolExecutorTest.kt` | Random tool behavior |

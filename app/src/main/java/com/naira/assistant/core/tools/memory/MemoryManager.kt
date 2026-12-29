@@ -59,6 +59,52 @@ class MemoryManager internal constructor(
         }
     }
 
+    /**
+     * Full portable snapshot of this user's memory files and descriptions, keyed by file name,
+     * for explicit cloud backup. Only `.md` files and their catalog descriptions are exported.
+     */
+    fun exportSnapshot(): Map<String, MemoryFileSnapshot> = synchronized(lock) {
+        val descriptions = runCatching { metadata.read() }.getOrElse { mutableMapOf() }
+        root.listFiles()
+            .orEmpty()
+            .asSequence()
+            .filter { it.isFile && it.name.endsWith(".md", ignoreCase = true) }
+            .sortedBy { it.name }
+            .associate { file ->
+                file.name to MemoryFileSnapshot(
+                    description = descriptions[file.name].orEmpty(),
+                    content = runCatching { file.readText() }.getOrDefault(""),
+                )
+            }
+    }
+
+    /**
+     * Replaces every saved memory file and description with [snapshot] in one pass.
+     * Unknown or unsafe file names are skipped, matching [resolveFile]'s rules.
+     */
+    fun importSnapshot(snapshot: Map<String, MemoryFileSnapshot>): Int = synchronized(lock) {
+        val safeEntries = snapshot.mapNotNull { (rawName, value) ->
+            val file = runCatching { resolveFile(rawName) }.getOrNull() ?: return@mapNotNull null
+            file.name to value
+        }.toMap()
+        root.mkdirs()
+        root.listFiles()
+            .orEmpty()
+            .filter { it.isFile && it.name.endsWith(".md", ignoreCase = true) }
+            .forEach { existing ->
+                if (existing.name !in safeEntries) {
+                    require(existing.delete()) { "Unable to delete ${existing.name}" }
+                }
+            }
+        val descriptions = LinkedHashMap<String, String>()
+        safeEntries.forEach { (name, value) ->
+            File(root, name).writeText(value.content)
+            if (value.description.isNotBlank()) descriptions[name] = value.description.trim()
+        }
+        metadata.write(descriptions)
+        safeEntries.size
+    }
+
     /** Reads one saved Markdown memory file. */
     fun readFile(name: String): String = synchronized(lock) {
         val file = resolveFile(name)

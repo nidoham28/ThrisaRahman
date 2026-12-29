@@ -318,9 +318,6 @@ fun NairaNavScaffold(
                             onOpenTerminal = {
                                 backStack.add(Screen.Terminal)
                             },
-                            onOpenSkills = {
-                                backStack.add(Screen.Extensions)
-                            },
                         )
                     }
                 }
@@ -336,9 +333,6 @@ fun NairaNavScaffold(
                             },
                             onOpenTerminal = {
                                 backStack.add(Screen.Terminal)
-                            },
-                            onOpenSkills = {
-                                backStack.add(Screen.Extensions)
                             },
                         )
                     }

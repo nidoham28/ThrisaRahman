@@ -13,7 +13,6 @@ import com.naira.assistant.core.database.chat.ChatAuthor
 import com.naira.assistant.core.database.chat.ChatMessage
 import com.naira.assistant.core.database.chat.ChatSession
 import com.naira.assistant.core.database.chat.SqliteChatDatabase
-import com.naira.assistant.core.sync.SupabaseChatHistoryStore
 import com.naira.assistant.core.prompt.user.User
 import com.naira.assistant.core.service.image.InlineImage
 import com.naira.assistant.core.service.SupabaseAuthService
@@ -271,7 +270,6 @@ class AssistantViewModel(
     private val appContext = context.applicationContext
     private val assistantApi = AssistantApiService(appContext)
     private val chatHistory = SqliteChatDatabase.getInstance(appContext)
-    private val chatHistorySync = SupabaseChatHistoryStore()
     private val apiKeyStorage = ApiKeyStorage(appContext)
     private val sensitiveContentSettingsStorage = SensitiveContentSettingsStorage(appContext)
     private val authService = SupabaseAuthService()
@@ -849,13 +847,6 @@ class AssistantViewModel(
             // History is a convenience, never a reason to fail the chat turn.
             Log.w(TAG, "Couldn't persist chat history", t)
         }
-        try {
-            chatHistorySync.append(sessionId, messages)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Exception) {
-            Log.e(TAG, "Couldn't sync chat history to Supabase (${t.javaClass.simpleName})")
-        }
     }
 
     /**
@@ -899,7 +890,7 @@ class AssistantViewModel(
         }
     }
 
-    /** Deletes a saved conversation locally and from the cloud mirror. */
+    /** Deletes a saved conversation locally. */
     fun deleteSession(id: String) {
         if (id.isBlank()) return
         if (id == sessionId) newChat()
@@ -910,13 +901,6 @@ class AssistantViewModel(
                 throw e
             } catch (t: Exception) {
                 Log.w(TAG, "Couldn't delete chat history", t)
-            }
-            try {
-                chatHistorySync.delete(id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Exception) {
-                Log.w(TAG, "Couldn't delete cloud chat history", t)
             }
         }
     }

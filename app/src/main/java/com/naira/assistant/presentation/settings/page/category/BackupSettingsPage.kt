@@ -11,18 +11,18 @@ import com.naira.assistant.presentation.settings.page.CategoryNameUi
 import com.naira.assistant.presentation.settings.page.SettingsPageContext
 
 /**
- * Settings category for explicit Supabase backup and restore.
+ * Settings category for explicit backup and restore.
  *
- * Settings are always stored locally in SQLite. Nothing is sent to Supabase
+ * Settings and saved memories are always stored locally. Nothing is sent to Supabase
  * unless the user taps "Back up settings", and "Restore settings" replaces
- * the local settings with the account's latest backup.
+ * the local settings and memory files with the account's latest backup.
  */
 internal object BackupSettingsPage : CategoryNameUi() {
     override fun build(context: SettingsPageContext): SettingsNode.Category = with(context) {
         SettingsNode.Category(
             id = "backup",
             title = "Backup & Restore",
-            subtitle = "Back up settings to Supabase or restore them on this device.",
+            subtitle = "Back up your settings and memories, or restore them on this device.",
             icon = Icons.Outlined.CloudUpload,
             children = listOf(
                 SettingsNode.Item(
@@ -31,7 +31,7 @@ internal object BackupSettingsPage : CategoryNameUi() {
                     subtitle = if (state.backupBusy) {
                         "Backing up…"
                     } else {
-                        "Upload the settings stored on this device to your account"
+                        "Upload the settings and memories stored on this device to your account"
                     },
                     icon = Icons.Outlined.CloudUpload,
                     enabled = !state.backupBusy,
@@ -43,7 +43,7 @@ internal object BackupSettingsPage : CategoryNameUi() {
                     subtitle = if (state.backupBusy) {
                         "Restoring…"
                     } else {
-                        "Replace this device's settings with the latest backup"
+                        "Replace this device's settings and memories with the latest backup"
                     },
                     icon = Icons.Outlined.CloudDownload,
                     enabled = !state.backupBusy,
@@ -52,7 +52,7 @@ internal object BackupSettingsPage : CategoryNameUi() {
                 SettingsNode.Item(
                     id = "backup-info",
                     title = "How it works",
-                    subtitle = "Settings stay on this device. Backups are uploaded only when you tap Back up, and include saved provider keys.",
+                    subtitle = "Settings and memories stay on this device. Backups are uploaded only when you tap Back up, and include saved provider keys.",
                     icon = Icons.Outlined.Info,
                 ),
             ),

@@ -88,7 +88,6 @@ fun SettingsScreen(
     onBack: () -> Unit = {},
     onLogout: () -> Unit = {},
     onOpenTerminal: () -> Unit = {},
-    onOpenSkills: () -> Unit = {},
     initialIntegration: String? = null,
 ) {
     val context = LocalContext.current
@@ -196,8 +195,9 @@ fun SettingsScreen(
                 SettingsBackupResult.Failed(e.message ?: "Couldn't back up settings.")
             }
             when (result) {
-                is SettingsBackupResult.Success ->
-                    state.finishBackup("Backed up ${result.entryCount} settings to your account.")
+                is SettingsBackupResult.Success -> state.finishBackup(
+                    "Backed up ${result.entryCount} settings and ${result.memoryCount} memory files to your account.",
+                )
                 SettingsBackupResult.SignedOut -> state.finishBackup(
                     "Sign in before backing up settings.", isError = true,
                 )
@@ -227,7 +227,9 @@ fun SettingsScreen(
             when (result) {
                 is SettingsBackupResult.Success -> {
                     state.refreshAllSettings()
-                    state.finishBackup("Restored ${result.entryCount} settings from your account.")
+                    state.finishBackup(
+                        "Restored ${result.entryCount} settings and ${result.memoryCount} memory files from your account.",
+                    )
                     refreshPermissionsTrigger++
                 }
                 SettingsBackupResult.SignedOut -> state.finishBackup(
@@ -530,12 +532,9 @@ fun SettingsScreen(
             }
         },
         onLogout = { showLogoutConfirmation = true },
-        onToggleLongTermMemory = { enabled -> state.saveLongTermMemoryEnabled(enabled) },
         onToggleTerminal = { enabled -> terminalSettings.setEnabled(enabled) },
         onToggleSandbox = { isolated -> terminalSettings.setSandboxIsolated(isolated) },
         onOpenTerminal = { onOpenTerminal() },
-        onToggleSkills = { enabled -> state.saveSkillAccessEnabled(enabled) },
-        onOpenSkills = { onOpenSkills() },
         onBackupSettings = ::runBackup,
         onRestoreSettings = { showRestoreConfirmation = true },
     )

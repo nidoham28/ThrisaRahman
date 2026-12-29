@@ -88,7 +88,7 @@ private val FieldSurfaceUnfocused = Color(0xFF0C1420)
  * The screen only lists existing memory `.md` files (for example `preferences.md`,
  * `responses.md`, `project_naira.md`) stored per user by [MemoryManager]. The user cannot create
  * categories here — the assistant creates and updates them through `memory_remember`; the user can
- * inspect, edit or delete an existing file. The on/off switch lives in Settings → Permissions.
+ * inspect, edit or delete an existing file. The on/off switch lives on this screen.
  */
 @Composable
 fun MemoriesScreen(

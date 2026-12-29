@@ -24,7 +24,7 @@ import kotlinx.serialization.json.put
  *
  * Skill files are guidance, never executable capabilities: the model still calls the registered
  * app tools directly, so permissions and approval gates are unchanged. All five tools are offered
- * only while Settings → Skills has the library switched on and hide themselves otherwise.
+ * only while the Skills screen has the library switched on and hide themselves otherwise.
  */
 object SkillManagement : ToolManagement() {
 

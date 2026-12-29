@@ -3,6 +3,8 @@ package com.naira.assistant.core.service
 import android.content.Context
 import android.util.Log
 import com.naira.assistant.core.database.settings.SqliteSettingsDatabase
+import com.naira.assistant.core.tools.memory.MemoryFileSnapshot
+import com.naira.assistant.core.tools.memory.MemoryManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,12 +19,15 @@ import kotlinx.serialization.json.put
 
 private const val TAG = "SettingsBackup"
 private const val BACKUP_TABLE = "settings_backups"
+private const val SETTINGS_FIELD = "settings"
+private const val MEMORIES_FIELD = "memories"
 
 sealed interface SettingsBackupResult {
     /** [changedAt] is the server timestamp in epoch milliseconds. */
     data class Success(
         val changedAt: Long,
         val entryCount: Int,
+        val memoryCount: Int = 0,
     ) : SettingsBackupResult
 
     /** Restore only: the signed-in account has no backup on record. */
@@ -34,13 +39,12 @@ sealed interface SettingsBackupResult {
 }
 
 /**
- * Explicit settings backup/restore against Supabase.
+ * Explicit backup/restore against Supabase `settings_backups`.
  *
- * Every setting is stored locally in SQLite; this repository is only called
- * when the user taps "Back up settings" or "Restore settings". The backup is
- * the full settings snapshot encoded as one JSON document in
- * `settings_backups`, so restoring replaces local settings with that snapshot
- * in a single transaction.
+ * The backup is one JSON document per user holding only the local settings snapshot and the
+ * user's Markdown memory files. It is written only when the user taps "Back up settings" and
+ * applied on-device only when the user taps "Restore settings". No profile, assistant, chat,
+ * reminder or API key table is used.
  */
 internal class SettingsBackupRepository(
     context: Context,
@@ -57,9 +61,15 @@ internal class SettingsBackupRepository(
         }
         return try {
             val snapshot = withContext(Dispatchers.IO) {
-                SqliteSettingsDatabase.getInstance(appContext).exportSnapshot()
+                SqliteSettingsDatabase.getInstance(appContext).exportSnapshot() to
+                    MemoryManager(appContext, userId).exportSnapshot()
             }
-            val payload = snapshot.toJsonObject()
+            val settings = snapshot.first
+            val memories = snapshot.second
+            val payload = buildJsonObject {
+                put(SETTINGS_FIELD, settings.toSettingsJsonObject())
+                put(MEMORIES_FIELD, memories.toMemoryJsonObject())
+            }
             val now = System.currentTimeMillis()
             rest.upsert(
                 BACKUP_TABLE,
@@ -71,7 +81,8 @@ internal class SettingsBackupRepository(
             )
             SettingsBackupResult.Success(
                 changedAt = now,
-                entryCount = snapshot.values.sumOf { it.size },
+                entryCount = settings.values.sumOf { it.size },
+                memoryCount = memories.size,
             )
         } catch (e: CancellationException) {
             throw e
@@ -94,14 +105,21 @@ internal class SettingsBackupRepository(
                 ?: return SettingsBackupResult.NoBackup
             val payload = row["payload"]?.jsonObject
                 ?: return SettingsBackupResult.NoBackup
-            val snapshot = payload.toSnapshot()
-            if (snapshot.isEmpty()) return SettingsBackupResult.NoBackup
+            val restored = payload.toBackupContents()
+            val settings = restored.first
+            val memories = restored.second
+            val hasMemories = restored.third
+            if (settings.isEmpty() && memories.isEmpty()) return SettingsBackupResult.NoBackup
             withContext(Dispatchers.IO) {
-                SqliteSettingsDatabase.getInstance(appContext).importSnapshot(snapshot)
+                SqliteSettingsDatabase.getInstance(appContext).importSnapshot(settings)
+                if (hasMemories) {
+                    MemoryManager(appContext, userId).importSnapshot(memories)
+                }
             }
             SettingsBackupResult.Success(
                 changedAt = row["updated_at"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L,
-                entryCount = snapshot.values.sumOf { it.size },
+                entryCount = settings.values.sumOf { it.size },
+                memoryCount = memories.size,
             )
         } catch (e: CancellationException) {
             throw e
@@ -122,7 +140,31 @@ internal class SettingsBackupRepository(
         }
     }
 
-    private fun Map<String, Map<String, String>>.toJsonObject(): JsonObject = buildJsonObject {
+    /**
+     * Accepts the current `{settings, memories}` payload and the older flat settings-only
+     * payload where every top-level key was a preference scope. The third value says whether
+     * the payload carried memories, so a legacy settings-only restore never clears local
+     * memory files.
+     */
+    private fun JsonObject.toBackupContents(): Triple<
+        Map<String, Map<String, String>>,
+        Map<String, MemoryFileSnapshot>,
+        Boolean,
+        > {
+        val settingsNode = this[SETTINGS_FIELD] as? JsonObject
+        if (settingsNode != null) {
+            val hasMemories = this[MEMORIES_FIELD] is JsonObject
+            val memoriesNode = this[MEMORIES_FIELD] as? JsonObject ?: JsonObject(emptyMap())
+            return Triple(
+                settingsNode.toSettingsSnapshot(),
+                memoriesNode.toMemorySnapshot(),
+                hasMemories,
+            )
+        }
+        return Triple(toSettingsSnapshot(), emptyMap(), false)
+    }
+
+    private fun Map<String, Map<String, String>>.toSettingsJsonObject(): JsonObject = buildJsonObject {
         forEach { (scope, entries) ->
             put(scope, buildJsonObject {
                 entries.forEach { (key, value) -> put(key, value) }
@@ -130,12 +172,29 @@ internal class SettingsBackupRepository(
         }
     }
 
-    private fun JsonObject.toSnapshot(): Map<String, Map<String, String>> =
+    private fun Map<String, MemoryFileSnapshot>.toMemoryJsonObject(): JsonObject = buildJsonObject {
+        forEach { (name, file) ->
+            put(name, buildJsonObject {
+                put("description", file.description)
+                put("content", file.content)
+            })
+        }
+    }
+
+    private fun JsonObject.toSettingsSnapshot(): Map<String, Map<String, String>> =
         mapValues { (_, scopeValue) ->
-            scopeValue.jsonObject.mapNotNull { (key, value) ->
-                val text = (value as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
-                    ?: return@mapNotNull null
+            val scopeObject = scopeValue as? JsonObject ?: return@mapValues emptyMap()
+            scopeObject.mapNotNull { (key, value) ->
+                val text = value.jsonPrimitive.contentOrNull ?: return@mapNotNull null
                 key to text
             }.toMap()
+        }.filterValues { it.isNotEmpty() }
+
+    private fun JsonObject.toMemorySnapshot(): Map<String, MemoryFileSnapshot> =
+        mapValues { (_, fileValue) ->
+            val fileObject = fileValue as? JsonObject
+            val description = fileObject?.get("description")?.jsonPrimitive?.contentOrNull.orEmpty()
+            val content = fileObject?.get("content")?.jsonPrimitive?.contentOrNull.orEmpty()
+            MemoryFileSnapshot(description = description, content = content)
         }
 }

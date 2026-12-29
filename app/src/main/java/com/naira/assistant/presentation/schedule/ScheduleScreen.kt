@@ -30,25 +30,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.naira.assistant.core.database.reminder.RecurrenceType
 import com.naira.assistant.core.database.reminder.ReminderItem
 import com.naira.assistant.core.database.reminder.ReminderPriority
 import com.naira.assistant.core.database.reminder.ReminderStatus
-import com.naira.assistant.core.sync.SupabaseReminderRepository
+import com.naira.assistant.core.database.reminder.SqliteReminderDatabase
 import com.naira.assistant.core.theme.Aqua
 import com.naira.assistant.core.theme.CardStroke
 import com.naira.assistant.core.theme.Lilac
@@ -59,8 +57,6 @@ import com.naira.assistant.core.theme.TextHigh
 import com.naira.assistant.core.theme.TextSoft
 import com.naira.assistant.core.theme.WarningAccent
 import com.naira.assistant.domain.settings.AssistantCharacter
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -81,25 +77,11 @@ fun ScheduleScreen(
     assistantName: String = AssistantCharacter.NAIRA.displayName.uppercase(),
     onBack: () -> Unit = {},
 ) {
-    val repo = remember { SupabaseReminderRepository.getInstance() }
-    val scope = rememberCoroutineScope()
-
+    val context = LocalContext.current
+    val repo = remember { SqliteReminderDatabase.getInstance(context.applicationContext) }
     // Lifecycle-aware: pauses while backgrounded, resumes when the screen
     // comes back into the composition.
     val reminders by repo.observeAll().collectAsStateWithLifecycle()
-
-    // Refresh on first mount and every resume from the Supabase source of truth.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        scope.launch {
-            try {
-                repo.refresh()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // no-op
-            }
-        }
-    }
 
     Column(
         modifier

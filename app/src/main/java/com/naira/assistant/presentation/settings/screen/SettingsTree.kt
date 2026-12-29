@@ -15,7 +15,6 @@ import com.naira.assistant.presentation.settings.page.category.BackupSettingsPag
 import com.naira.assistant.presentation.settings.page.category.EmailSettingsPage
 import com.naira.assistant.presentation.settings.page.category.PermissionsSettingsPage
 import com.naira.assistant.presentation.settings.page.category.ProfileSettingsPage
-import com.naira.assistant.presentation.skills.SkillsSettingsPage
 import com.naira.assistant.presentation.terminal.settings.TerminalSettingsPage
 import com.naira.assistant.presentation.settings.page.category.WhatsAppSettingsPage
 
@@ -27,7 +26,6 @@ private val settingsCategoryPages: List<CategoryNameUi> = listOf(
     WhatsAppSettingsPage,
     PermissionsSettingsPage,
     TerminalSettingsPage,
-    SkillsSettingsPage,
     BackupSettingsPage,
     AboutSettingsPage,
 )

@@ -32,11 +32,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.naira.assistant.NairaApp
+import com.naira.assistant.NairaApplication
 import com.naira.assistant.core.database.reminder.ReminderStatus
+import com.naira.assistant.core.database.reminder.SqliteReminderDatabase
 import com.naira.assistant.core.service.SupabaseAuthService
 import com.naira.assistant.core.service.weather.WeatherService
-import com.naira.assistant.core.sync.SupabaseReminderRepository
 import com.naira.assistant.core.util.GreetingProvider
 import com.naira.assistant.domain.settings.AccountSettingsStorage
 import com.naira.assistant.domain.settings.ApiKeyStorage
@@ -63,6 +63,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Tab indexes used by [AssistantNavigation]. Index 2 is the center mic slot, not a page. */
 private object Tab {
@@ -101,7 +102,7 @@ fun MainScreen(
     val assistantSettingsStorage = remember(appContext) { AssistantSettingsStorage(appContext) }
     val interfaceSettingsStorage = remember(appContext) { InterfaceSettingsStorage(appContext) }
     val authService = remember { SupabaseAuthService() }
-    val reminderRepository = remember { SupabaseReminderRepository.getInstance() }
+    val reminderRepository = remember { SqliteReminderDatabase.getInstance(appContext) }
 
     // --- Local settings state -----------------------------------------------
     // Note: initial read is synchronous (local SQLite). Acceptable here
@@ -150,7 +151,7 @@ fun MainScreen(
     LaunchedEffect(Unit) {
         while (true) {
             refreshWeather()
-            delay(30 * 60 * 1000L)
+            delay((30 * 60 * 1000L).milliseconds)
         }
     }
 
@@ -162,8 +163,6 @@ fun MainScreen(
         greetingText = GreetingProvider().currentMessage()
         scope.launch { refreshWeather() }
         viewModel.refreshSettings()
-        // Reminders may have changed while backgrounded; pull fresh data.
-        scope.launch { reminderRepository.refresh() }
     }
 
     // Local settings are authoritative; a settings restore reloads them on
@@ -351,7 +350,7 @@ fun MainScreen(
 
 @Composable
 private fun defaultAssistantViewModel(context: Context): AssistantViewModel {
-    return (context.applicationContext as NairaApp).assistantViewModel()
+    return (context.applicationContext as NairaApplication).assistantViewModel()
 }
 
 private fun loadDisplayName(storage: AccountSettingsStorage): String =

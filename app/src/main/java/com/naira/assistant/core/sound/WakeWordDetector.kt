@@ -22,6 +22,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.milliseconds
 
 internal class WakeWordDetector(context: Context) {
 
@@ -47,7 +48,7 @@ internal class WakeWordDetector(context: Context) {
                     INITIAL_RESTART_DELAY_MILLIS * (1L shl restartAttempt.coerceAtMost(MAX_RESTART_SHIFT)),
                     MAX_RESTART_DELAY_MILLIS,
                 )
-                delay(retryDelay)
+                delay(retryDelay.milliseconds)
                 restartAttempt++
             }
         }

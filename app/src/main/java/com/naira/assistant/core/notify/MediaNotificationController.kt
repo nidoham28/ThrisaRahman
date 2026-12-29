@@ -14,7 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerNotificationManager
-import com.naira.assistant.MainActivity
+import com.naira.assistant.App
 import com.naira.assistant.R
 import com.naira.assistant.core.sound.AppMediaPlayer
 import com.naira.assistant.core.sound.MediaSessionController
@@ -186,7 +186,7 @@ object MediaNotificationController {
         PendingIntent.getActivity(
             context,
             OPEN_APP_REQUEST_CODE,
-            Intent(context, MainActivity::class.java).apply {
+            Intent(context, App::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

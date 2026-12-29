@@ -3,9 +3,9 @@ package com.naira.assistant.tool
 import android.content.Context
 import com.naira.assistant.core.database.alarm.SqliteAlarmDatabase
 import com.naira.assistant.core.database.note.SqliteNoteDatabase
+import com.naira.assistant.core.database.reminder.SqliteReminderDatabase
 import com.naira.assistant.core.database.todo.SqliteTodoDatabase
 import com.naira.assistant.core.service.SupabaseAuthService
-import com.naira.assistant.core.sync.SupabaseReminderRepository
 import com.naira.assistant.core.tools.executor.CricketToolExecutor
 import com.naira.assistant.domain.settings.ApiKeyStorage
 import com.naira.assistant.domain.settings.EmailContactStorage
@@ -51,7 +51,7 @@ class ToolEnvironment(context: Context) {
     }
 
     val reminderStore: ReminderStore by lazy {
-        RepositoryReminderStore(SupabaseReminderRepository.getInstance())
+        RepositoryReminderStore(SqliteReminderDatabase.getInstance(appContext))
     }
 
     val cricketClient: CricketToolExecutor by lazy {
