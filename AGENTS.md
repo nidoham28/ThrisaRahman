@@ -1,6 +1,6 @@
 <!-- Push message: compare with latest `git log -1` subject on every task; if identical, previous work was pushed -> write a new message; otherwise merge the new changes into this one. -->
 **GitHub push message:**
-feat: restore the three-distribution (Alpine, Debian, Ubuntu) on-device PRoot terminal from Agora's Local Sandbox design — pinned archive URLs with SHA-256 pins, mirror repositories, apk and apt package managers, per-distribution rootfs and selection — and keep the hardened terminal: shared retrying/resumable downloader, percentage progress for rootfs, extraction and package downloads, durable jobs with Stop, bounded model-facing output, head/tail lines, installed-aware quick-install chips, expandable package details, follow-latch output with Jump to end, and IME padding
+feat: add VS Code Android shortcuts — one-command build, install and launch tasks on a real adb device (`scripts/build-apk.ps1`, `install-apk.ps1`, `open-app.ps1`, `run-app.ps1` over shared runtime-resolved Java/SDK/device helpers), default build task plus keybindings, ABI-matched debug APK install and `am start` launch
 
 # AGENTS.md — Naira Assistant
 
@@ -172,6 +172,23 @@ each skill is one `.md` file plus an optional description in `skill_meta.json`. 
   catalog. Legacy structured JSON skills (`filesDir/skills/*.json`) migrate to Markdown once.
 - Skills are guidance, never capabilities or permissions: each skill still calls the registered
   app tools directly, so approval gates and argument validation are unchanged.
+
+The memory library is the per-user category-based Markdown store under `filesDir/memory_db/<user>/`
+(`MemoryManager`). Its rules:
+
+- The `<memory>` prompt block and the six `memory_*` tools (`memory_remember`, `memory_list`,
+  `memory_read`, `memory_write`, `memory_edit`, `memory_delete`) are offered only while the
+  Memories screen has "Remember conversations" on (`MemoryOffer.isEnabled`). The library starts
+  empty and is unlimited across categories: `profile.md`, `guidelines.md`, `preferences.md`,
+  `schedule.md`, project files and any new category the model needs are created on demand.
+- Each file is bounded (`MemoryLimits`): 4,000 characters, 60 entries, 400 characters per entry. A
+  category that reaches its limit keeps accepting facts by spilling into related numbered files
+  (`preferences_2.md`, `preferences_3.md`, ...), which `memory_remember` creates on demand; the
+  duplicate check, update, remove and merge look across the whole related-file chain. Direct file
+  tools (`memory_write`, `memory_edit`) enforce the same limits but can always shrink an oversized
+  legacy file.
+- `MemoryFileInfo` carries the measured usage (`characters`, `entries`, `full`) so `memory_list`
+  and the Memories screen show how close a file is to its limit.
 
 ### 4.2 `:speech` — Speech Engine and Shared Runtime Utilities
 
@@ -473,6 +490,10 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `gradle/wrapper/*`, `gradlew`, `gradlew.bat` | Gradle wrapper | Pins and launches the Gradle distribution on Unix/Windows | Reproducible builds without local Gradle installs |
 | `.github/workflows/build-apk.yml` | `Build APK` workflow | Checks out the repo, sets up Java 17, runs `:app:assembleDebug`, uploads the debug APK artifact | Continuous compile verification and downloadable APK per push/PR |
 | `.gitignore` | Ignore rules | Excludes IDE files, build output, local SDK paths and secrets | Keeps the repository clean and avoids committing local configuration |
+| `.vscode/tasks.json` | `Naira: Build APK`, `Naira: Install APK`, `Naira: Open App`, `Naira: Build, Install & Open App` | VS Code tasks that call the `scripts/` PowerShell helpers; Build APK is the default build task (`Ctrl+Shift+B`) | Build, install and launch the debug app on a connected real device without leaving VS Code |
+| `scripts/android-tools.ps1` | `Resolve-JavaHome`, `Invoke-GradleBuild`, `Get-SdkDirFromLocalProperties` | Resolves a JDK (JAVA_HOME → Android Studio JBR → Gradle JDKs → installed JDKs) and runs `gradlew.bat :app:assembleDebug` with it, printing the produced APKs | Build works from a shell with no `java` on PATH and no machine paths baked into the repo |
+| `scripts/device-tools.ps1` | `Resolve-Adb`, `Get-AdbDevice`, `Get-DeviceAbi`, `Resolve-DebugApk`, `Install-DebugApk`, `Open-NairaApp` | Resolves `adb` (ANDROID_HOME, `local.properties`, seeded SDK path, PATH), picks the one connected device (honouring `ANDROID_SERIAL`), matches the debug APK to the device ABI, installs with `adb install -r` and launches `com.naira.assistant/.App` | One device-aware install/launch path with clear errors for no device, unauthorized or multiple devices |
+| `scripts/build-apk.ps1`, `scripts/install-apk.ps1`, `scripts/open-app.ps1`, `scripts/run-app.ps1` | Task entry points | Thin wrappers that call the shared helpers and exit non-zero on failure | Each VS Code task does exactly one thing; the combined task runs build → install → launch |
 | `plans.md` | Project plan | Stores the version roadmap, completed milestones, active workstreams and open follow-ups | Single planning entry point that stays aligned with version names and current state |
 | `AGENTS.md` | Instructions and this catalog | Documents engineering workflow, architecture rules and every source file/class | Gives contributors/agents accurate context before editing |
 | `docs/planning/VERSION.md` | 100 sequential version names | Canonical version-name sequence for releases | Prevents name collisions and keeps release naming consistent |
@@ -637,9 +658,10 @@ Path convention: entries under "`:app`" are relative to `app/src/main/java/com/n
 | `core/tools/skill/LegacySkillRecord.kt` | `LegacySkillRecord` | One old structured JSON skill record and its Markdown rendering | Existing authored skills migrate into Markdown files without data loss |
 | `core/tools/skill/SkillCatalogPrompt.kt` | `String.withSkillCatalog` | Appends the compact `<skill_catalog>` block (names and descriptions only) to the system prompt | The model sees what skills exist and reads a body on demand |
 | `core/tools/skill/SkillManager.kt` | `SkillFileInfo`, `SkillManager` | Per-user Markdown skill library under `filesDir/skill_db/<user>/`: list, catalog, read, create, edit, patch, rename, describe, delete, built-in seeding and legacy migration | One safe, atomic owner of the Markdown skill files |
-| `core/tools/memory/MemoryManager.kt` | `MemoryManager` | Per-user category-based Markdown memory library under `filesDir/memory_db/<user>/` that starts empty: list, full prompt block with any number of files, read, remember (extract categories and apply insert/update/remove/merge), write, append, edit, patch, rename, describe, delete | One safe, atomic owner of the Markdown memory category files |
-| `core/tools/memory/MemoryFileInfo.kt` | `MemoryFileInfo` | Stored memory category file name and compact description | Typed listing model for the memory catalog and Memories screen |
-| `core/tools/memory/MemoryPrompt.kt` | `String.withMemoryContext` | Appends the bounded `<memory>` block with saved memory category bodies to the system prompt | The model knows what it remembers without a search step |
+| `core/tools/memory/MemoryManager.kt` | `MemoryManager` | Per-user category-based Markdown memory library under `filesDir/memory_db/<user>/` that starts empty: list (with per-file usage), full prompt block with any number of files, read, remember (extract categories and apply insert/update/remove/merge across a category's related-file chain, spilling into `preferences_2.md` when a file is full), write, append, edit, patch, rename, describe, delete | One safe, atomic owner of the Markdown memory category files |
+| `core/tools/memory/MemoryLimits.kt` | `MemoryLimits` (`MAX_FILE_CHARACTERS`, `MAX_ENTRIES_PER_FILE`, `MAX_ENTRY_CHARACTERS`, `baseName`, `relatedIndex`, `relatedName`, `fits`, `accepts`, `entryCount`, `violation`) | Per-file limits and the related-file chain naming shared by the manager, the tools, the prompt and the Memories screen | A category that reaches its limit spills into related numbered files instead of refusing the fact |
+| `core/tools/memory/MemoryFileInfo.kt` | `MemoryFileInfo` | Stored memory category file name, compact description and measured usage (`characters`, `entries`, `full`, `usage`) | Typed listing model for the memory catalog and Memories screen |
+| `core/tools/memory/MemoryPrompt.kt` | `String.withMemoryContext` | Appends the `<memory>` block with saved memory category bodies, the per-file limits and the related-file spill rule to the system prompt | The model knows what it remembers without a search step and how to keep remembering past a full file |
 | `core/tools/memory/MemoryOffer.kt` | `MemoryOffer` (`isEnabled`, `unavailableGuidance`, `guidanceByTool`) | Single gate for whether the memory tools and `<memory>` block are offered | The Memories screen toggle is enforced in one place |
 | `core/tools/memory/MemoryTools.kt` | `MemoryTools` (`memory_remember`, `memory_list`, `memory_read`, `memory_write`, `memory_edit`, `memory_delete`) | Wire names of the six category memory tools | One source for the memory tool contract |
 | `core/tools/memory/MemoryOperation.kt` | `MemoryOperation` (`Action` insert/update/remove/merge) | One extracted category change with content and match text | Typed memory extraction contract |
@@ -1142,7 +1164,7 @@ All paths are relative to `onnx/src/main/java/` unless noted. The Kotlin package
 | `core/tools/executor/TodoToolExecutorTest.kt` | To-do action behavior |
 | `core/tools/executor/ToolArgumentParsingTest.kt` | Tag argument parsing |
 | `core/tools/executor/WikipediaToolExecutorTest.kt` | Wikipedia tool handling |
-| `core/tools/memory/MemoryManagerTest.kt` | Zero-start Markdown memory library, category extraction, insert/update/remove/merge, prompt caps, unique patches and path safety |
+| `core/tools/memory/MemoryManagerTest.kt` | Zero-start Markdown memory library, category extraction, insert/update/remove/merge, per-file limits with spill into related numbered files, chain-wide lookup, prompt caps, unique patches and path safety |
 | `core/tools/skill/SkillManagerTest.kt` | Markdown skill library CRUD, seeding, migration, metadata recovery and built-in tool filtering |
 | `presentation/skills/SkillManagementSchemaTest.kt` | Five `skill_*` tool schemas and settings gating |
 | `core/util/YouTubeLinkFormatTest.kt` | YouTube URL and duration helpers |

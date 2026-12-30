@@ -22,8 +22,10 @@ import kotlinx.serialization.json.put
  * The independent tools for Naira's category-based Markdown memory library.
  *
  * - `memory_remember` extracts one or more categories and applies insert/update/remove/merge
- *   operations; the library starts empty and categories are created on demand.
- * - `memory_list` returns every saved category file's name and compact description.
+ *   operations; the library starts empty, categories are created on demand, and a category that
+ *   reaches its per-file limit spills into related numbered files (`preferences_2.md`, ...).
+ * - `memory_list` returns every saved category file's name, compact description and usage
+ *   against the per-file limits.
  * - `memory_read` reads one or more category bodies.
  * - `memory_write` creates a new file or replaces an existing file's body; `memory_edit`
  *   performs append, patch, rename or describe; `memory_delete` removes one saved file.
@@ -37,7 +39,7 @@ object MemoryManagement : ToolManagement() {
     override val tools: List<ManagedTool> = listOf(
         managedTool(
             name = MemoryTools.REMEMBER,
-            description = "Remembers one or more facts by extracting the best-fit categories and applying insert, update, remove or merge to each. Use whenever the user asks to remember, correct or forget something. Categories start empty; reuse an existing category when it fits, otherwise name a new one (for example preferences, responses, profile, schedule, projects, or a project name). One fact may touch several categories, for example 'always reply in Bangla' fits preferences and responses. Never store secrets, passwords or one-off details.",
+            description = "Remembers one or more facts by extracting the best-fit categories and applying insert, update, remove or merge to each. Use whenever the user asks to remember, correct or forget something. Categories start empty and are unlimited: reuse an existing category when it fits, otherwise name a new one (for example preferences, responses, profile, guidelines, schedule, projects, or a project name). Each file holds at most 4000 characters and 60 entries (400 per entry); when a category is full, insert into it anyway and the fact spills into a related numbered file (preferences_2.md, preferences_3.md, ...) created on demand. One fact may touch several categories, for example 'always reply in Bangla' fits preferences and responses. Never store secrets, passwords or one-off details.",
             parameters = ToolParameters(
                 properties = mapOf(
                     "operations" to ToolProperty(
@@ -137,7 +139,7 @@ object MemoryManagement : ToolManagement() {
         ),
         managedTool(
             name = MemoryTools.LIST,
-            description = "Lists saved memory categories with their names and compact descriptions. Use when the prompt's memory block does not show a needed category or the user asks what you remember.",
+            description = "Lists saved memory categories with their names, compact descriptions and usage against the per-file limits. Use when the prompt's memory block does not show a needed category or the user asks what you remember.",
             parameters = ToolParameters(),
             settingsPermissionRequired = true,
             ioBound = true,
@@ -159,6 +161,10 @@ object MemoryManagement : ToolManagement() {
                                     buildJsonObject {
                                         put("name", file.name)
                                         put("description", file.description)
+                                        put("characters", file.characters)
+                                        put("entries", file.entries)
+                                        put("full", file.full)
+                                        put("usage", file.usage)
                                     }
                                 },
                             ),
@@ -217,7 +223,7 @@ object MemoryManagement : ToolManagement() {
         ),
         managedTool(
             name = MemoryTools.WRITE,
-            description = "Creates a new memory category file or replaces the body of an existing one. Use only for wholesale rewrites; prefer memory_remember for adding, updating, removing or merging entries. Category files start empty and are created on demand; name adds .md automatically.",
+            description = "Creates a new memory category file or replaces the body of an existing one. Use only for wholesale rewrites; prefer memory_remember for adding, updating, removing or merging entries. Category files start empty and are created on demand; name adds .md automatically. One file holds at most 4000 characters and 60 entries, so longer content belongs in several related files.",
             parameters = ToolParameters(
                 properties = mapOf(
                     "name" to ToolProperty("string", "Memory category file name, for example preferences.md or project_naira.md."),

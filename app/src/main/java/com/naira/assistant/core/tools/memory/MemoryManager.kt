@@ -10,12 +10,18 @@ import java.util.Locale
 /**
  * The app-private Markdown memory library, grouped into category files.
  *
- * The library starts empty: there are no seeded or demo categories. When the model remembers
- * something it first extracts one or more categories (for example `preferences`, `responses`,
- * `profile`, `schedule`, `projects`, `project_naira`) and applies insert, update, remove or
- * merge operations through [remember]. Category files are created on demand as Markdown
- * documents whose entries are `- ` bullet lines, and the library supports any number of `.md`
- * files with no file-count or content-size cap.
+ * The library starts empty and is unlimited as a whole: there are no seeded or demo categories,
+ * no cap on how many categories exist and no cap on the combined size of the library. When the
+ * model remembers something it first extracts one or more categories (for example `preferences`,
+ * `responses`, `profile`, `guidelines`, `schedule`, `projects`, `project_naira`) and applies
+ * insert, update, remove or merge operations through [remember]. Category files are created on
+ * demand as Markdown documents whose entries are `- ` bullet lines.
+ *
+ * Each file is bounded by [MemoryLimits] so one category never grows into an unreadable wall:
+ * at most [MemoryLimits.MAX_FILE_CHARACTERS] characters and [MemoryLimits.MAX_ENTRIES_PER_FILE]
+ * entries. A category that reaches its limit keeps accepting facts by spilling into related
+ * numbered files (`preferences_2.md`, `preferences_3.md`, ...), which [remember] creates on
+ * demand; lookup, duplicate detection, update, remove and merge all work across the whole chain.
  *
  * Memories are per user (`filesDir/memory_db/<userKey>/`) so switching accounts never leaks one
  * person's saved facts into another person's prompt.
@@ -39,7 +45,15 @@ class MemoryManager internal constructor(
             .orEmpty()
             .asSequence()
             .filter { it.isFile && it.name.endsWith(".md", ignoreCase = true) }
-            .map { file -> MemoryFileInfo(file.name, descriptions[file.name].orEmpty()) }
+            .map { file ->
+                val body = runCatching { file.readText() }.getOrDefault("")
+                MemoryFileInfo(
+                    name = file.name,
+                    description = descriptions[file.name].orEmpty(),
+                    characters = body.length,
+                    entries = MemoryLimits.entryCount(body),
+                )
+            }
             .sortedBy { it.name }
             .toList()
     }
@@ -116,8 +130,10 @@ class MemoryManager internal constructor(
      * Applies one or more extracted memory operations in order.
      *
      * Categories are created on demand, so the first remember on a fresh library produces its
-     * first category files. Each result says exactly what happened so the model can report or
-     * correct it.
+     * first category files. A category that reaches its per-file limit spills into related
+     * numbered files (`preferences_2.md`, `preferences_3.md`, ...), and every operation
+     * (duplicate check, update, remove, merge) looks across the whole related-file chain. Each
+     * result says exactly what happened so the model can report or correct it.
      */
     fun remember(operations: List<MemoryOperation>): List<MemoryOperationResult> =
         synchronized(lock) {
@@ -140,7 +156,7 @@ class MemoryManager internal constructor(
     private fun applyLocked(operation: MemoryOperation): MemoryOperationResult {
         val category = operation.category.trim()
         require(category.isNotEmpty()) { "Memory category must not be blank" }
-        val file = resolveFile(category)
+        val base = sanitizeCategory(category)
         val content = normalizeEntry(operation.content)
         val matchText = normalizeEntry(operation.match)
         val key = matchText.ifEmpty { content }
@@ -150,39 +166,48 @@ class MemoryManager internal constructor(
         if (operation.action != MemoryOperation.Action.REMOVE && content.isEmpty()) {
             throw IllegalArgumentException("Memory content must not be blank for ${operation.action.wireName}")
         }
-
-        val existed = file.exists()
-        val lines = if (existed) {
-            file.readText().lines().toMutableList()
-        } else {
-            mutableListOf("# ${categoryTitle(category)}")
+        require(content.length <= MemoryLimits.MAX_ENTRY_CHARACTERS) {
+            "A memory entry holds at most ${MemoryLimits.MAX_ENTRY_CHARACTERS} characters; " +
+                "split it into shorter, focused entries."
         }
 
-        val entries = bulletEntries(lines)
+        val chain = loadChain(base)
         val action = operation.action
         val outcome: String
         var changed = false
+        var touched: ChainEntry? = null
 
         when (action) {
             MemoryOperation.Action.INSERT -> {
-                if (entries.any { it.text.equals(content, ignoreCase = true) }) {
+                if (findBullet(chain, content) != null) {
                     outcome = "already present; nothing changed"
                 } else {
-                    appendBullet(lines, content)
-                    outcome = if (existed) "inserted" else "created category and inserted"
+                    val (target, created) = place(chain, base, content)
+                    touched = target
                     changed = true
+                    outcome = when {
+                        created && target.index == 1 -> "created category and inserted"
+                        created -> "${relatedPrimaryName(base)} is full; created ${target.file.name} and inserted"
+                        target.index == 1 -> "inserted"
+                        else -> "${relatedPrimaryName(base)} is full; inserted into ${target.file.name}"
+                    }
                 }
             }
             MemoryOperation.Action.UPDATE -> {
-                val matches = entries.filter { it.text.contains(key, ignoreCase = true) }
+                val matches = bullets(chain).filter { it.text.contains(key, ignoreCase = true) }
                 when {
                     matches.isEmpty() -> {
-                        if (entries.any { it.text.equals(content, ignoreCase = true) }) {
+                        if (findBullet(chain, content) != null) {
                             outcome = "already present; nothing changed"
                         } else {
-                            appendBullet(lines, content)
-                            outcome = "no matching entry; inserted instead"
+                            val (target, created) = place(chain, base, content)
+                            touched = target
                             changed = true
+                            outcome = if (created && target.index == 1) {
+                                "created category and inserted"
+                            } else {
+                                "no matching entry; inserted instead"
+                            }
                         }
                     }
                     matches.size == 1 && matches.single().text.equals(content, ignoreCase = true) -> {
@@ -190,74 +215,228 @@ class MemoryManager internal constructor(
                     }
                     else -> {
                         val first = matches.first()
-                        lines[first.lineIndex] = "- $content"
                         // Drop any duplicate matches beyond the first.
-                        matches.drop(1).sortedByDescending { it.lineIndex }.forEach { duplicate ->
-                            lines.removeAt(duplicate.lineIndex)
+                        matches.drop(1).groupBy { it.fileIndex }.forEach { (fileIndex, group) ->
+                            val entry = chain.first { it.index == fileIndex }
+                            group.sortedByDescending { it.lineIndex }
+                                .forEach { duplicate -> entry.lines.removeAt(duplicate.lineIndex) }
+                            entry.dirty = true
                         }
+                        touched = replaceBullet(chain, base, first, content)
+                        changed = true
                         outcome = if (matches.size > 1) {
                             "updated and merged ${matches.size} matching entries"
                         } else {
                             "updated"
                         }
-                        changed = true
                     }
                 }
             }
             MemoryOperation.Action.REMOVE -> {
-                val matches = entries.filter { it.text.contains(key, ignoreCase = true) }
+                val matches = bullets(chain).filter { it.text.contains(key, ignoreCase = true) }
                 if (matches.isEmpty()) {
                     outcome = "no matching entry; nothing removed"
                 } else {
-                    matches.sortedByDescending { it.lineIndex }.forEach { lines.removeAt(it.lineIndex) }
-                    outcome = "removed ${matches.size} entr${if (matches.size == 1) "y" else "ies"}"
+                    matches.groupBy { it.fileIndex }.forEach { (fileIndex, group) ->
+                        val entry = chain.first { it.index == fileIndex }
+                        group.sortedByDescending { it.lineIndex }
+                            .forEach { match -> entry.lines.removeAt(match.lineIndex) }
+                        entry.dirty = true
+                    }
+                    touched = chain.first { it.index == matches.first().fileIndex }
                     changed = true
+                    outcome = "removed ${matches.size} entr${if (matches.size == 1) "y" else "ies"}"
                 }
             }
             MemoryOperation.Action.MERGE -> {
-                val target = entries.firstOrNull { entry ->
+                val target = bullets(chain).firstOrNull { entry ->
                     entry.text.contains(key, ignoreCase = true) || similar(entry.text, content)
                 }
                 when {
                     target == null -> {
-                        if (entries.any { it.text.equals(content, ignoreCase = true) }) {
+                        if (findBullet(chain, content) != null) {
                             outcome = "already present; nothing changed"
                         } else {
-                            appendBullet(lines, content)
-                            outcome = if (existed) "no similar entry; inserted" else "created category and inserted"
+                            val (placed, created) = place(chain, base, content)
+                            touched = placed
                             changed = true
+                            outcome = when {
+                                created && placed.index == 1 -> "created category and inserted"
+                                created -> "${relatedPrimaryName(base)} is full; created ${placed.file.name} and inserted"
+                                else -> "no similar entry; inserted"
+                            }
                         }
                     }
                     target.text.contains(content, ignoreCase = true) -> {
                         outcome = "already covered by existing entry; nothing changed"
                     }
                     content.contains(target.text, ignoreCase = true) -> {
-                        lines[target.lineIndex] = "- $content"
-                        outcome = "replaced existing entry with fuller text"
+                        touched = replaceBullet(chain, base, target, content)
                         changed = true
+                        outcome = "replaced existing entry with fuller text"
                     }
                     else -> {
                         val combined = mergeText(target.text, content)
-                        lines[target.lineIndex] = "- $combined"
-                        outcome = "merged into existing entry"
+                        touched = replaceBullet(chain, base, target, combined)
                         changed = true
+                        outcome = "merged into existing entry"
                     }
                 }
             }
         }
 
         if (changed) {
-            val rendered = renderLines(lines)
-            file.parentFile?.mkdirs()
-            file.writeText(rendered)
+            chain.filter { it.dirty }.forEach { entry ->
+                entry.file.parentFile?.mkdirs()
+                entry.file.writeText(renderLines(entry.lines))
+            }
         }
+        val resultFile = (touched ?: chain.first()).file
         return MemoryOperationResult(
             category = category,
-            fileName = file.name,
+            fileName = resultFile.name,
             action = action.wireName,
             outcome = outcome,
             changed = changed,
         )
+    }
+
+    /** One file of a category's related-file chain: `preferences.md` plus its `_2`, `_3`, ... files. */
+    private class ChainEntry(
+        val index: Int,
+        val file: File,
+        var lines: MutableList<String>,
+        val existed: Boolean,
+        var dirty: Boolean = false,
+    )
+
+    /** One stored bullet line, identified by its chain file and its line inside that file. */
+    private data class ChainBullet(
+        val fileIndex: Int,
+        val lineIndex: Int,
+        val text: String,
+    )
+
+    /**
+     * Loads the whole related-file chain of [base] in index order. The primary file is present
+     * as a fresh placeholder when it does not exist yet, so a brand-new category is created by
+     * placing its first entry.
+     */
+    private fun loadChain(base: String): MutableList<ChainEntry> {
+        root.mkdirs()
+        val entries = root.listFiles()
+            .orEmpty()
+            .asSequence()
+            .filter { it.isFile && it.name.endsWith(".md", ignoreCase = true) }
+            .mapNotNull { file ->
+                val index = MemoryLimits.relatedIndex(base, file.name) ?: return@mapNotNull null
+                val body = runCatching { file.readText() }.getOrDefault("")
+                ChainEntry(
+                    index = index,
+                    file = file,
+                    lines = body.lines().toMutableList(),
+                    existed = true,
+                )
+            }
+            .sortedBy { it.index }
+            .toMutableList()
+        if (entries.none { it.index == 1 }) {
+            val primary = resolveFile(MemoryLimits.relatedName(base, 1))
+            entries.add(
+                0,
+                ChainEntry(
+                    index = 1,
+                    file = primary,
+                    lines = placeholderLines(primary.name),
+                    existed = false,
+                ),
+            )
+        }
+        return entries
+    }
+
+    private fun placeholderLines(name: String): MutableList<String> =
+        mutableListOf("# ${categoryTitle(name)}")
+
+    private fun bullets(chain: List<ChainEntry>): List<ChainBullet> =
+        chain.flatMap { entry ->
+            bulletEntries(entry.lines).map { bullet ->
+                ChainBullet(fileIndex = entry.index, lineIndex = bullet.lineIndex, text = bullet.text)
+            }
+        }
+
+    private fun findBullet(chain: List<ChainEntry>, content: String): ChainBullet? =
+        bullets(chain).firstOrNull { it.text.equals(content, ignoreCase = true) }
+
+    /** True when adding [content] as a bullet still keeps [lines] inside the per-file limits. */
+    private fun wouldFit(lines: List<String>, content: String): Boolean {
+        val candidate = lines.toMutableList()
+        appendBullet(candidate, content)
+        return MemoryLimits.fits(renderLines(candidate))
+    }
+
+    /**
+     * Inserts [content] into the first file of the chain that has room, creating the next
+     * related file (`preferences_2.md`, ...) when every existing file is full.
+     */
+    private fun place(
+        chain: MutableList<ChainEntry>,
+        base: String,
+        content: String,
+    ): Pair<ChainEntry, Boolean> {
+        chain.sortedBy { it.index }.forEach { entry ->
+            if (wouldFit(entry.lines, content)) {
+                appendBullet(entry.lines, content)
+                entry.dirty = true
+                return entry to !entry.existed
+            }
+        }
+        val nextIndex = (chain.maxOfOrNull { it.index } ?: 0) + 1
+        val file = resolveFile(MemoryLimits.relatedName(base, nextIndex))
+        val entry = ChainEntry(
+            index = nextIndex,
+            file = file,
+            lines = placeholderLines(file.name),
+            existed = false,
+        )
+        appendBullet(entry.lines, content)
+        entry.dirty = true
+        chain += entry
+        return entry to true
+    }
+
+    /**
+     * Replaces one stored bullet with [content]. When the replacement would push its file past
+     * the per-file limits, the old entry is removed and the new text is placed in a related
+     * file that has room instead.
+     */
+    private fun replaceBullet(
+        chain: MutableList<ChainEntry>,
+        base: String,
+        bullet: ChainBullet,
+        content: String,
+    ): ChainEntry {
+        val entry = chain.first { it.index == bullet.fileIndex }
+        val candidate = entry.lines.toMutableList()
+        candidate[bullet.lineIndex] = "- $content"
+        if (MemoryLimits.accepts(renderLines(entry.lines), renderLines(candidate))) {
+            entry.lines = candidate
+            entry.dirty = true
+            return entry
+        }
+        entry.lines.removeAt(bullet.lineIndex)
+        entry.dirty = true
+        val (target, _) = place(chain, base, content)
+        return target
+    }
+
+    private fun relatedPrimaryName(base: String): String = MemoryLimits.relatedName(base, 1)
+
+    /** Applies the same path-safety rules as [resolveFile] before chain naming. */
+    private fun sanitizeCategory(category: String): String {
+        val sanitized = category.replace(Regex("""[/\\]"""), "_").trim()
+        require(sanitized.isNotEmpty()) { "Memory category must not be blank" }
+        return MemoryLimits.baseName(sanitized)
     }
 
     private data class BulletEntry(val lineIndex: Int, val text: String)
@@ -327,8 +506,10 @@ class MemoryManager internal constructor(
     /**
      * The memory block placed in the system prompt.
      *
-     * Every saved memory file's full body is included, with no file-count or character cap, so the
-     * model already knows everything it remembers without a search step.
+     * Every saved memory file's full body is included, so the model already knows everything it
+     * remembers without a search step. The library has no file-count cap: each file stays inside
+     * [MemoryLimits] and a large category spills into related numbered files, so the block grows
+     * by adding files rather than by growing one unreadable file.
      */
     fun promptMemory(): String = synchronized(lock) {
         val builder = StringBuilder()
@@ -349,11 +530,14 @@ class MemoryManager internal constructor(
      * Creates one Markdown memory file and optional description.
      *
      * Existing names fail instead of overwriting, so a create can never destroy a saved memory.
+     * The body must fit the per-file limits in [MemoryLimits]; use `memory_remember` to spill
+     * longer content into related files.
      */
     fun createFile(name: String, content: String, description: String = ""): String =
         synchronized(lock) {
             val file = resolveFile(name)
             require(!file.exists()) { "File already exists: ${file.name}" }
+            require(MemoryLimits.fits(content)) { MemoryLimits.violation(file.name, content) }
             val values = metadata.read()
             try {
                 root.mkdirs()
@@ -373,11 +557,17 @@ class MemoryManager internal constructor(
      * Creates a new memory file or replaces the body of an existing one.
      *
      * A non-null [description] replaces the catalog description; an explicit empty string clears
-     * it, while `null` keeps the current description.
+     * it, while `null` keeps the current description. The body must fit the per-file limits in
+     * [MemoryLimits] or shrink a file that is already over them; use `memory_remember` to spill
+     * longer content into related files.
      */
     fun writeFile(name: String, content: String, description: String? = null): String =
         synchronized(lock) {
             val file = resolveFile(name)
+            val existing = if (file.exists()) file.readText() else ""
+            require(MemoryLimits.accepts(existing, content)) {
+                MemoryLimits.violation(file.name, content)
+            }
             val values = metadata.read()
             val existed = file.exists()
             root.mkdirs()
@@ -391,7 +581,8 @@ class MemoryManager internal constructor(
 
     /**
      * Edits one saved memory file in place: append text, replace one unique exact match, rename
-     * the file, or change its catalog description.
+     * the file, or change its catalog description. An edit that would push the file past the
+     * per-file limits is refused with the related-file hint from [MemoryLimits.violation].
      */
     fun appendFile(name: String, text: String): String = synchronized(lock) {
         require(text.isNotEmpty()) { "append text must not be empty" }
@@ -404,6 +595,7 @@ class MemoryManager internal constructor(
             else -> "\n"
         }
         val updated = existing + separator + text.trimEnd() + "\n"
+        require(MemoryLimits.accepts(existing, updated)) { MemoryLimits.violation(file.name, updated) }
         file.writeText(updated)
         "Updated ${file.name}"
     }
@@ -450,6 +642,12 @@ class MemoryManager internal constructor(
             }
             content != null -> content
             else -> null
+        }
+        if (replacementContent != null) {
+            val before = originalContent?.let { String(it, Charsets.UTF_8) }.orEmpty()
+            require(MemoryLimits.accepts(before, replacementContent)) {
+                MemoryLimits.violation(file.name, replacementContent)
+            }
         }
 
         val values = if (renameTarget != null || description != null) metadata.read() else null

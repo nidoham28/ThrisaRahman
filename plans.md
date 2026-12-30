@@ -172,6 +172,7 @@ Feature-to-version assignment is intentionally left open until work starts; assi
 ### Tools, skills, and plugins
 - Keep tool specs and dispatchers in sync (schema validation, action routing, permission gating).
 - Keep skills as Agora-style Markdown files (`skill_db/*.md` + `skill_meta.json`) read on demand through the five `skill_*` tools; keep built-in skills tool-validated and hidden when their required tools are not offered.
+- Keep the memory library category-based and unlimited across files (`profile.md`, `guidelines.md`, `preferences.md`, ...), bounded per file by `MemoryLimits` with a full category spilling into related numbered files (`preferences_2.md`, ...); keep `memory_list` and the Memories screen reporting per-file usage.
 - Maintain plugin availability gating for Weather and Cricket tools.
 - Keep the terminal's single approval rule (`TerminalAction.needsUserApproval`) shared by the chat prompt and every caller that cannot ask the user, and keep a skill hidden whenever its tool is not offered.
 

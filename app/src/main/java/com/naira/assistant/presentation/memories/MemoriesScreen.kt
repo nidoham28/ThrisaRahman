@@ -85,10 +85,13 @@ private val FieldSurfaceUnfocused = Color(0xFF0C1420)
 /**
  * Full-screen viewer for the Markdown memory files the assistant has saved.
  *
- * The screen only lists existing memory `.md` files (for example `preferences.md`,
- * `responses.md`, `project_naira.md`) stored per user by [MemoryManager]. The user cannot create
- * categories here — the assistant creates and updates them through `memory_remember`; the user can
- * inspect, edit or delete an existing file. The on/off switch lives on this screen.
+ * The screen lists every existing memory `.md` file (for example `preferences.md`,
+ * `guidelines.md`, `responses.md`, `project_naira.md`, plus related files such as
+ * `preferences_2.md`) stored per user by [MemoryManager]. The library is unlimited across
+ * categories but each file is bounded by [com.naira.assistant.core.tools.memory.MemoryLimits];
+ * each card shows the file's usage against that limit. The assistant creates and updates
+ * categories through `memory_remember`; the user can inspect, edit or delete an existing file.
+ * The on/off switch lives on this screen.
  */
 @Composable
 fun MemoriesScreen(
@@ -447,6 +450,14 @@ private fun MemoryCard(
                 modifier = Modifier.padding(end = 10.dp),
             )
         }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = if (file.full) "Full — ${file.usage}" else file.usage,
+            color = if (file.full) Danger else TextSoft.copy(alpha = 0.75f),
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+            modifier = Modifier.padding(end = 10.dp),
+        )
     }
 }
 
